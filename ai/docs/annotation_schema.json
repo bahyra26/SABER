@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "columns": [
+    "image_id", "image_path", "source_dataset", "source_ref",
+    "material_category", "material_type", "type_evidence", "visual_conditions",
+    "visual_quality", "intended_use", "review_status", "annotator_id",
+    "reviewed_at", "annotator_notes"
+  ],
+  "special_values": ["unknown", "uncertain", "not_observable"],
+  "material_types": {
+    "textile": ["textile_offcut", "thread_remnant", "cotton", "polyester"],
+    "wood": ["wood_offcut", "sawdust", "wood_shavings", "solid_wood", "engineered_wood"],
+    "plastic": ["plastic_film", "rigid_plastic", "plastic_flakes", "molding_runner", "pet", "hdpe", "pp"],
+    "organic": ["produce_trimmings", "fruit_peel", "spent_coffee_grounds", "grain_husk", "plant_fiber"]
+  },
+  "composition_types": ["cotton", "polyester", "solid_wood", "engineered_wood", "pet", "hdpe", "pp"],
+  "type_evidence": ["visible_form", "visible_marking", "supplier_record"],
+  "visual_conditions": [
+    "none_visible", "surface_discoloration", "visible_residue", "foreign_objects_visible",
+    "visible_moisture", "torn", "frayed", "cracked", "warped", "crushed", "surface_wear",
+    "visible_stains", "visible_mold", "discoloration", "wet_appearance", "visually_clean"
+  ],
+  "condition_aliases": {
+    "discoloration": "surface_discoloration",
+    "wet_appearance": "visible_moisture",
+    "visually_clean": "none_visible"
+  },
+  "visual_quality": ["no_visible_defects", "minor_visible_defects", "moderate_visible_defects", "major_visible_defects"],
+  "intended_use": ["craft", "repair", "component_reuse", "material_reprocessing", "composting_candidate"],
+  "review_status": ["pending", "needs_review", "approved", "rejected"]
+}

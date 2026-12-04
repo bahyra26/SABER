@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import { AppProvider } from "@/providers/app-provider";
+import "./globals.css";
+
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+export const metadata: Metadata = {
+  title: "SisaJadi — Marketplace Bahan Sisa Produksi UMKM",
+  description:
+    "Platform jual beli bahan sisa produksi UMKM dengan verifikasi keselamatan material dan rekomendasi upcycling.",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  const canUseMock = process.env.NODE_ENV === "development";
+  return (
+    <html
+      lang="id"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+    >
+      <body className="min-h-full flex flex-col bg-background text-foreground">
+        <AppProvider canUseMock={canUseMock}>{children}</AppProvider>
+      </body>
+    </html>
+  );
+}

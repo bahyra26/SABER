@@ -1,0 +1,253 @@
+import type {
+  ConsultationRequest,
+  ConsultationResult,
+  EconomicEstimate,
+  EstimateInput,
+  MaterialAnalysis,
+  MaterialReport,
+  Process,
+  RecommendationResult,
+  RecipeEconomics,
+  Skill,
+} from "../ai";
+import type { MaterialCategory } from "../materials";
+import type {
+  AdminDashboardVM,
+  AuditLogVM,
+  BuyerType,
+  CartVM,
+  Category,
+  CheckoutDraftVM,
+  DeliveryMethod,
+  DeliveryOptionVM,
+  ListingStatus,
+  MaterialVM,
+  NotificationVM,
+  OrderStatus,
+  OrderVM,
+  Page,
+  PaymentMethodVM,
+  PolicyStatusVM,
+  PublicSellerVM,
+  ReportVM,
+  Role,
+  SellerDashboardVM,
+  TransactionVM,
+  UserVM,
+} from "../../types/domain";
+
+export type DataMode = "mock" | "real";
+
+export type MaterialFilters = {
+  search?: string;
+  category?: Category | "all";
+  city?: string;
+  conditionKeyword?: string;
+  status?: ListingStatus | "all";
+  safetyStatus?: "all" | "no_known_policy_trigger" | "needs_review" | "blocked";
+  deliveryMethod?: DeliveryMethod | "all";
+  maxPrice?: number;
+  minStock?: number;
+  sort?: "newest" | "price_asc" | "price_desc" | "expiry_asc";
+  cursor?: string | null;
+  limit?: number;
+};
+
+export type MaterialDraftInput = {
+  id?: string;
+  name: string;
+  description: string;
+  category: Category;
+  subtype?: string;
+  imageUrls: string[];
+  quantity: number;
+  unit: string;
+  pricePerUnit: number;
+  minimumOrder: number;
+  city: string;
+  pickupAddress: string;
+  availableHours: string;
+  deliveryMethods: DeliveryMethod[];
+  expiresAt: number | null;
+  conditionNote: string;
+  intendedUse?: string;
+  analysis?: MaterialAnalysis;
+  sellerReport?: MaterialReport;
+  expectedVersion?: number;
+};
+
+export type RegisterBuyerInput = {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+};
+
+export type BuyerOnboardingInput = {
+  name: string;
+  phone: string;
+  avatarUrl?: string;
+  buyerType: BuyerType;
+  businessName?: string;
+  city: string;
+  address: string;
+  materialInterests: MaterialCategory[];
+};
+
+export type SellerProfilePatch = {
+  name?: string;
+  phone?: string;
+  avatarUrl?: string;
+  businessName: string;
+  picName: string;
+  city: string;
+  address: string;
+  operationalHours: string;
+  description: string;
+};
+
+export type ReviewDecisionInput = {
+  materialId: string;
+  notes?: string;
+  reason?: string;
+  expectedVersion?: number;
+};
+
+export type UpcyclingPreferencesInput = {
+  intendedUse?: string;
+  goalRecipeId?: string;
+  skill?: Skill;
+  tools?: string[];
+  availableMinutes?: number;
+  budgetIdr?: number;
+  excludedProcesses?: Process[];
+  confirmedRecipeIds?: string[];
+};
+
+export type EconomicSimulationInput = RecipeEconomics & {
+  materialPriceIdr?: EstimateInput;
+  yieldUnit: "pcs" | "kg";
+};
+
+export type CreateOrderInput = {
+  checkoutId: string;
+  deliveryMethod: DeliveryMethod;
+  deliveryAddress?: string;
+  pickupSchedule?: string;
+  paymentMethodId: string;
+  requestId: string;
+};
+
+export interface AppApi {
+  auth: {
+    me(): Promise<UserVM | null>;
+    signIn(email: string, password: string, uiRoleHint?: Role): Promise<UserVM>;
+    signInDemo(userId: string): Promise<UserVM>;
+    signUpBuyer(input: RegisterBuyerInput): Promise<UserVM>;
+    signInAdmin(email: string, password: string): Promise<UserVM>;
+    signOut(): Promise<void>;
+    requestPasswordReset(email: string): Promise<{ message: string }>;
+  };
+  profiles: {
+    completeBuyerProfile(input: BuyerOnboardingInput): Promise<UserVM>;
+    updateBuyer(patch: Partial<BuyerOnboardingInput>): Promise<UserVM>;
+    updateSeller(patch: SellerProfilePatch): Promise<UserVM>;
+    getPublicSeller(sellerId: string): Promise<PublicSellerVM | null>;
+  };
+  seller: {
+    getDashboard(): Promise<SellerDashboardVM>;
+    listTransactions(): Promise<Page<TransactionVM>>;
+  };
+  materials: {
+    listMine(filters?: MaterialFilters): Promise<Page<MaterialVM>>;
+    getMine(id: string): Promise<MaterialVM | null>;
+    saveDraft(input: MaterialDraftInput): Promise<MaterialVM>;
+    submitForReview(id: string, requestId: string): Promise<MaterialVM>;
+    createAndSubmit(input: MaterialDraftInput, requestId: string): Promise<MaterialVM>;
+    update(id: string, patch: MaterialDraftInput): Promise<MaterialVM>;
+    removeDraft(id: string): Promise<void>;
+    deactivate(id: string): Promise<MaterialVM>;
+    listPublished(filters?: MaterialFilters): Promise<Page<MaterialVM>>;
+    getPublished(id: string): Promise<MaterialVM | null>;
+    getMaterialForBuyerView(id: string): Promise<MaterialVM | null>;
+  };
+  ai: {
+    getRecommendations(materialId: string, preferences?: UpcyclingPreferencesInput): Promise<RecommendationResult>;
+    consult(
+      materialId: string,
+      request: ConsultationRequest,
+      preferences?: UpcyclingPreferencesInput,
+    ): Promise<ConsultationResult>;
+    estimateBatchEconomics(input: EconomicSimulationInput): Promise<EconomicEstimate>;
+  };
+  cart: {
+    getMine(): Promise<CartVM>;
+    addItem(materialId: string, quantity: number): Promise<CartVM>;
+    updateQuantity(itemId: string, quantity: number): Promise<CartVM>;
+    removeItem(itemId: string): Promise<CartVM>;
+  };
+  checkout: {
+    createDraft(sellerId: string): Promise<CheckoutDraftVM>;
+    getDraft(checkoutId: string): Promise<CheckoutDraftVM | null>;
+    getDeliveryOptions(checkoutId: string, buyerCity?: string): Promise<DeliveryOptionVM[]>;
+    listPaymentMethods(): Promise<PaymentMethodVM[]>;
+  };
+  orders: {
+    create(input: CreateOrderInput): Promise<OrderVM>;
+    simulatePayment(orderId: string): Promise<OrderVM>;
+    getPaymentStatus(orderId: string): Promise<OrderVM>;
+    listBuyer(statusFilter?: OrderStatus | "all"): Promise<Page<OrderVM>>;
+    getBuyerOrder(orderId: string): Promise<OrderVM | null>;
+    listSeller(statusFilter?: OrderStatus | "all"): Promise<Page<OrderVM>>;
+    getSellerOrder(orderId: string): Promise<OrderVM | null>;
+    accept(orderId: string): Promise<OrderVM>;
+    reject(orderId: string, reason: string): Promise<OrderVM>;
+    markPreparing(orderId: string): Promise<OrderVM>;
+    markReady(orderId: string): Promise<OrderVM>;
+    markHandedOver(orderId: string): Promise<OrderVM>;
+    confirmReceived(orderId: string): Promise<OrderVM>;
+    cancel(orderId: string, reason: string): Promise<OrderVM>;
+  };
+  favorites: {
+    listMine(): Promise<{ materialId: string; material: MaterialVM | null; available: boolean }[]>;
+    toggle(materialId: string): Promise<{ favorited: boolean }>;
+    isFavorited(materialId: string): Promise<boolean>;
+  };
+  notifications: {
+    listMine(): Promise<NotificationVM[]>;
+    markRead(id: string): Promise<void>;
+    markAllRead(): Promise<void>;
+  };
+  reports: {
+    create(input: {
+      targetType: "material" | "order" | "user";
+      targetId: string;
+      targetLabel: string;
+      reason: string;
+    }): Promise<ReportVM>;
+  };
+  admin: {
+    getDashboard(): Promise<AdminDashboardVM>;
+    listPendingMaterials(filters?: MaterialFilters): Promise<Page<MaterialVM>>;
+    getMaterialReview(id: string): Promise<MaterialVM | null>;
+    saveReviewEvidence(input: {
+      materialId: string;
+      report: MaterialReport;
+      notes?: string;
+      expectedVersion?: number;
+    }): Promise<MaterialVM>;
+    approveMaterial(input: ReviewDecisionInput): Promise<MaterialVM>;
+    requestRevision(input: ReviewDecisionInput): Promise<MaterialVM>;
+    rejectMaterial(input: ReviewDecisionInput): Promise<MaterialVM>;
+    listAllMaterials(filters?: MaterialFilters): Promise<Page<MaterialVM>>;
+    deactivateMaterial(materialId: string, reason: string): Promise<MaterialVM>;
+    listUsers(roleFilter?: Role | "all"): Promise<Page<UserVM>>;
+    getUserDetail(userId: string): Promise<UserVM | null>;
+    updateUserStatus(userId: string, status: "active" | "suspended", reason: string): Promise<UserVM>;
+    listOrders(statusFilter?: OrderStatus | "all"): Promise<Page<OrderVM>>;
+    listReports(statusFilter?: "all" | "open" | "resolved" | "dismissed"): Promise<Page<ReportVM>>;
+    resolveReport(reportId: string, status: "resolved" | "dismissed", resolutionNote: string): Promise<ReportVM>;
+    getPolicies(): Promise<PolicyStatusVM>;
+    listAuditLogs(entityId?: string): Promise<Page<AuditLogVM>>;
+  };
+}

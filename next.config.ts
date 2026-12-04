@@ -1,0 +1,22 @@
+import type { NextConfig } from "next";
+import { existsSync } from "node:fs";
+
+if (process.env.NODE_ENV === "production" && existsSync("public/models/material-classifier-phase210-v1")) {
+  throw new Error("Move experimental model assets out of public/. See the Phase 6 setup guide.");
+}
+
+const nextConfig: NextConfig = {
+  /* config options here */
+  cacheComponents: true,
+  partialPrefetching: true,
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+
+export default nextConfig;

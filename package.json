@@ -1,0 +1,32 @@
+{
+  "name": "sisajadi",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "dev:backend": "convex dev",
+    "typecheck": "next typegen && tsc --noEmit",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "tsc --strict --skipLibCheck --target ES2022 --module commonjs --esModuleInterop --outDir node_modules/.cache/sisajadi-tests tests/material-suitability.test.ts tests/upcycling.test.ts tests/material-intelligence.test.ts tests/fe-skeleton.test.ts && node node_modules/.cache/sisajadi-tests/tests/material-suitability.test.js && node node_modules/.cache/sisajadi-tests/tests/upcycling.test.js && node node_modules/.cache/sisajadi-tests/tests/material-intelligence.test.js && node node_modules/.cache/sisajadi-tests/tests/fe-skeleton.test.js"
+  },
+  "dependencies": {
+    "convex": "^1.51.0",
+    "next": "16.4.6",
+    "onnxruntime-web": "^1.31.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  },
+  "packageManager": "pnpm@12.11.2"
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "conditions": [
+    "visible_stains", "visible_dirt", "wet_appearance", "suspected_mold",
+    "discoloration", "visible_decay", "physical_damage"
+  ],
+  "states": ["present", "absent", "uncertain", "not_observable", "not_reviewed", "unknown"],
+  "review_roles": ["human", "agent", "adjudicator"],
+  "review_status": ["pending", "reviewed", "needs_review", "excluded"]
+}
