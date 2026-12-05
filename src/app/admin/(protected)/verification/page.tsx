@@ -12,8 +12,12 @@ import {
 } from "@/components/shared/ui-states";
 import {
   categoryLabels,
+  formatDate,
   formatDateTime,
+  formatExpiryCountdown,
+  isMaterialExpired,
   listingStatusLabels,
+  materialCharacteristicsLabels,
   safetyStatusLabels,
 } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
@@ -28,9 +32,11 @@ import {
 export default function AdminVerificationQueuePage() {
   const { api, hydrated, revision } = useApp();
   const [items, setItems] = useState<MaterialVM[]>([]);
+  const [checkedAt, setCheckedAt] = useState(0);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<Category | "all">("all");
   const [status, setStatus] = useState<ListingStatus | "all">("pending_review");
+  const [submittedWithinDays, setSubmittedWithinDays] = useState<string>("all");
   const [safetyStatus, setSafetyStatus] = useState<
     "all" | "no_known_policy_trigger" | "needs_review" | "blocked"
   >("all");
@@ -46,15 +52,18 @@ export default function AdminVerificationQueuePage() {
         category,
         status,
         safetyStatus,
+        submittedWithinDays:
+          submittedWithinDays === "all" ? undefined : Number(submittedWithinDays),
         limit: 50,
       });
       setItems(page.items);
+      setCheckedAt(Date.now());
     } catch (err) {
       setError(toServiceError(err));
     } finally {
       setLoading(false);
     }
-  }, [api, search, category, status, safetyStatus]);
+  }, [api, search, category, status, safetyStatus, submittedWithinDays]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -74,7 +83,7 @@ export default function AdminVerificationQueuePage() {
         description="Prioritas peninjauan berdasarkan kelengkapan bukti dan indikator risiko, bukan tingkat keyakinan AI."
       />
 
-      <div className="grid gap-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700 sm:grid-cols-2 lg:grid-cols-5">
         <label className="block space-y-1 text-xs font-medium">
           <span>Cari material / penjual</span>
           <input
@@ -127,6 +136,19 @@ export default function AdminVerificationQueuePage() {
             <option value="no_known_policy_trigger">Tidak ada pemicu tercatat</option>
           </select>
         </label>
+        <label className="block space-y-1 text-xs font-medium">
+          <span>Waktu pengajuan</span>
+          <select
+            value={submittedWithinDays}
+            onChange={(e) => setSubmittedWithinDays(e.target.value)}
+            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+          >
+            <option value="all">Semua tanggal</option>
+            <option value="1">24 jam terakhir</option>
+            <option value="7">7 hari terakhir</option>
+            <option value="30">30 hari terakhir</option>
+          </select>
+        </label>
       </div>
 
       {loading && <LoadingState message="Memuat antrean verifikasi…" />}
@@ -146,8 +168,8 @@ export default function AdminVerificationQueuePage() {
                 <th className="p-3">Material</th>
                 <th className="p-3">Penjual</th>
                 <th className="p-3">Kategori AI / Final</th>
-                <th className="p-3">Status & Guardrail</th>
-                <th className="p-3">Pengajuan</th>
+                <th className="p-3">Status &amp; Guardrail</th>
+                <th className="p-3">Upload &amp; Masa Tayang</th>
                 <th className="p-3">Aksi</th>
               </tr>
             </thead>
@@ -169,7 +191,8 @@ export default function AdminVerificationQueuePage() {
                       <div>
                         <p className="font-medium">{item.name}</p>
                         <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                          {item.quantity} {item.unit} · {item.city}
+                          {item.quantity} {item.unit} · {item.city} ·{" "}
+                          {materialCharacteristicsLabels[item.characteristics]}
                         </p>
                       </div>
                     </div>
@@ -191,18 +214,34 @@ export default function AdminVerificationQueuePage() {
                       </Badge>
                       <Badge
                         tone={
-                          item.intelligence.safety.status === "blocked"
+                          item.intelligence.safety.status === "blocked" ||
+                          item.policyOverlay.status === "blocked"
                             ? "danger"
-                            : item.intelligence.safety.status === "needs_review"
+                            : item.intelligence.safety.status === "needs_review" ||
+                                item.policyOverlay.status === "needs_review"
                               ? "warning"
                               : "success"
                         }
                       >
-                        {safetyStatusLabels[item.intelligence.safety.status]}
+                        {item.policyOverlay.status === "blocked"
+                          ? "Diblokir daftar hitam revisi"
+                          : safetyStatusLabels[item.intelligence.safety.status]}
                       </Badge>
                     </div>
                   </td>
-                  <td className="p-3 text-xs">{formatDateTime(item.createdAt)}</td>
+                  <td className="p-3 text-xs">
+                    <p>Upload: {formatDateTime(item.uploadedAt ?? item.createdAt)}</p>
+                    <p
+                      className={
+                        isMaterialExpired(item, checkedAt || item.createdAt)
+                          ? "font-medium text-red-700 dark:text-red-300"
+                          : "text-zinc-600 dark:text-zinc-400"
+                      }
+                    >
+                      Tayang s.d. {formatDate(item.expiresAt)} (
+                      {formatExpiryCountdown(item.expiresAt, checkedAt || item.createdAt)})
+                    </p>
+                  </td>
                   <td className="p-3">
                     <Link
                       href={`/admin/verification/${item.id}`}

@@ -96,6 +96,7 @@ function SellerOrderDetailContent() {
         <Badge tone={order.paymentStatus === "paid" ? "success" : "warning"}>
           Pembayaran (Server): {paymentStatusLabels[order.paymentStatus]}
         </Badge>
+        <Badge tone="warning">SIMULASI — tidak ada transfer uang</Badge>
       </div>
 
       <section className="flex flex-wrap gap-2 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
@@ -189,6 +190,9 @@ function SellerOrderDetailContent() {
             </p>
             <p>
               <strong>Metode:</strong> {deliveryMethodLabels[order.deliveryMethod]} ({order.city})
+            </p>
+            <p>
+              <strong>Pembayaran:</strong> {order.paymentMethodLabel} (SIMULASI — tidak ada transfer uang)
             </p>
             {order.pickupSchedule && (
               <p>

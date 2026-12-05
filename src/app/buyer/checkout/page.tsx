@@ -39,6 +39,7 @@ function BuyerCheckoutContent() {
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("pickup");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [buyerCity, setBuyerCity] = useState("");
+  const [estimatedDistanceKmStr, setEstimatedDistanceKmStr] = useState("");
   const [pickupSchedule, setPickupSchedule] = useState("Besok pukul 10.00 WIB");
   const [paymentMethodId, setPaymentMethodId] = useState("demo_va");
 
@@ -66,8 +67,10 @@ function BuyerCheckoutContent() {
         const city = sessionUser?.city ?? "";
         setBuyerCity(city);
         setDeliveryAddress(sessionUser?.address ?? "");
-        const opts = await api.checkout.getDeliveryOptions(foundDraft.id, city);
+        const opts = await api.checkout.getDeliveryOptions(foundDraft.id, city, null);
         setOptions(opts);
+        const firstAllowed = opts.find((o) => o.allowed);
+        if (firstAllowed) setDeliveryMethod(firstAllowed.method);
       }
     } catch (err) {
       setError(toServiceError(err));
@@ -87,12 +90,22 @@ function BuyerCheckoutContent() {
     };
   }, [hydrated, load]);
 
-  async function refreshDeliveryOptions(nextCity: string) {
+  async function refreshDeliveryOptions(nextCity: string, nextDistanceStr = estimatedDistanceKmStr) {
     if (!draft) return;
     setBuyerCity(nextCity);
+    setEstimatedDistanceKmStr(nextDistanceStr);
+    const dist =
+      nextDistanceStr.trim() !== "" && Number.isFinite(Number(nextDistanceStr))
+        ? Number(nextDistanceStr)
+        : null;
     try {
-      const opts = await api.checkout.getDeliveryOptions(draft.id, nextCity);
+      const opts = await api.checkout.getDeliveryOptions(draft.id, nextCity, dist);
       setOptions(opts);
+      const stillAllowed = opts.some((o) => o.method === deliveryMethod && o.allowed);
+      if (!stillAllowed) {
+        const fallback = opts.find((o) => o.allowed);
+        if (fallback) setDeliveryMethod(fallback.method);
+      }
     } catch (err) {
       setError(toServiceError(err));
     }
@@ -121,11 +134,16 @@ function BuyerCheckoutContent() {
     setError(null);
     try {
       requestIdRef.current ||= crypto.randomUUID();
+      const parsedDist =
+        estimatedDistanceKmStr.trim() !== "" && Number.isFinite(Number(estimatedDistanceKmStr))
+          ? Number(estimatedDistanceKmStr)
+          : null;
       const order = await api.orders.create({
         checkoutId: draft.id,
         deliveryMethod,
-        deliveryAddress: deliveryMethod === "local_courier" ? deliveryAddress : undefined,
+        deliveryAddress: deliveryMethod !== "pickup" ? deliveryAddress : undefined,
         pickupSchedule: deliveryMethod === "pickup" ? pickupSchedule : undefined,
+        estimatedDistanceKm: parsedDist,
         paymentMethodId,
         requestId: requestIdRef.current,
       });
@@ -173,7 +191,7 @@ function BuyerCheckoutContent() {
       <div className="max-w-2xl space-y-6">
         <PageHeader
           title={`Pesanan Dibuat: ${createdOrder.id}`}
-          description="Pembayaran di bawah adalah simulasi demo tanpa transfer uang atau QRIS nyata."
+          description="SIMULASI — tidak ada transfer uang atau QRIS nyata."
         />
 
         {error && <ErrorState error={error} />}
@@ -184,7 +202,7 @@ function BuyerCheckoutContent() {
             <Badge tone={createdOrder.paymentStatus === "paid" ? "success" : "warning"}>
               Pembayaran: {paymentStatusLabels[createdOrder.paymentStatus]}
             </Badge>
-            <Badge tone="warning">Simulasi Demo</Badge>
+            <Badge tone="warning">SIMULASI — tidak ada transfer uang</Badge>
           </div>
 
           <dl className="space-y-1">
@@ -264,12 +282,30 @@ function BuyerCheckoutContent() {
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1 text-xs font-medium">
-                <span>Kota</span>
+                <span>Kota pembeli</span>
                 <input
                   value={buyerCity}
                   onChange={(e) => setBuyerCity(e.target.value)}
                   className={inputClass}
                 />
+              </label>
+              <label className="block space-y-1 text-xs font-medium">
+                <span>Estimasi jarak ke penjual (km, opsional — uji radius 15 km)</span>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    placeholder="Kosongkan = data jarak belum tersedia"
+                    value={estimatedDistanceKmStr}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEstimatedDistanceKmStr(val);
+                      void refreshDeliveryOptions(buyerCity, val);
+                    }}
+                    className={inputClass}
+                  />
+                </div>
               </label>
               <label className="block space-y-1 text-xs font-medium sm:col-span-2">
                 <span>Alamat lengkap</span>
@@ -342,7 +378,7 @@ function BuyerCheckoutContent() {
           <section className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">Pilih Pembayaran</h2>
-              <Badge tone="warning">Simulasi Mode Demo — Tidak Ada Transaksi Nyata</Badge>
+              <Badge tone="warning">SIMULASI — tidak ada transfer uang</Badge>
             </div>
             <div className="space-y-2">
               {paymentMethods.map((method) => (

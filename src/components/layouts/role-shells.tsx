@@ -82,6 +82,17 @@ function SellerShellContent({ children }: { children: ReactNode }) {
 
   const isGuestNewMaterial = pathname === "/seller/materials/new";
 
+  useEffect(() => {
+    if (
+      hydrated &&
+      sessionUser?.role === "seller" &&
+      !sessionUser.profileCompleted &&
+      pathname !== "/seller/onboarding"
+    ) {
+      router.replace("/seller/onboarding");
+    }
+  }, [hydrated, sessionUser, pathname, router]);
+
   if (!hydrated && !isGuestNewMaterial) {
     return (
       <div className="mx-auto w-full max-w-5xl p-6">
@@ -126,7 +137,7 @@ function SellerShellContent({ children }: { children: ReactNode }) {
             </Link>
             <div className="mt-1 flex flex-wrap gap-1.5">
               <Badge tone="info">Area Penjual</Badge>
-              {isMock && <Badge tone="warning">Mock</Badge>}
+              {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
             </div>
           </div>
           <button
@@ -279,7 +290,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
               SisaJadi
             </Link>
             <Badge tone="info">Pembeli</Badge>
-            {isMock && <Badge tone="warning">DEMO</Badge>}
+            {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
           </div>
 
           <nav aria-label="Navigasi Pembeli" className="flex flex-wrap items-center gap-2 text-sm">
@@ -379,7 +390,7 @@ function AdminShellContent({ children }: { children: ReactNode }) {
             </Link>
             <div className="mt-1 flex flex-wrap gap-1.5">
               <Badge tone="danger">Moderator</Badge>
-              {isMock && <Badge tone="warning">Mock</Badge>}
+              {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
             </div>
           </div>
           <button

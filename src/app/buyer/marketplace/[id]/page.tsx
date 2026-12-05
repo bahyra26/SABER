@@ -16,9 +16,11 @@ import {
   categoryLabels,
   deliveryMethodLabels,
   formatDate,
+  formatDateTime,
+  formatExpiryCountdown,
   formatIdr,
-  isMaterialEligibleForPublic,
   listingStatusLabels,
+  materialCharacteristicsLabels,
 } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import {
@@ -151,9 +153,12 @@ function BuyerMaterialDetailContent() {
     );
   }
 
-  const eligible = isMaterialEligibleForPublic(item, checkedAt || item.createdAt);
+  const eligible = item.canPurchase;
+  const expiredNow =
+    item.status === "expired" ||
+    (item.expiresAt !== null && item.expiresAt <= (checkedAt || item.createdAt));
   const unavailableReason = !eligible
-    ? item.status === "expired" || (item.expiresAt !== null && item.expiresAt <= (checkedAt || item.createdAt))
+    ? expiredNow
       ? "Material sudah melewati masa aktif (kedaluwarsa)."
       : item.quantity <= 0 || item.status === "sold_out"
         ? "Stok material sudah habis."
@@ -240,12 +245,26 @@ function BuyerMaterialDetailContent() {
                 </dd>
               </div>
               <div>
-                <dt className="text-zinc-500">Masa Aktif</dt>
-                <dd>{formatDate(item.expiresAt)}</dd>
+                <dt className="text-zinc-500">Karakteristik</dt>
+                <dd>{materialCharacteristicsLabels[item.characteristics]}</dd>
+              </div>
+              <div>
+                <dt className="text-zinc-500">Waktu Dihasilkan</dt>
+                <dd>{formatDateTime(item.generatedAt)}</dd>
+              </div>
+              <div>
+                <dt className="text-zinc-500">Masa Aktif &amp; Hitung Mundur</dt>
+                <dd>
+                  {formatDate(item.expiresAt)} ·{" "}
+                  {formatExpiryCountdown(item.expiresAt, checkedAt || item.createdAt)}
+                </dd>
               </div>
             </dl>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Catatan: informasi kondisi berasal dari laporan tercatat dan tidak menetapkan jaminan keamanan pangan, medis, atau kekuatan struktural.
+              Catatan: informasi kondisi berasal dari laporan tercatat dan tidak menetapkan jaminan keamanan pangan, medis, atau kekuatan struktural. Bukan sertifikasi aman.
+              {item.category === "organic"
+                ? " Bahan organik di platform ini tidak ditujukan untuk konsumsi manusia/pangan."
+                : ""}
             </p>
           </div>
         </section>

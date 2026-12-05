@@ -17,8 +17,10 @@ import {
   deliveryMethodLabels,
   formatDate,
   formatDateTime,
+  formatExpiryCountdown,
   formatIdr,
   listingStatusLabels,
+  materialCharacteristicsLabels,
   safetyStatusLabels,
   suitabilityProfileLabels,
   suitabilityStatusLabels,
@@ -31,6 +33,7 @@ function SellerMaterialDetailContent() {
   const router = useRouter();
   const { api, hydrated, revision } = useApp();
   const [item, setItem] = useState<MaterialVM | null>(null);
+  const [checkedAt, setCheckedAt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ServiceError | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +45,7 @@ function SellerMaterialDetailContent() {
     try {
       const data = await api.materials.getMine(params.id);
       setItem(data);
+      setCheckedAt(Date.now());
     } catch (err) {
       setError(toServiceError(err));
     } finally {
@@ -228,18 +232,44 @@ function SellerMaterialDetailContent() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Masa Aktif</dt>
-              <dd className="font-medium">{formatDate(item.expiresAt)}</dd>
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Karakteristik Otomatis</dt>
+              <dd className="font-medium">{materialCharacteristicsLabels[item.characteristics]}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Waktu Bahan Dihasilkan</dt>
+              <dd className="font-medium">{formatDateTime(item.generatedAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Waktu Upload Pertama</dt>
+              <dd className="font-medium">{formatDateTime(item.uploadedAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Masa Aktif &amp; Hitung Mundur</dt>
+              <dd className="font-medium">
+                {formatDate(item.expiresAt)} · {formatExpiryCountdown(item.expiresAt, checkedAt || item.updatedAt)}
+              </dd>
             </div>
             <div className="col-span-2">
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Lokasi & Jam Tersedia</dt>
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Deklarasi Bebas Bahan Terlarang</dt>
+              <dd>
+                {item.declaredFreeOfProhibitedMaterials
+                  ? `Disetujui penjual (${formatDateTime(item.declaredAt)} · ${item.declarationPolicyVersion ?? "-"})`
+                  : "Belum disetujui"}
+              </dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Lokasi &amp; Jam Tersedia</dt>
               <dd>
                 {item.city} — {item.pickupAddress} ({item.availableHours})
               </dd>
             </div>
             <div className="col-span-2">
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Pengiriman</dt>
-              <dd>{item.deliveryMethods.map((m) => deliveryMethodLabels[m]).join(", ")}</dd>
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Pengiriman Otomatis</dt>
+              <dd>
+                {item.deliveryMethods.length > 0
+                  ? item.deliveryMethods.map((m) => deliveryMethodLabels[m]).join(", ")
+                  : "Belum ditetapkan / diblokir"}
+              </dd>
             </div>
           </dl>
           <div className="space-y-1 text-sm">
@@ -274,7 +304,18 @@ function SellerMaterialDetailContent() {
             )}
           </dl>
 
-          {item.intelligence.safety.triggers.length > 0 && (
+            {item.policyOverlay.blockedReasons.length > 0 && (
+              <div className="space-y-1 text-sm">
+                <h3 className="font-medium text-red-700 dark:text-red-300">Alasan Blokir Daftar Hitam Revisi</h3>
+                <ul className="list-disc pl-5 text-xs text-red-700 dark:text-red-300">
+                  {item.policyOverlay.blockedReasons.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {item.intelligence.safety.triggers.length > 0 && (
             <div className="space-y-1 text-sm">
               <h3 className="font-medium">Pemicu Kebijakan / Peninjauan</h3>
               <ul className="list-disc pl-5 text-xs">

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ImpactSummarySection } from "@/components/shared/impact-cards";
 import {
   Badge,
   EmptyState,
@@ -17,10 +18,16 @@ import {
   orderStatusLabels,
 } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
-import { toServiceError, type SellerDashboardVM, type ServiceError } from "@/types/domain";
+import {
+  toServiceError,
+  type ImpactPeriod,
+  type SellerDashboardVM,
+  type ServiceError,
+} from "@/types/domain";
 
 export default function SellerDashboardPage() {
   const { api, hydrated, isMock, revision } = useApp();
+  const [period, setPeriod] = useState<ImpactPeriod>("all");
   const [data, setData] = useState<SellerDashboardVM | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ServiceError | null>(null);
@@ -29,14 +36,14 @@ export default function SellerDashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.seller.getDashboard();
+      const res = await api.seller.getDashboard(period);
       setData(res);
     } catch (err) {
       setError(toServiceError(err));
     } finally {
       setLoading(false);
     }
-  }, [api]);
+  }, [api, period]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -93,6 +100,14 @@ export default function SellerDashboardPage() {
 
       {!loading && !error && data && (
         <>
+          <ImpactSummarySection
+            title="Indikator Dampak Penyaluran Anda"
+            impact={data.impact}
+            period={period}
+            onPeriodChange={setPeriod}
+            completedOrdersHref="/seller/orders?status=completed"
+          />
+
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <StatCard label="Material Tayang" value={String(data.activeCount)} />
             <StatCard label="Menunggu Review" value={String(data.pendingCount)} />

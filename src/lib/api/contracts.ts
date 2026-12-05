@@ -20,6 +20,8 @@ import type {
   CheckoutDraftVM,
   DeliveryMethod,
   DeliveryOptionVM,
+  ImpactPeriod,
+  ImpactSummary,
   ListingStatus,
   MaterialVM,
   NotificationVM,
@@ -27,9 +29,12 @@ import type {
   OrderVM,
   Page,
   PaymentMethodVM,
+  PolicyOverlayResult,
   PolicyStatusVM,
+  PublicExpiredMaterialVM,
   PublicSellerVM,
   ReportVM,
+  RevisedBlacklistChecklist,
   Role,
   SellerDashboardVM,
   TransactionVM,
@@ -49,6 +54,7 @@ export type MaterialFilters = {
   maxPrice?: number;
   minStock?: number;
   sort?: "newest" | "price_asc" | "price_desc" | "expiry_asc";
+  submittedWithinDays?: number;
   cursor?: string | null;
   limit?: number;
 };
@@ -67,13 +73,35 @@ export type MaterialDraftInput = {
   city: string;
   pickupAddress: string;
   availableHours: string;
-  deliveryMethods: DeliveryMethod[];
-  expiresAt: number | null;
+  generatedAt: number | null;
   conditionNote: string;
   intendedUse?: string;
   analysis?: MaterialAnalysis;
   sellerReport?: MaterialReport;
+  sellerBlacklistChecklist?: RevisedBlacklistChecklist;
+  declaredFreeOfProhibitedMaterials: boolean;
+  declarationPolicyVersion?: string;
   expectedVersion?: number;
+};
+
+export type RegisterSellerInput = {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+};
+
+export type SellerOnboardingInput = {
+  businessName: string;
+  picName: string;
+  businessType: string;
+  phone: string;
+  city: string;
+  address: string;
+  pickupLocation: string;
+  operationalHours?: string;
+  description?: string;
+  avatarUrl?: string;
 };
 
 export type RegisterBuyerInput = {
@@ -99,9 +127,11 @@ export type SellerProfilePatch = {
   phone?: string;
   avatarUrl?: string;
   businessName: string;
+  businessType?: string;
   picName: string;
   city: string;
   address: string;
+  pickupLocation?: string;
   operationalHours: string;
   description: string;
 };
@@ -134,6 +164,7 @@ export type CreateOrderInput = {
   deliveryMethod: DeliveryMethod;
   deliveryAddress?: string;
   pickupSchedule?: string;
+  estimatedDistanceKm?: number | null;
   paymentMethodId: string;
   requestId: string;
 };
@@ -143,22 +174,41 @@ export interface AppApi {
     me(): Promise<UserVM | null>;
     signIn(email: string, password: string, uiRoleHint?: Role): Promise<UserVM>;
     signInDemo(userId: string): Promise<UserVM>;
+    signUpSeller(input: RegisterSellerInput): Promise<UserVM>;
     signUpBuyer(input: RegisterBuyerInput): Promise<UserVM>;
     signInAdmin(email: string, password: string): Promise<UserVM>;
     signOut(): Promise<void>;
     requestPasswordReset(email: string): Promise<{ message: string }>;
   };
   profiles: {
+    completeSellerProfile(input: SellerOnboardingInput): Promise<UserVM>;
     completeBuyerProfile(input: BuyerOnboardingInput): Promise<UserVM>;
     updateBuyer(patch: Partial<BuyerOnboardingInput>): Promise<UserVM>;
     updateSeller(patch: SellerProfilePatch): Promise<UserVM>;
     getPublicSeller(sellerId: string): Promise<PublicSellerVM | null>;
   };
   seller: {
-    getDashboard(): Promise<SellerDashboardVM>;
+    getDashboard(period?: ImpactPeriod): Promise<SellerDashboardVM>;
     listTransactions(): Promise<Page<TransactionVM>>;
   };
+  impact: {
+    getSellerImpact(period?: ImpactPeriod): Promise<ImpactSummary>;
+    getPlatformImpact(period?: ImpactPeriod): Promise<ImpactSummary>;
+  };
   materials: {
+    previewPolicyConstraints(input: {
+      category: Category;
+      city: string;
+      pickupAddress: string;
+      generatedAt: number | null;
+      declaredFreeOfProhibitedMaterials: boolean;
+      sellerReport?: MaterialReport;
+      sellerBlacklistChecklist?: RevisedBlacklistChecklist;
+      intendedUse?: string;
+      name?: string;
+      quantity?: number;
+      unit?: string;
+    }): Promise<PolicyOverlayResult>;
     listMine(filters?: MaterialFilters): Promise<Page<MaterialVM>>;
     getMine(id: string): Promise<MaterialVM | null>;
     saveDraft(input: MaterialDraftInput): Promise<MaterialVM>;
@@ -168,6 +218,7 @@ export interface AppApi {
     removeDraft(id: string): Promise<void>;
     deactivate(id: string): Promise<MaterialVM>;
     listPublished(filters?: MaterialFilters): Promise<Page<MaterialVM>>;
+    listExpiredPublic(filters?: MaterialFilters): Promise<Page<PublicExpiredMaterialVM>>;
     getPublished(id: string): Promise<MaterialVM | null>;
     getMaterialForBuyerView(id: string): Promise<MaterialVM | null>;
   };
@@ -189,12 +240,16 @@ export interface AppApi {
   checkout: {
     createDraft(sellerId: string): Promise<CheckoutDraftVM>;
     getDraft(checkoutId: string): Promise<CheckoutDraftVM | null>;
-    getDeliveryOptions(checkoutId: string, buyerCity?: string): Promise<DeliveryOptionVM[]>;
+    getDeliveryOptions(
+      checkoutId: string,
+      buyerCity?: string,
+      estimatedDistanceKm?: number | null,
+    ): Promise<DeliveryOptionVM[]>;
     listPaymentMethods(): Promise<PaymentMethodVM[]>;
   };
   orders: {
     create(input: CreateOrderInput): Promise<OrderVM>;
-    simulatePayment(orderId: string): Promise<OrderVM>;
+    simulatePayment(orderId: string, requestId?: string): Promise<OrderVM>;
     getPaymentStatus(orderId: string): Promise<OrderVM>;
     listBuyer(statusFilter?: OrderStatus | "all"): Promise<Page<OrderVM>>;
     getBuyerOrder(orderId: string): Promise<OrderVM | null>;
@@ -227,12 +282,13 @@ export interface AppApi {
     }): Promise<ReportVM>;
   };
   admin: {
-    getDashboard(): Promise<AdminDashboardVM>;
+    getDashboard(period?: ImpactPeriod): Promise<AdminDashboardVM>;
     listPendingMaterials(filters?: MaterialFilters): Promise<Page<MaterialVM>>;
     getMaterialReview(id: string): Promise<MaterialVM | null>;
     saveReviewEvidence(input: {
       materialId: string;
       report: MaterialReport;
+      blacklistChecklist?: RevisedBlacklistChecklist;
       notes?: string;
       expectedVersion?: number;
     }): Promise<MaterialVM>;

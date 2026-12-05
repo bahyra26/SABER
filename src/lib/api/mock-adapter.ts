@@ -1,14 +1,22 @@
 import {
   consultUpcycling,
   estimateEconomics,
+  knowledgeBaseVersion,
+  materialFromReports,
   materialSafetyPolicy,
+  recommendationRulesVersion,
   recommendUpcycling,
   suitabilityRules,
-  recommendationRulesVersion,
-  knowledgeBaseVersion,
+  type ConsultationRequest,
+  type ConsultationResult,
+  type RecommendationResult,
   type RecordedMaterialReport,
-  materialFromReports,
 } from "../ai";
+import {
+  MOCK_REVISED_POLICY_CONFIG,
+  computeImpactSummary,
+  evaluateRevisedPolicyOverlay,
+} from "../policy/mock-revised-policy";
 import {
   isMaterialEligibleForPublic,
   isMaterialExpired,
@@ -23,9 +31,12 @@ import {
   AppServiceError,
   type CartItemVM,
   type CartVM,
+  type DeliveryOptionVM,
   type MaterialVM,
   type OrderVM,
   type Page,
+  type PublicExpiredMaterialVM,
+  type RevisedBlacklistChecklist,
   type Role,
   type UserVM,
 } from "../../types/domain";
@@ -114,7 +125,8 @@ function filterMaterials(
     if (
       filters.safetyStatus &&
       filters.safetyStatus !== "all" &&
-      item.intelligence.safety.status !== filters.safetyStatus
+      item.intelligence.safety.status !== filters.safetyStatus &&
+      !(filters.safetyStatus === "blocked" && item.policyOverlay.status === "blocked")
     ) {
       return false;
     }
@@ -125,12 +137,28 @@ function filterMaterials(
     ) {
       return false;
     }
+    if (
+      filters.submittedWithinDays !== undefined &&
+      Number.isFinite(filters.submittedWithinDays) &&
+      filters.submittedWithinDays > 0
+    ) {
+      const refTime = item.uploadedAt ?? item.createdAt;
+      if (refTime < nowMs - filters.submittedWithinDays * DAY_MS) return false;
+    }
     if (city && !item.city.toLowerCase().includes(city)) return false;
     if (cond && !item.conditionNote.toLowerCase().includes(cond)) return false;
-    if (filters.maxPrice !== undefined && Number.isFinite(filters.maxPrice) && item.pricePerUnit > filters.maxPrice) {
+    if (
+      filters.maxPrice !== undefined &&
+      Number.isFinite(filters.maxPrice) &&
+      item.pricePerUnit > filters.maxPrice
+    ) {
       return false;
     }
-    if (filters.minStock !== undefined && Number.isFinite(filters.minStock) && item.quantity < filters.minStock) {
+    if (
+      filters.minStock !== undefined &&
+      Number.isFinite(filters.minStock) &&
+      item.quantity < filters.minStock
+    ) {
       return false;
     }
     if (q) {
@@ -149,13 +177,14 @@ function filterMaterials(
       sorted.sort((a, b) => b.pricePerUnit - a.pricePerUnit);
       break;
     case "expiry_asc":
-      sorted.sort((a, b) => (a.expiresAt ?? Number.MAX_SAFE_INTEGER) - (b.expiresAt ?? Number.MAX_SAFE_INTEGER));
+      sorted.sort(
+        (a, b) => (a.expiresAt ?? Number.MAX_SAFE_INTEGER) - (b.expiresAt ?? Number.MAX_SAFE_INTEGER),
+      );
       break;
     default:
       sorted.sort((a, b) => b.createdAt - a.createdAt);
       break;
   }
-  void nowMs;
   return sorted;
 }
 
@@ -197,7 +226,9 @@ function toUpcyclingBuyer(preferences?: UpcyclingPreferencesInput) {
     ...(preferences.goalRecipeId ? { goalRecipeId: preferences.goalRecipeId } : {}),
     ...(preferences.skill ? { skill: preferences.skill } : {}),
     ...(preferences.tools && preferences.tools.length > 0 ? { tools: preferences.tools } : {}),
-    ...(preferences.availableMinutes !== undefined ? { availableMinutes: preferences.availableMinutes } : {}),
+    ...(preferences.availableMinutes !== undefined
+      ? { availableMinutes: preferences.availableMinutes }
+      : {}),
     ...(preferences.budgetIdr !== undefined ? { budgetIdr: preferences.budgetIdr } : {}),
     ...(preferences.excludedProcesses && preferences.excludedProcesses.length > 0
       ? { excludedProcesses: preferences.excludedProcesses }
@@ -214,6 +245,72 @@ function toRecipeEvidence(material: MaterialVM, preferences?: UpcyclingPreferenc
     reportedAt: new Date(material.createdAt).toISOString(),
   };
   return Object.fromEntries(ids.map((id) => [id, [{ state: "known" as const, value: true, provenance }]]));
+}
+
+function applyRevisedAiOverlay(material: MaterialVM, result: RecommendationResult): RecommendationResult {
+  const overlay = material.policyOverlay;
+  if (
+    overlay.status === "blocked" ||
+    material.status === "rejected" ||
+    material.status === "inactive"
+  ) {
+    const extraConcerns = [
+      ...overlay.blockedReasons.map((msg) => ({
+        field: "revised_policy_overlay",
+        message: `[Overlay Kebijakan Revisi Demo] ${msg}`,
+      })),
+      ...(material.status === "rejected" || material.status === "inactive"
+        ? [
+            {
+              field: "listing_moderation",
+              message: `Listing berstatus ${listingStatusLabels[material.status]} dan tidak tersedia untuk pemrosesan.`,
+            },
+          ]
+        : []),
+    ];
+    return {
+      ...result,
+      recommendationMode: "blocked",
+      safetyStatus: "blocked",
+      safetyConcerns: [...result.safetyConcerns, ...extraConcerns],
+      manualReviewRequired: true,
+      nextAction:
+        "Hentikan rencana pemrosesan: material diblokir oleh kebijakan bahan terlarang dokumen revisi atau berstatus ditolak/nonaktif.",
+      useAssessments: [],
+      recommendations: [],
+    };
+  }
+
+  if (overlay.status === "needs_review" && result.recommendationMode === "ordinary") {
+    const extraRequired = overlay.reviewReasons.map((msg) => ({
+      field: "revised_policy_overlay",
+      message: `[Overlay Kebijakan Revisi Demo] ${msg}`,
+    }));
+    return {
+      ...result,
+      recommendationMode: "review_only",
+      manualReviewRequired: true,
+      requiredInformation: [...result.requiredInformation, ...extraRequired],
+      nextAction:
+        "Perlu klarifikasi atau peninjauan moderator sesuai kebijakan revisi sebelum melanjutkan proses.",
+      recommendations: result.recommendations.map((rec) => ({
+        ...rec,
+        eligibility: "conditional",
+        rank: null,
+        processingOverview: [],
+        recommendationMode: "review_only",
+      })),
+    };
+  }
+
+  return result;
+}
+
+function withSyncedEligibility(material: MaterialVM, nowMs: number): MaterialVM {
+  return {
+    ...material,
+    canPurchase: isMaterialEligibleForPublic(material, nowMs),
+  };
 }
 
 export function createMockApi({ store, onMutate, now = () => Date.now() }: MockAdapterOptions): AppApi {
@@ -268,7 +365,11 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
     });
   }
 
-  function validateDraftInput(input: MaterialDraftInput, requireCompleteForSubmit: boolean) {
+  function validateDraftInput(
+    input: MaterialDraftInput,
+    requireCompleteForSubmit: boolean,
+    nowMs: number,
+  ) {
     const fieldErrors: Record<string, string> = {};
     if (!input.name.trim()) fieldErrors.name = "Nama material wajib diisi.";
     if (!input.city.trim()) fieldErrors.city = "Kota wajib diisi.";
@@ -282,11 +383,21 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
     if (!Number.isFinite(input.minimumOrder) || input.minimumOrder <= 0 || input.minimumOrder > input.quantity) {
       fieldErrors.minimumOrder = "Minimum pembelian harus positif dan tidak melebihi stok.";
     }
+    if (input.generatedAt !== null && (!Number.isFinite(input.generatedAt) || input.generatedAt > nowMs)) {
+      fieldErrors.generatedAt = "Tanggal dan jam bahan dihasilkan tidak boleh berada di masa depan.";
+    }
+
     if (requireCompleteForSubmit) {
       if (!input.description.trim()) fieldErrors.description = "Deskripsi wajib diisi.";
       if (!input.pickupAddress.trim()) fieldErrors.pickupAddress = "Lokasi pickup wajib diisi.";
-      if (!input.deliveryMethods.length) fieldErrors.deliveryMethods = "Pilih minimal satu metode pengiriman.";
       if (!input.imageUrls.length) fieldErrors.imageUrls = "Unggah minimal satu foto material.";
+      if (input.generatedAt === null || !Number.isFinite(input.generatedAt)) {
+        fieldErrors.generatedAt = "Tanggal dan jam bahan dihasilkan wajib diisi saat pengajuan.";
+      }
+      if (!input.declaredFreeOfProhibitedMaterials) {
+        fieldErrors.declaredFreeOfProhibitedMaterials =
+          "Penjual wajib menyetujui pernyataan bebas bahan terlarang sebelum mengajukan verifikasi.";
+      }
     }
     if (Object.keys(fieldErrors).length) {
       throw new AppServiceError("VALIDATION", "Periksa kembali isian material.", fieldErrors);
@@ -305,15 +416,27 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       throw new AppServiceError("FORBIDDEN", "Anda bukan pemilik material ini.");
     }
     if (existing && input.expectedVersion !== undefined && existing.version !== input.expectedVersion) {
-      throw new AppServiceError("CONFLICT", "Data material telah berubah. Muat ulang halaman sebelum menyimpan.");
+      throw new AppServiceError(
+        "CONFLICT",
+        "Data material telah berubah. Muat ulang halaman sebelum menyimpan.",
+      );
     }
-    if (existing && existing.status === "pending_review" && existing.reviewerReport && input.category !== existing.category) {
+    if (
+      existing &&
+      existing.status === "pending_review" &&
+      existing.reviewerReport &&
+      input.category !== existing.category
+    ) {
       throw new AppServiceError("VALIDATION", "Kategori terkunci karena moderator sudah mencatat observasi.");
     }
 
     const id = existing?.id ?? makeId("mat", ts);
     const images = input.imageUrls.length ? input.imageUrls : [categoryPlaceholderImages[input.category]];
     const createdAt = existing?.createdAt ?? ts;
+    // Freeze first submission timestamp; editing never extends or resets uploadedAt/expiresAt.
+    const uploadedAt =
+      existing?.uploadedAt ?? (targetStatus === "pending_review" ? ts : null);
+
     const intelligence = computeMaterialIntelligence({
       id,
       category: input.category,
@@ -323,9 +446,35 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       intendedUse: input.intendedUse,
       createdAt,
       sellerReport: input.sellerReport,
-      reviewerReport: existing?.reviewerReport,
+      reviewerReport: existing?.status === "published" ? undefined : existing?.reviewerReport,
       analysis: input.analysis,
     });
+
+    const reviewerChecklist: RevisedBlacklistChecklist | undefined =
+      existing?.status === "published" ? undefined : existing?.reviewerBlacklistChecklist;
+    const reviewerReport = existing?.status === "published" ? undefined : existing?.reviewerReport;
+
+    const policyOverlay = evaluateRevisedPolicyOverlay({
+      category: input.category,
+      city: input.city.trim(),
+      pickupAddress: input.pickupAddress.trim(),
+      declaredFreeOfProhibitedMaterials: input.declaredFreeOfProhibitedMaterials,
+      generatedAt: input.generatedAt,
+      sellerReport: input.sellerReport,
+      reviewerReport,
+      sellerBlacklistChecklist: input.sellerBlacklistChecklist,
+      reviewerBlacklistChecklist: reviewerChecklist,
+      intelligence,
+    });
+
+    const expiresAt =
+      uploadedAt !== null && policyOverlay.autoExpiryMs !== null
+        ? uploadedAt + policyOverlay.autoExpiryMs
+        : null;
+
+    const declaredAt = input.declaredFreeOfProhibitedMaterials
+      ? existing?.declaredAt ?? ts
+      : null;
 
     const nextStatus =
       existing?.status === "published" && targetStatus === "pending_review"
@@ -348,16 +497,29 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       city: input.city.trim(),
       pickupAddress: input.pickupAddress.trim(),
       availableHours: input.availableHours.trim() || seller.operationalHours || "Sesuai kesepakatan",
-      deliveryMethods: input.deliveryMethods.length ? input.deliveryMethods : ["pickup"],
+      deliveryMethods: policyOverlay.allowedDeliveryMethods,
       status: nextStatus,
-      expiresAt: input.expiresAt,
+      characteristics: policyOverlay.characteristics,
+      generatedAt: input.generatedAt,
+      uploadedAt,
+      policyVersion: policyOverlay.version,
+      canPurchase: false,
+      declaredFreeOfProhibitedMaterials: input.declaredFreeOfProhibitedMaterials,
+      declarationPolicyVersion: input.declaredFreeOfProhibitedMaterials
+        ? input.declarationPolicyVersion || MOCK_REVISED_POLICY_CONFIG.policyVersion
+        : null,
+      declaredAt,
+      sellerBlacklistChecklist: input.sellerBlacklistChecklist,
+      reviewerBlacklistChecklist: reviewerChecklist,
+      policyOverlay,
+      expiresAt,
       createdAt,
       updatedAt: ts,
       conditionNote: input.conditionNote.trim() || "Sesuai laporan kondisi penjual",
       analysis: input.analysis,
       sellerCorrected: intelligence.sellerCorrected,
       sellerReport: input.sellerReport,
-      reviewerReport: existing?.status === "published" ? undefined : existing?.reviewerReport,
+      reviewerReport,
       adminNote: existing?.status === "published" ? undefined : existing?.adminNote,
       rejectionReason: undefined,
       approvedPolicyVersion: undefined,
@@ -406,6 +568,35 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         if (user.status === "suspended") {
           throw new AppServiceError("FORBIDDEN", user.suspensionReason || "Akun sedang ditangguhkan.");
         }
+        store.currentUserId = user.id;
+        commit();
+        return user;
+      },
+      async signUpSeller(input) {
+        const email = input.email.trim().toLowerCase();
+        const fieldErrors: Record<string, string> = {};
+        if (!input.name.trim()) fieldErrors.name = "Nama penanggung jawab wajib diisi.";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fieldErrors.email = "Format email tidak valid.";
+        if (!input.phone.trim()) fieldErrors.phone = "Nomor HP wajib diisi.";
+        if (input.password.length < 6) fieldErrors.password = "Kata sandi minimal 6 karakter.";
+        if (Object.keys(fieldErrors).length) {
+          throw new AppServiceError("VALIDATION", "Periksa data pendaftaran penjual Anda.", fieldErrors);
+        }
+        if (store.users.some((u) => u.email.toLowerCase() === email)) {
+          throw new AppServiceError("CONFLICT", "Email sudah terdaftar. Silakan masuk.");
+        }
+        const user: UserVM = {
+          id: makeId("seller", now()),
+          role: "seller",
+          name: input.name.trim(),
+          picName: input.name.trim(),
+          email,
+          phone: input.phone.trim(),
+          profileCompleted: false,
+          status: "active",
+        };
+        store.users.push(user);
+        store.credentials[email] = input.password;
         store.currentUserId = user.id;
         commit();
         return user;
@@ -472,6 +663,38 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       },
     },
     profiles: {
+      async completeSellerProfile(input) {
+        const user = requireUser(["seller"]);
+        const fieldErrors: Record<string, string> = {};
+        if (!input.businessName.trim()) fieldErrors.businessName = "Nama UMKM wajib diisi.";
+        if (!input.picName.trim()) fieldErrors.picName = "Nama penanggung jawab wajib diisi.";
+        if (!input.businessType.trim()) fieldErrors.businessType = "Jenis usaha wajib diisi.";
+        if (!input.phone.trim()) fieldErrors.phone = "Nomor kontak wajib diisi.";
+        if (!input.city.trim()) fieldErrors.city = "Kota/kabupaten wajib diisi.";
+        if (!input.address.trim()) fieldErrors.address = "Alamat usaha wajib diisi.";
+        if (!input.pickupLocation.trim()) fieldErrors.pickupLocation = "Lokasi pickup wajib diisi.";
+        if (Object.keys(fieldErrors).length) {
+          throw new AppServiceError("VALIDATION", "Lengkapi seluruh profil usaha wajib.", fieldErrors);
+        }
+        const updated: UserVM = {
+          ...user,
+          name: input.picName.trim(),
+          picName: input.picName.trim(),
+          businessName: input.businessName.trim(),
+          businessType: input.businessType.trim(),
+          phone: input.phone.trim(),
+          city: input.city.trim(),
+          address: input.address.trim(),
+          pickupLocation: input.pickupLocation.trim(),
+          operationalHours: input.operationalHours?.trim() || "Senin–Sabtu 08.00–16.00 WIB",
+          description: input.description?.trim() || undefined,
+          avatarUrl: input.avatarUrl,
+          profileCompleted: true,
+        };
+        store.users = store.users.map((u) => (u.id === user.id ? updated : u));
+        commit();
+        return updated;
+      },
       async completeBuyerProfile(input) {
         const user = requireUser(["buyer"]);
         const fieldErrors: Record<string, string> = {};
@@ -506,10 +729,14 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           ...(patch.phone !== undefined ? { phone: patch.phone.trim() } : {}),
           ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl || undefined } : {}),
           ...(patch.buyerType !== undefined ? { buyerType: patch.buyerType } : {}),
-          ...(patch.businessName !== undefined ? { businessName: patch.businessName.trim() || undefined } : {}),
+          ...(patch.businessName !== undefined
+            ? { businessName: patch.businessName.trim() || undefined }
+            : {}),
           ...(patch.city !== undefined ? { city: patch.city.trim() } : {}),
           ...(patch.address !== undefined ? { address: patch.address.trim() } : {}),
-          ...(patch.materialInterests !== undefined ? { materialInterests: patch.materialInterests } : {}),
+          ...(patch.materialInterests !== undefined
+            ? { materialInterests: patch.materialInterests }
+            : {}),
         };
         store.users = store.users.map((u) => (u.id === user.id ? updated : u));
         commit();
@@ -517,8 +744,16 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       },
       async updateSeller(patch) {
         const user = requireUser(["seller"]);
-        if (!patch.businessName.trim() || !patch.picName.trim() || !patch.city.trim() || !patch.address.trim()) {
-          throw new AppServiceError("VALIDATION", "Nama usaha, penanggung jawab, kota, dan alamat wajib diisi.");
+        if (
+          !patch.businessName.trim() ||
+          !patch.picName.trim() ||
+          !patch.city.trim() ||
+          !patch.address.trim()
+        ) {
+          throw new AppServiceError(
+            "VALIDATION",
+            "Nama usaha, penanggung jawab, kota, dan alamat wajib diisi.",
+          );
         }
         const updated: UserVM = {
           ...user,
@@ -526,9 +761,11 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           phone: patch.phone?.trim() ?? user.phone,
           avatarUrl: patch.avatarUrl !== undefined ? patch.avatarUrl || undefined : user.avatarUrl,
           businessName: patch.businessName.trim(),
+          businessType: patch.businessType?.trim() || user.businessType,
           picName: patch.picName.trim(),
           city: patch.city.trim(),
           address: patch.address.trim(),
+          pickupLocation: patch.pickupLocation?.trim() || user.pickupLocation,
           operationalHours: patch.operationalHours.trim(),
           description: patch.description.trim(),
         };
@@ -549,7 +786,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         return {
           id: seller.id,
           businessName: seller.businessName || seller.name,
-          city: seller.city || "Semarang",
+          city: seller.city || MOCK_REVISED_POLICY_CONFIG.demoCityPlaceholder,
           operationalHours: seller.operationalHours,
           description: seller.description,
           activeListingsCount,
@@ -557,7 +794,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       },
     },
     seller: {
-      async getDashboard() {
+      async getDashboard(period = "all") {
         const seller = requireUser(["seller"]);
         const ts = now();
         const mine = store.materials.filter((m) => m.sellerId === seller.id);
@@ -580,6 +817,13 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
               m.expiresAt - ts <= 3 * DAY_MS,
           ).length,
           settledRevenueIdr,
+          impact: computeImpactSummary({
+            orders: store.orders,
+            mode: "simulated",
+            period,
+            nowMs: ts,
+            sellerId: seller.id,
+          }),
           recentMaterials: mine.slice(0, 5),
           recentOrders: sellerOrders.slice(0, 5),
         };
@@ -590,7 +834,51 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         return paginate(rows);
       },
     },
+    impact: {
+      async getSellerImpact(period = "all") {
+        const seller = requireUser(["seller"]);
+        return computeImpactSummary({
+          orders: store.orders,
+          mode: "simulated",
+          period,
+          nowMs: now(),
+          sellerId: seller.id,
+        });
+      },
+      async getPlatformImpact(period = "all") {
+        requireUser(["admin"]);
+        return computeImpactSummary({
+          orders: store.orders,
+          mode: "simulated",
+          period,
+          nowMs: now(),
+        });
+      },
+    },
     materials: {
+      async previewPolicyConstraints(input) {
+        const ts = now();
+        const intelligence = computeMaterialIntelligence({
+          id: "local-preview",
+          category: input.category,
+          name: input.name?.trim() || "Pratinjau Material",
+          quantity: input.quantity ?? 1,
+          unit: input.unit?.trim() || "kg",
+          intendedUse: input.intendedUse,
+          createdAt: ts,
+          sellerReport: input.sellerReport,
+        });
+        return evaluateRevisedPolicyOverlay({
+          category: input.category,
+          city: input.city,
+          pickupAddress: input.pickupAddress,
+          declaredFreeOfProhibitedMaterials: input.declaredFreeOfProhibitedMaterials,
+          generatedAt: input.generatedAt,
+          sellerReport: input.sellerReport,
+          sellerBlacklistChecklist: input.sellerBlacklistChecklist,
+          intelligence,
+        });
+      },
       async listMine(filters) {
         const seller = requireUser(["seller"]);
         const mine = store.materials.filter((m) => m.sellerId === seller.id);
@@ -599,17 +887,18 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       async getMine(id) {
         const seller = requireUser(["seller"]);
         const item = store.materials.find((m) => m.id === id && m.sellerId === seller.id);
-        return item ?? null;
+        return item ? withSyncedEligibility(item, now()) : null;
       },
       async saveDraft(input) {
         const seller = requireUser(["seller"]);
-        validateDraftInput(input, false);
+        validateDraftInput(input, false, now());
         const saved = upsertMaterial(seller, input, "draft");
         commit();
         return saved;
       },
       async submitForReview(id, requestId) {
         const seller = requireUser(["seller"]);
+        const ts = now();
         const key = `${seller.id}:submit:${requestId}`;
         if (store.idempotency[key]) {
           const prev = store.materials.find((m) => m.id === store.idempotency[key]);
@@ -619,7 +908,10 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         if (index < 0) throw new AppServiceError("NOT_FOUND", "Material tidak ditemukan.");
         const current = store.materials[index];
         if (!["draft", "revision_required", "rejected", "inactive"].includes(current.status)) {
-          throw new AppServiceError("VALIDATION", `Status ${listingStatusLabels[current.status]} tidak dapat diajukan.`);
+          throw new AppServiceError(
+            "VALIDATION",
+            `Status ${listingStatusLabels[current.status]} tidak dapat diajukan.`,
+          );
         }
         validateDraftInput(
           {
@@ -636,19 +928,33 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
             city: current.city,
             pickupAddress: current.pickupAddress,
             availableHours: current.availableHours,
-            deliveryMethods: current.deliveryMethods,
-            expiresAt: current.expiresAt,
+            generatedAt: current.generatedAt,
             conditionNote: current.conditionNote,
             intendedUse: current.intendedUse,
             analysis: current.analysis,
             sellerReport: current.sellerReport,
+            sellerBlacklistChecklist: current.sellerBlacklistChecklist,
+            declaredFreeOfProhibitedMaterials: current.declaredFreeOfProhibitedMaterials,
+            declarationPolicyVersion: current.declarationPolicyVersion ?? undefined,
           },
           true,
+          ts,
         );
+        const uploadedAt = current.uploadedAt ?? ts;
+        const expiresAt =
+          current.policyOverlay.autoExpiryMs !== null
+            ? uploadedAt + current.policyOverlay.autoExpiryMs
+            : null;
         const updated: MaterialVM = {
           ...current,
           status: "pending_review",
-          updatedAt: now(),
+          uploadedAt,
+          declaredAt: current.declaredAt ?? ts,
+          declarationPolicyVersion:
+            current.declarationPolicyVersion ?? MOCK_REVISED_POLICY_CONFIG.policyVersion,
+          expiresAt,
+          canPurchase: false,
+          updatedAt: ts,
           rejectionReason: undefined,
           approvedPolicyVersion: undefined,
           version: current.version + 1,
@@ -671,7 +977,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           const prev = store.materials.find((m) => m.id === store.idempotency[key]);
           if (prev) return prev;
         }
-        validateDraftInput(input, true);
+        validateDraftInput(input, true, now());
         const created = upsertMaterial(seller, input, "pending_review");
         store.idempotency[key] = created.id;
         addNotification(
@@ -688,7 +994,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         const existing = store.materials.find((m) => m.id === id && m.sellerId === seller.id);
         if (!existing) throw new AppServiceError("NOT_FOUND", "Material tidak ditemukan.");
         const isDraft = existing.status === "draft";
-        validateDraftInput({ ...patch, id }, !isDraft);
+        validateDraftInput({ ...patch, id }, !isDraft, now());
         const nextStatus = existing.status === "draft" ? "draft" : "pending_review";
         const updated = upsertMaterial(seller, { ...patch, id }, nextStatus);
         commit();
@@ -711,6 +1017,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         const updated: MaterialVM = {
           ...store.materials[index],
           status: "inactive",
+          canPurchase: false,
           updatedAt: now(),
           version: store.materials[index].version + 1,
         };
@@ -720,23 +1027,65 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       },
       async listPublished(filters) {
         const ts = now();
-        const eligible = store.materials.filter((m) => isMaterialEligibleForPublic(m, ts));
+        const eligible = store.materials
+          .filter((m) => isMaterialEligibleForPublic(m, ts))
+          .map((m) => ({ ...m, canPurchase: true }));
         return paginate(filterMaterials(eligible, filters, ts), filters?.limit ?? 12, filters?.cursor);
+      },
+      async listExpiredPublic(filters) {
+        const ts = now();
+        // Safe inactive summaries: strictly previously approved, policy-eligible, non-blocked, expired.
+        const expired = store.materials.filter(
+          (m) =>
+            Boolean(m.approvedPolicyVersion) &&
+            m.policyOverlay.status === "eligible" &&
+            m.intelligence.safety.status === "no_known_policy_trigger" &&
+            (m.status === "expired" || (m.status === "published" && isMaterialExpired(m, ts))),
+        );
+        const filtered = filterMaterials(expired, filters, ts);
+        const summaries: PublicExpiredMaterialVM[] = filtered.map((m) => ({
+          id: m.id,
+          sellerId: m.sellerId,
+          sellerName: m.sellerName,
+          name: m.name,
+          category: m.category,
+          subtype: m.subtype,
+          imageUrls: m.imageUrls,
+          quantity: m.quantity,
+          unit: m.unit,
+          pricePerUnit: m.pricePerUnit,
+          city: m.city,
+          characteristics: m.characteristics,
+          expiresAt: m.expiresAt,
+          status: "expired",
+          canPurchase: false,
+        }));
+        return paginate(summaries, filters?.limit ?? 12, filters?.cursor);
       },
       async getPublished(id) {
         const ts = now();
         const item = store.materials.find((m) => m.id === id);
         if (!item || !isMaterialEligibleForPublic(item, ts)) return null;
-        return item;
+        return {
+          ...item,
+          pickupAddress: "Alamat lengkap pickup ditampilkan setelah pesanan dibuat",
+          canPurchase: true,
+        };
       },
       async getMaterialForBuyerView(id) {
         const item = store.materials.find((m) => m.id === id);
         if (!item) return null;
+        if (item.status === "draft") return null;
         const ts = now();
-        if (isMaterialExpired(item, ts) && item.status === "published") {
-          return { ...item, status: "expired" };
-        }
-        return item;
+        const expiredNow = isMaterialExpired(item, ts) && item.status === "published";
+        const effectiveStatus = expiredNow ? "expired" : item.status;
+        const canPurchase = isMaterialEligibleForPublic(item, ts);
+        return {
+          ...item,
+          status: effectiveStatus,
+          pickupAddress: "Alamat lengkap pickup ditampilkan setelah pesanan dibuat",
+          canPurchase,
+        };
       },
     },
     ai: {
@@ -744,12 +1093,13 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         const material = store.materials.find((m) => m.id === materialId);
         if (!material) throw new AppServiceError("NOT_FOUND", "Material tidak ditemukan.");
         try {
-          return recommendUpcycling({
+          const base = recommendUpcycling({
             material: buildMaterialReports(material),
             quantity: { value: Math.max(0.01, material.quantity || 1), unit: material.unit },
             buyer: toUpcyclingBuyer(preferences),
             recipeEvidence: toRecipeEvidence(material, preferences),
           });
+          return applyRevisedAiOverlay(material, base);
         } catch (error) {
           throw new AppServiceError(
             "VALIDATION",
@@ -757,11 +1107,11 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           );
         }
       },
-      async consult(materialId, request, preferences) {
+      async consult(materialId, request: ConsultationRequest, preferences): Promise<ConsultationResult> {
         const material = store.materials.find((m) => m.id === materialId);
         if (!material) throw new AppServiceError("NOT_FOUND", "Material tidak ditemukan.");
         try {
-          return consultUpcycling(
+          const res = consultUpcycling(
             {
               material: buildMaterialReports(material),
               quantity: { value: Math.max(0.01, material.quantity || 1), unit: material.unit },
@@ -770,6 +1120,29 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
             },
             request,
           );
+          if (res.status === "unsupported") return res;
+          const overlaid = applyRevisedAiOverlay(material, res.assessment);
+          if (overlaid.recommendationMode === "blocked") {
+            return {
+              status: "unavailable",
+              message: overlaid.nextAction ?? res.message,
+              assessment: overlaid,
+              focusedRecommendation: null,
+            };
+          }
+          if (overlaid.recommendationMode === "review_only" && res.focusedRecommendation) {
+            return {
+              ...res,
+              status: "unavailable",
+              message: overlaid.nextAction ?? res.message,
+              assessment: overlaid,
+              focusedRecommendation: null,
+            };
+          }
+          return {
+            ...res,
+            assessment: overlaid,
+          };
         } catch (error) {
           throw new AppServiceError(
             "VALIDATION",
@@ -906,27 +1279,90 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         requireUser(["buyer"]);
         return store.checkoutDrafts[checkoutId] ?? null;
       },
-      async getDeliveryOptions(checkoutId, buyerCity) {
+      async getDeliveryOptions(checkoutId, buyerCity, estimatedDistanceKm) {
         const buyer = requireUser(["buyer"]);
         const draft = store.checkoutDrafts[checkoutId];
         if (!draft) throw new AppServiceError("NOT_FOUND", "Draf checkout tidak ditemukan.");
         const materials = draft.items
           .map((item) => store.materials.find((m) => m.id === item.materialId))
           .filter((m): m is MaterialVM => Boolean(m));
-        const supportsPickup = materials.every((m) => m.deliveryMethods.includes("pickup"));
-        const supportsCourier = materials.every((m) => m.deliveryMethods.includes("local_courier"));
+
+        const missingLocality = materials.some((m) => !m.city.trim() || !m.pickupAddress.trim());
+        const hasProhibitedOrUnknown = materials.some(
+          (m) => m.characteristics === "prohibited" || m.characteristics === "unknown",
+        );
+        const hasPerishable = materials.some((m) => m.characteristics === "perishable");
+
         const effectiveBuyerCity = (buyerCity ?? buyer.city ?? "").trim().toLowerCase();
-        const sameCity = effectiveBuyerCity !== "" && effectiveBuyerCity === draft.city.trim().toLowerCase();
-        return [
+        const sellerCity = draft.city.trim().toLowerCase();
+        const sameCity = effectiveBuyerCity !== "" && sellerCity !== "" && effectiveBuyerCity === sellerCity;
+
+        const maxRadiusKm = MOCK_REVISED_POLICY_CONFIG.perishableMaxRadiusKm;
+        const distanceProvided =
+          estimatedDistanceKm !== undefined &&
+          estimatedDistanceKm !== null &&
+          Number.isFinite(estimatedDistanceKm);
+        const withinRadius = !distanceProvided || estimatedDistanceKm <= maxRadiusKm;
+
+        if (missingLocality || hasProhibitedOrUnknown) {
+          const reason = missingLocality
+            ? "Bukti kota/lokasi penjual belum lengkap untuk mengonfirmasi pengiriman."
+            : "Karakteristik atau keamanan salah satu material belum disetujui untuk checkout.";
+          return [
+            {
+              method: "pickup",
+              label: "Ambil di lokasi penjual (Pickup)",
+              allowed: false,
+              fee: 0,
+              reason,
+              scheduleHint: "Pengiriman belum tersedia.",
+            },
+          ];
+        }
+
+        const radiusHint = distanceProvided
+          ? `Jarak diisi ${estimatedDistanceKm} km (batas usulan ${maxRadiusKm} km)`
+          : `Validasi radius ${maxRadiusKm} km belum tersedia (data jarak belum diisi — hanya kesamaan kota yang tervalidasi)`;
+
+        const pickupSupports = materials.every((m) => m.deliveryMethods.includes("pickup"));
+        const options: DeliveryOptionVM[] = [
           {
             method: "pickup",
             label: "Ambil di lokasi penjual (Pickup)",
-            allowed: supportsPickup,
+            allowed: pickupSupports,
             fee: 0,
-            reason: supportsPickup ? undefined : "Sebagian material tidak mendukung pickup.",
+            reason: pickupSupports ? undefined : "Sebagian material tidak mendukung pickup.",
             scheduleHint: materials[0]?.availableHours || "Sesuai jam operasional penjual",
           },
-          {
+        ];
+
+        if (hasPerishable) {
+          const instantReason = !sameCity
+            ? `Pengiriman cepat hanya tersedia di kota yang sama (${draft.city}).`
+            : !withinRadius
+              ? `Jarak melebihi radius usulan ${maxRadiusKm} km untuk bahan cepat rusak.`
+              : undefined;
+          options.push(
+            {
+              method: "instant_local",
+              label: `Kurir instan lokal satu kota (maks. usulan ~${maxRadiusKm} km · Simulasi)`,
+              allowed: sameCity && withinRadius,
+              fee: 18000,
+              reason: instantReason,
+              scheduleHint: `Cepat rusak (masa tayang 24 jam) · ${radiusHint}`,
+            },
+            {
+              method: "same_day_local",
+              label: `Kurir same-day lokal satu kota (maks. usulan ~${maxRadiusKm} km · Simulasi)`,
+              allowed: sameCity && withinRadius,
+              fee: 14000,
+              reason: instantReason,
+              scheduleHint: `Cepat rusak (hari yang sama) · ${radiusHint}`,
+            },
+          );
+        } else {
+          const supportsCourier = materials.every((m) => m.deliveryMethods.includes("local_courier"));
+          options.push({
             method: "local_courier",
             label: "Kurir lokal satu kota (Simulasi ongkir demo)",
             allowed: supportsCourier && sameCity,
@@ -934,24 +1370,25 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
             reason: !supportsCourier
               ? "Sebagian material hanya mendukung pickup."
               : !sameCity
-                ? `Kurir lokal hanya tersedia di kota yang sama (${draft.city}).`
+                ? `Kurir lokal hanya tersedia di kota yang sama (${draft.city}). Tidak melayani antarkota.`
                 : undefined,
-            scheduleHint: "Estimasi kirim lokal 1–2 hari kerja (simulasi)",
-          },
-        ];
+            scheduleHint: `Kering / tahan lama · khusus kota ${draft.city} (simulasi 1–2 hari)`,
+          });
+        }
+        return options;
       },
       async listPaymentMethods() {
         return [
           {
             id: "demo_va",
             label: "Simulasi Pembayaran Virtual Account (Demo)",
-            description: "Hanya simulasi status terbayar lokal. Tidak ada transaksi nyata atau QRIS.",
+            description: "SIMULASI — tidak ada transfer uang atau QRIS nyata.",
             isDemoSimulation: true,
           },
           {
             id: "demo_cod_pickup",
-            label: "Simulasi Bayar di Tempat saat Pickup (Demo)",
-            description: "Simulasi konfirmasi pembayaran pesanan demo saat pengambilan.",
+            label: "Simulasi Bayar saat Pickup (Demo)",
+            description: "SIMULASI — tidak ada transfer uang; status diperbarui di sistem demo.",
             isDemoSimulation: true,
           },
         ];
@@ -968,28 +1405,32 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         }
         const draft = store.checkoutDrafts[input.checkoutId];
         if (!draft) throw new AppServiceError("NOT_FOUND", "Draf checkout tidak ditemukan.");
-        if (input.deliveryMethod === "local_courier") {
-          if (!input.deliveryAddress?.trim()) {
-            throw new AppServiceError("VALIDATION", "Alamat pengiriman wajib diisi untuk kurir lokal.");
-          }
-          if ((buyer.city ?? "").trim().toLowerCase() !== draft.city.trim().toLowerCase()) {
-            throw new AppServiceError(
-              "VALIDATION",
-              `Kurir lokal hanya tersedia untuk kota yang sama dengan penjual (${draft.city}).`,
-            );
-          }
+
+        const isCourier = input.deliveryMethod !== "pickup";
+        if (isCourier && !input.deliveryAddress?.trim()) {
+          throw new AppServiceError("VALIDATION", "Alamat pengiriman wajib diisi untuk kurir lokal.");
         }
         if (input.deliveryMethod === "pickup" && !input.pickupSchedule?.trim()) {
           throw new AppServiceError("VALIDATION", "Jadwal perkiraan pengambilan wajib diisi.");
         }
 
-        // Authoritative re-check of price, stock, expiry, and policy
+        // Authoritative re-check of stock, price, expiry, policy, characteristics, and delivery constraints
         let subtotal = 0;
+        let hasPerishable = false;
+        const draftMaterials: MaterialVM[] = [];
         for (const item of draft.items) {
           const mat = store.materials.find((m) => m.id === item.materialId);
           if (!mat || !isMaterialEligibleForPublic(mat, ts)) {
             throw new AppServiceError("EXPIRED", `${item.materialName} tidak tersedia atau sudah kedaluwarsa.`);
           }
+          if (mat.characteristics === "prohibited" || mat.characteristics === "unknown" || !mat.deliveryMethods.length) {
+            throw new AppServiceError(
+              "VALIDATION",
+              `Karakteristik atau pengiriman untuk ${mat.name} belum memenuhi syarat.`,
+            );
+          }
+          if (mat.characteristics === "perishable") hasPerishable = true;
+          draftMaterials.push(mat);
           if (item.quantity < mat.minimumOrder) {
             throw new AppServiceError("VALIDATION", `Jumlah ${mat.name} di bawah minimum order.`);
           }
@@ -997,6 +1438,39 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
             throw new AppServiceError("OUT_OF_STOCK", `Stok ${mat.name} tersisa ${mat.quantity} ${mat.unit}.`);
           }
           subtotal += item.quantity * mat.pricePerUnit;
+        }
+
+        const methodAllowedForDraft =
+          input.deliveryMethod === "pickup"
+            ? draftMaterials.every((m) => m.deliveryMethods.includes("pickup"))
+            : hasPerishable
+              ? input.deliveryMethod === "instant_local" || input.deliveryMethod === "same_day_local"
+              : draftMaterials.every((m) => m.deliveryMethods.includes(input.deliveryMethod));
+        if (!methodAllowedForDraft) {
+          throw new AppServiceError(
+            "VALIDATION",
+            `Metode pengiriman ${input.deliveryMethod} tidak diizinkan untuk kombinasi material dalam pesanan ini.`,
+          );
+        }
+
+        if (isCourier) {
+          if ((buyer.city ?? "").trim().toLowerCase() !== draft.city.trim().toLowerCase()) {
+            throw new AppServiceError(
+              "VALIDATION",
+              `Kurir lokal hanya tersedia untuk kota yang sama dengan penjual (${draft.city}).`,
+            );
+          }
+          if (
+            hasPerishable &&
+            input.estimatedDistanceKm !== undefined &&
+            input.estimatedDistanceKm !== null &&
+            input.estimatedDistanceKm > MOCK_REVISED_POLICY_CONFIG.perishableMaxRadiusKm
+          ) {
+            throw new AppServiceError(
+              "VALIDATION",
+              `Jarak pengiriman (${input.estimatedDistanceKm} km) melebihi batas usulan ${MOCK_REVISED_POLICY_CONFIG.perishableMaxRadiusKm} km untuk bahan cepat rusak.`,
+            );
+          }
         }
 
         // Deduct stock atomically
@@ -1008,12 +1482,20 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
             ...mat,
             quantity: remaining,
             status: remaining === 0 ? "sold_out" : mat.status,
+            canPurchase: remaining > 0 ? mat.canPurchase : false,
             updatedAt: ts,
             version: mat.version + 1,
           };
         }
 
-        const deliveryFee = input.deliveryMethod === "local_courier" ? 15000 : 0;
+        const deliveryFee =
+          input.deliveryMethod === "pickup"
+            ? 0
+            : input.deliveryMethod === "instant_local"
+              ? 18000
+              : input.deliveryMethod === "same_day_local"
+                ? 14000
+                : 15000;
         const orderId = `ORD-${ts.toString().slice(-6)}`;
         const order: OrderVM = {
           id: orderId,
@@ -1030,11 +1512,10 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           deliveryMethod: input.deliveryMethod,
           deliveryAddress: input.deliveryAddress?.trim(),
           pickupSchedule: input.pickupSchedule?.trim(),
+          estimatedDistanceKm: input.estimatedDistanceKm ?? null,
           paymentMethodId: input.paymentMethodId,
-          paymentMethodLabel:
-            input.paymentMethodId === "demo_cod_pickup"
-              ? "Simulasi Bayar saat Pickup (Demo)"
-              : "Simulasi Pembayaran Demo (Non-Transaksi Nyata)",
+          paymentMethodLabel: "SIMULASI — tidak ada transfer uang",
+          paymentMode: "simulated",
           status: "pending_payment",
           paymentStatus: "pending",
           timeline: [{ key: "created", label: "Pesanan dibuat", at: ts, actorRole: "buyer" }],
@@ -1056,8 +1537,15 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         commit();
         return order;
       },
-      async simulatePayment(orderId) {
+      async simulatePayment(orderId, requestId) {
         const buyer = requireUser(["buyer"]);
+        if (requestId) {
+          const payKey = `${buyer.id}:pay:${orderId}:${requestId}`;
+          if (store.idempotency[payKey]) {
+            const existing = store.orders.find((o) => o.id === orderId);
+            if (existing) return existing;
+          }
+        }
         const idx = store.orders.findIndex((o) => o.id === orderId && o.buyerId === buyer.id);
         if (idx < 0) throw new AppServiceError("NOT_FOUND", "Pesanan tidak ditemukan.");
         const order = store.orders[idx];
@@ -1070,12 +1558,13 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           ...order,
           status: "paid",
           paymentStatus: "paid",
+          paymentMode: "simulated",
           updatedAt: ts,
           timeline: [
             ...order.timeline,
             {
               key: "paid",
-              label: "Pembayaran disimulasikan berhasil (Demo)",
+              label: "SIMULASI — tidak ada transfer uang (status terbayar demo)",
               at: ts,
               actorRole: "system",
             },
@@ -1094,10 +1583,13 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           status: "pending",
           createdAt: ts,
         });
+        if (requestId) {
+          store.idempotency[`${buyer.id}:pay:${orderId}:${requestId}`] = updated.id;
+        }
         addNotification(
           updated.sellerId,
           "Pembayaran demo diterima",
-          `Pesanan ${updated.id} siap untuk dikonfirmasi.`,
+          `Pesanan ${updated.id} siap untuk dikonfirmasi (SIMULASI).`,
           `/seller/orders/${updated.id}`,
         );
         commit();
@@ -1106,7 +1598,9 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       async getPaymentStatus(orderId) {
         const user = requireUser();
         const order = store.orders.find(
-          (o) => o.id === orderId && (user.role === "admin" || o.buyerId === user.id || o.sellerId === user.id),
+          (o) =>
+            o.id === orderId &&
+            (user.role === "admin" || o.buyerId === user.id || o.sellerId === user.id),
         );
         if (!order) throw new AppServiceError("NOT_FOUND", "Pesanan tidak ditemukan.");
         return order;
@@ -1125,7 +1619,8 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       async listSeller(statusFilter) {
         const seller = requireUser(["seller"]);
         const rows = store.orders.filter(
-          (o) => o.sellerId === seller.id && (!statusFilter || statusFilter === "all" || o.status === statusFilter),
+          (o) =>
+            o.sellerId === seller.id && (!statusFilter || statusFilter === "all" || o.status === statusFilter),
         );
         return paginate(rows);
       },
@@ -1149,7 +1644,12 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           timeline: [...order.timeline, { key: "accepted", label: "Diterima penjual", at: ts, actorRole: "seller" }],
         };
         store.orders[idx] = updated;
-        addNotification(order.buyerId, "Pesanan diterima", `Penjual menerima pesanan ${order.id}.`, `/buyer/orders/${order.id}`);
+        addNotification(
+          order.buyerId,
+          "Pesanan diterima",
+          `Penjual menerima pesanan ${order.id}.`,
+          `/buyer/orders/${order.id}`,
+        );
         commit();
         return updated;
       },
@@ -1167,11 +1667,15 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           const mIdx = store.materials.findIndex((m) => m.id === item.materialId);
           if (mIdx >= 0) {
             const mat = store.materials[mIdx];
-            store.materials[mIdx] = {
-              ...mat,
-              quantity: mat.quantity + item.quantity,
-              status: mat.status === "sold_out" ? "published" : mat.status,
-            };
+            const restoredStatus = mat.status === "sold_out" ? "published" : mat.status;
+            store.materials[mIdx] = withSyncedEligibility(
+              {
+                ...mat,
+                quantity: mat.quantity + item.quantity,
+                status: restoredStatus,
+              },
+              ts,
+            );
           }
         }
         const updated: OrderVM = {
@@ -1186,7 +1690,15 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           ],
         };
         store.orders[idx] = updated;
-        addNotification(order.buyerId, "Pesanan ditolak", `Pesanan ${order.id} ditolak: ${reason.trim()}`, `/buyer/orders/${order.id}`);
+        store.transactions = store.transactions.map((trx) =>
+          trx.orderId === order.id ? { ...trx, status: "cancelled" } : trx,
+        );
+        addNotification(
+          order.buyerId,
+          "Pesanan ditolak",
+          `Pesanan ${order.id} ditolak: ${reason.trim()}`,
+          `/buyer/orders/${order.id}`,
+        );
         commit();
         return updated;
       },
@@ -1203,7 +1715,10 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           ...order,
           status: "preparing",
           updatedAt: ts,
-          timeline: [...order.timeline, { key: "preparing", label: "Sedang disiapkan penjual", at: ts, actorRole: "seller" }],
+          timeline: [
+            ...order.timeline,
+            { key: "preparing", label: "Sedang disiapkan penjual", at: ts, actorRole: "seller" },
+          ],
         };
         store.orders[idx] = updated;
         commit();
@@ -1222,10 +1737,18 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           ...order,
           status: "ready",
           updatedAt: ts,
-          timeline: [...order.timeline, { key: "ready", label: "Siap diambil / dikirim", at: ts, actorRole: "seller" }],
+          timeline: [
+            ...order.timeline,
+            { key: "ready", label: "Siap diambil / dikirim", at: ts, actorRole: "seller" },
+          ],
         };
         store.orders[idx] = updated;
-        addNotification(order.buyerId, "Pesanan siap", `Pesanan ${order.id} siap untuk pickup / kurir.`, `/buyer/orders/${order.id}`);
+        addNotification(
+          order.buyerId,
+          "Pesanan siap",
+          `Pesanan ${order.id} siap untuk pickup / kurir.`,
+          `/buyer/orders/${order.id}`,
+        );
         commit();
         return updated;
       },
@@ -1242,10 +1765,18 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           ...order,
           status: "handed_over",
           updatedAt: ts,
-          timeline: [...order.timeline, { key: "handed_over", label: "Diserahkan ke pembeli / kurir", at: ts, actorRole: "seller" }],
+          timeline: [
+            ...order.timeline,
+            { key: "handed_over", label: "Diserahkan ke pembeli / kurir", at: ts, actorRole: "seller" },
+          ],
         };
         store.orders[idx] = updated;
-        addNotification(order.buyerId, "Pesanan diserahkan", `Konfirmasi penerimaan pesanan ${order.id}.`, `/buyer/orders/${order.id}`);
+        addNotification(
+          order.buyerId,
+          "Pesanan diserahkan",
+          `Konfirmasi penerimaan pesanan ${order.id}.`,
+          `/buyer/orders/${order.id}`,
+        );
         commit();
         return updated;
       },
@@ -1255,20 +1786,31 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         if (idx < 0) throw new AppServiceError("NOT_FOUND", "Pesanan tidak ditemukan.");
         const order = store.orders[idx];
         if (order.status !== "handed_over") {
-          throw new AppServiceError("VALIDATION", "Pesanan baru dapat dikonfirmasi setelah diserahkan penjual.");
+          throw new AppServiceError(
+            "VALIDATION",
+            "Pesanan baru dapat dikonfirmasi setelah diserahkan penjual.",
+          );
         }
         const ts = now();
         const updated: OrderVM = {
           ...order,
           status: "completed",
           updatedAt: ts,
-          timeline: [...order.timeline, { key: "completed", label: "Dikonfirmasi diterima pembeli", at: ts, actorRole: "buyer" }],
+          timeline: [
+            ...order.timeline,
+            { key: "completed", label: "Dikonfirmasi diterima pembeli", at: ts, actorRole: "buyer" },
+          ],
         };
         store.orders[idx] = updated;
         store.transactions = store.transactions.map((trx) =>
           trx.orderId === order.id ? { ...trx, status: "settled" } : trx,
         );
-        addNotification(order.sellerId, "Pesanan selesai", `Pembeli mengonfirmasi penerimaan ${order.id}.`, `/seller/orders/${order.id}`);
+        addNotification(
+          order.sellerId,
+          "Pesanan selesai",
+          `Pembeli mengonfirmasi penerimaan ${order.id}.`,
+          `/seller/orders/${order.id}`,
+        );
         commit();
         return updated;
       },
@@ -1279,18 +1821,25 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         if (idx < 0) throw new AppServiceError("NOT_FOUND", "Pesanan tidak ditemukan.");
         const order = store.orders[idx];
         if (!["pending_payment", "paid"].includes(order.status)) {
-          throw new AppServiceError("VALIDATION", "Pesanan yang sudah diproses penjual tidak dapat dibatalkan mandiri.");
+          throw new AppServiceError(
+            "VALIDATION",
+            "Pesanan yang sudah diproses penjual tidak dapat dibatalkan mandiri.",
+          );
         }
         const ts = now();
         for (const item of order.items) {
           const mIdx = store.materials.findIndex((m) => m.id === item.materialId);
           if (mIdx >= 0) {
             const mat = store.materials[mIdx];
-            store.materials[mIdx] = {
-              ...mat,
-              quantity: mat.quantity + item.quantity,
-              status: mat.status === "sold_out" ? "published" : mat.status,
-            };
+            const restoredStatus = mat.status === "sold_out" ? "published" : mat.status;
+            store.materials[mIdx] = withSyncedEligibility(
+              {
+                ...mat,
+                quantity: mat.quantity + item.quantity,
+                status: restoredStatus,
+              },
+              ts,
+            );
           }
         }
         const updated: OrderVM = {
@@ -1380,13 +1929,18 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           createdAt: now(),
         };
         store.reports.unshift(report);
-        addNotification("admin-1", "Laporan pengguna baru", `${user.name} melaporkan ${input.targetLabel}.`, "/admin/reports");
+        addNotification(
+          "admin-1",
+          "Laporan pengguna baru",
+          `${user.name} melaporkan ${input.targetLabel}.`,
+          "/admin/reports",
+        );
         commit();
         return report;
       },
     },
     admin: {
-      async getDashboard() {
+      async getDashboard(period = "all") {
         requireUser(["admin"]);
         const ts = now();
         const pending = store.materials.filter((m) => m.status === "pending_review");
@@ -1397,6 +1951,12 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           publishedCount: store.materials.filter((m) => isMaterialEligibleForPublic(m, ts)).length,
           rejectedCount: store.materials.filter((m) => m.status === "rejected").length,
           openReportsCount: store.reports.filter((r) => r.status === "open").length,
+          impact: computeImpactSummary({
+            orders: store.orders,
+            mode: "simulated",
+            period,
+            nowMs: ts,
+          }),
           latestQueue: pending.slice(0, 6),
         };
       },
@@ -1417,7 +1977,10 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         if (idx < 0) throw new AppServiceError("NOT_FOUND", "Material tidak ditemukan.");
         const current = store.materials[idx];
         if (input.expectedVersion !== undefined && current.version !== input.expectedVersion) {
-          throw new AppServiceError("CONFLICT", "Data material berubah. Muat ulang sebelum menyimpan observasi.");
+          throw new AppServiceError(
+            "CONFLICT",
+            "Data material berubah. Muat ulang sebelum menyimpan observasi.",
+          );
         }
         const ts = now();
         const reviewerReport = {
@@ -1439,14 +2002,34 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           reviewerReport,
           analysis: current.analysis,
         });
-        const updated: MaterialVM = {
-          ...current,
+        const reviewerChecklist = input.blacklistChecklist ?? current.reviewerBlacklistChecklist;
+        const policyOverlay = evaluateRevisedPolicyOverlay({
+          category: current.category,
+          city: current.city,
+          pickupAddress: current.pickupAddress,
+          declaredFreeOfProhibitedMaterials: current.declaredFreeOfProhibitedMaterials,
+          generatedAt: current.generatedAt,
+          sellerReport: current.sellerReport,
           reviewerReport,
-          adminNote: input.notes?.trim() || current.adminNote,
+          sellerBlacklistChecklist: current.sellerBlacklistChecklist,
+          reviewerBlacklistChecklist: reviewerChecklist,
           intelligence,
-          updatedAt: ts,
-          version: current.version + 1,
-        };
+        });
+        const updated: MaterialVM = withSyncedEligibility(
+          {
+            ...current,
+            reviewerReport,
+            reviewerBlacklistChecklist: reviewerChecklist,
+            policyOverlay,
+            characteristics: policyOverlay.characteristics,
+            deliveryMethods: policyOverlay.allowedDeliveryMethods,
+            adminNote: input.notes?.trim() || current.adminNote,
+            intelligence,
+            updatedAt: ts,
+            version: current.version + 1,
+          },
+          ts,
+        );
         store.materials[idx] = updated;
         addAudit(admin, "RECORD_REVIEW_EVIDENCE", "material", updated.id, input.notes?.trim());
         commit();
@@ -1463,27 +2046,51 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         if (current.status !== "pending_review") {
           throw new AppServiceError("VALIDATION", "Hanya material menunggu peninjauan yang dapat disetujui.");
         }
-        if (current.intelligence.safety.status === "blocked") {
+        const ts = now();
+        if (
+          current.intelligence.safety.status === "blocked" ||
+          current.policyOverlay.status === "blocked"
+        ) {
           throw new AppServiceError(
             "POLICY_BLOCKED",
-            "Material diblokir oleh guardrail keselamatan dan tidak boleh dipublikasikan.",
+            "Material diblokir oleh guardrail keselamatan / daftar hitam revisi dan tidak boleh dipublikasikan.",
           );
         }
-        if (current.intelligence.manualReviewRequired || current.intelligence.safety.status === "needs_review") {
+        if (isMaterialExpired(current, ts)) {
+          throw new AppServiceError(
+            "EXPIRED",
+            "Masa tayang material sudah habis sebelum review disetujui. Tolak atau minta pengajuan ulang.",
+          );
+        }
+        if (!current.declaredFreeOfProhibitedMaterials || current.generatedAt === null) {
           throw new AppServiceError(
             "VALIDATION",
-            "Bukti keselamatan, asal bahan, kategori, atau konflik observasi belum terselesaikan.",
+            "Deklarasi wajib bebas bahan terlarang atau tanggal/jam produksi belum lengkap.",
           );
         }
-        const ts = now();
-        const updated: MaterialVM = {
-          ...current,
-          status: "published",
-          approvedPolicyVersion: materialSafetyPolicy.version,
-          adminNote: input.notes?.trim() || "Disetujui dalam mode demo lokal.",
-          updatedAt: ts,
-          version: current.version + 1,
-        };
+        if (
+          current.intelligence.manualReviewRequired ||
+          current.intelligence.safety.status === "needs_review" ||
+          current.policyOverlay.status !== "eligible" ||
+          current.characteristics === "unknown"
+        ) {
+          throw new AppServiceError(
+            "VALIDATION",
+            "Bukti keselamatan, asal bahan, kategori, karakteristik, atau konflik observasi belum terselesaikan.",
+          );
+        }
+        // Approval NEVER resets uploadedAt or extends expiresAt!
+        const updated: MaterialVM = withSyncedEligibility(
+          {
+            ...current,
+            status: "published",
+            approvedPolicyVersion: materialSafetyPolicy.version,
+            adminNote: input.notes?.trim() || "Disetujui dalam mode demo lokal.",
+            updatedAt: ts,
+            version: current.version + 1,
+          },
+          ts,
+        );
         store.materials[idx] = updated;
         addAudit(admin, "APPROVE_DEMO_LISTING", "material", updated.id, updated.adminNote);
         addNotification(
@@ -1507,6 +2114,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         const updated: MaterialVM = {
           ...store.materials[idx],
           status: "revision_required",
+          canPurchase: false,
           adminNote: note,
           updatedAt: ts,
           version: store.materials[idx].version + 1,
@@ -1534,6 +2142,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         const updated: MaterialVM = {
           ...store.materials[idx],
           status: "rejected",
+          canPurchase: false,
           rejectionReason: reason,
           adminNote: reason,
           approvedPolicyVersion: undefined,
@@ -1564,6 +2173,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         const updated: MaterialVM = {
           ...store.materials[idx],
           status: "inactive",
+          canPurchase: false,
           adminNote: reason.trim(),
           updatedAt: ts,
           version: store.materials[idx].version + 1,
@@ -1584,7 +2194,9 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       },
       async updateUserStatus(userId, status, reason) {
         const admin = requireUser(["admin"]);
-        if (!reason.trim()) throw new AppServiceError("VALIDATION", "Alasan perubahan status akun wajib diisi.");
+        if (!reason.trim()) {
+          throw new AppServiceError("VALIDATION", "Alasan perubahan status akun wajib diisi.");
+        }
         const idx = store.users.findIndex((u) => u.id === userId);
         if (idx < 0) throw new AppServiceError("NOT_FOUND", "Pengguna tidak ditemukan.");
         if (store.users[idx].id === admin.id && status === "suspended") {
@@ -1608,12 +2220,16 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       },
       async listOrders(statusFilter) {
         requireUser(["admin"]);
-        const rows = store.orders.filter((o) => !statusFilter || statusFilter === "all" || o.status === statusFilter);
+        const rows = store.orders.filter(
+          (o) => !statusFilter || statusFilter === "all" || o.status === statusFilter,
+        );
         return paginate(rows);
       },
       async listReports(statusFilter) {
         requireUser(["admin"]);
-        const rows = store.reports.filter((r) => !statusFilter || statusFilter === "all" || r.status === statusFilter);
+        const rows = store.reports.filter(
+          (r) => !statusFilter || statusFilter === "all" || r.status === statusFilter,
+        );
         return paginate(rows);
       },
       async resolveReport(reportId, status, resolutionNote) {
@@ -1642,7 +2258,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           activeServerPolicyVersion: null,
           activationEnabled: false,
           notes:
-            "Kebijakan keselamatan produksi (SISAJADI_ACTIVE_SAFETY_POLICY) tetap nonaktif di server hingga persetujuan domain & hak aset selesai. Mode demo lokal hanya mempublikasikan data mock terisolasi.",
+            "Kebijakan keselamatan produksi (SISAJADI_ACTIVE_SAFETY_POLICY) tetap nonaktif di server hingga persetujuan domain & hak aset selesai. Mode demo lokal memakai overlay kebijakan revisi terisolasi (sisajadi-revisi-mock-v2-provisional).",
         };
       },
       async listAuditLogs(entityId) {

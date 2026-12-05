@@ -11,7 +11,9 @@ const inputClass =
   "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
 
 function targetRouteForUser(user: UserVM): string {
-  if (user.role === "seller") return "/seller/dashboard";
+  if (user.role === "seller") {
+    return user.profileCompleted ? "/seller/dashboard" : "/seller/onboarding";
+  }
   if (user.role === "admin") return "/admin/dashboard";
   return user.profileCompleted ? "/buyer/marketplace" : "/buyer/onboarding";
 }
@@ -185,16 +187,21 @@ export default function LoginPage() {
         </form>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 pt-4 text-sm dark:border-zinc-800">
-          <Link href="/register/buyer" className="font-medium underline underline-offset-4">
-            Daftar Buyer Baru
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/register/seller" className="font-medium underline underline-offset-4">
+              Daftar Seller
+            </Link>
+            <Link href="/register/buyer" className="font-medium underline underline-offset-4">
+              Daftar Buyer Baru
+            </Link>
+          </div>
           <Link href="/forgot-password" className="text-zinc-600 underline underline-offset-4 dark:text-zinc-400">
             Lupa Password
           </Link>
         </div>
 
         <p className="text-xs text-zinc-600 dark:text-zinc-400">
-          Pendaftaran penjual UMKM dilakukan oleh admin. Pengelola platform?{" "}
+          Pengelola atau moderator platform?{" "}
           <Link href="/admin/login" className="font-medium underline underline-offset-4">
             Masuk Admin
           </Link>
@@ -221,10 +228,26 @@ export default function LoginPage() {
               <button
                 type="button"
                 disabled={submitting}
+                onClick={() => void handleDemoLogin("seller-new")}
+                className="rounded-lg border border-zinc-400 px-3 py-2 text-left text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                Masuk Seller Baru (Onboarding)
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
                 onClick={() => void handleDemoLogin("buyer-1")}
                 className="rounded-lg border border-zinc-400 px-3 py-2 text-left text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
               >
-                Masuk Buyer Terdaftar
+                Masuk Buyer Terdaftar (Satu Kota)
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleDemoLogin("buyer-luar-kota")}
+                className="rounded-lg border border-zinc-400 px-3 py-2 text-left text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                Masuk Buyer Luar Kota (Uji Kurir)
               </button>
               <button
                 type="button"

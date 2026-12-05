@@ -10,7 +10,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
-import { formatIdr, isMaterialEligibleForPublic } from "@/lib/utils/format";
+import { formatIdr } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type CartVM, type ServiceError } from "@/types/domain";
 
@@ -134,15 +134,10 @@ export default function BuyerCartPage() {
 
               <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {group.items.map((item) => {
-                  const available = isMaterialEligibleForPublic(
-                    {
-                      status: item.status,
-                      expiresAt: item.expiresAt,
-                      quantity: item.availableStock,
-                      intelligence: { safety: { status: "no_known_policy_trigger" } },
-                    } as never,
-                    checkedAt,
-                  );
+                  const available =
+                    item.status === "published" &&
+                    item.availableStock > 0 &&
+                    (item.expiresAt === null || item.expiresAt > checkedAt);
                   return (
                     <li
                       key={item.id}

@@ -54,7 +54,7 @@ export default function BuyerOrdersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Riwayat Pesanan Saya"
-        description="Pantau status pembayaran, persiapan penjual, pickup, atau pengantaran lokal."
+        description="Pantau status pembayaran, persiapan penjual, pickup, atau pengantaran lokal (SIMULASI — tidak ada transfer uang)."
       />
 
       <label className="block text-sm font-medium">
@@ -102,6 +102,7 @@ export default function BuyerOrdersPage() {
                   <Badge tone={order.paymentStatus === "paid" ? "success" : "warning"}>
                     {paymentStatusLabels[order.paymentStatus]}
                   </Badge>
+                  <Badge tone="warning">SIMULASI — tidak ada transfer uang</Badge>
                 </div>
                 <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   {order.sellerName} · {deliveryMethodLabels[order.deliveryMethod]} ·{" "}

@@ -15,7 +15,9 @@ import {
   categoryLabels,
   deliveryMethodLabels,
   formatDate,
+  formatExpiryCountdown,
   formatIdr,
+  materialCharacteristicsLabels,
 } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import {
@@ -23,6 +25,7 @@ import {
   type Category,
   type DeliveryMethod,
   type MaterialVM,
+  type PublicExpiredMaterialVM,
   type ServiceError,
 } from "@/types/domain";
 
@@ -30,8 +33,11 @@ const inputClass =
   "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
 
 export default function BuyerMarketplacePage() {
-  const { api, hydrated, isMock, revision } = useApp();
+  const { api, hydrated, isMock, revision, sessionUser } = useApp();
+  const [activeTab, setActiveTab] = useState<"active" | "expired">("active");
   const [items, setItems] = useState<MaterialVM[]>([]);
+  const [expiredItems, setExpiredItems] = useState<PublicExpiredMaterialVM[]>([]);
+  const [checkedAt, setCheckedAt] = useState(0);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
@@ -54,7 +60,7 @@ export default function BuyerMarketplacePage() {
       else setLoading(true);
       setError(null);
       try {
-        const page = await api.materials.listPublished({
+        const filters = {
           search,
           category,
           city,
@@ -65,9 +71,17 @@ export default function BuyerMarketplacePage() {
           sort,
           limit: 6,
           cursor: appendCursor ?? null,
-        });
-        setItems((prev) => (appendCursor ? [...prev, ...page.items] : page.items));
-        setNextCursor(page.nextCursor);
+        };
+        if (activeTab === "active") {
+          const page = await api.materials.listPublished(filters);
+          setItems((prev) => (appendCursor ? [...prev, ...page.items] : page.items));
+          setNextCursor(page.nextCursor);
+        } else {
+          const expPage = await api.materials.listExpiredPublic({ ...filters, limit: 24 });
+          setExpiredItems(expPage.items);
+          setNextCursor(expPage.nextCursor);
+        }
+        setCheckedAt(Date.now());
 
         const favs = await api.favorites.listMine().catch(() => []);
         setFavoriteIds(new Set(favs.map((f) => f.materialId)));
@@ -78,7 +92,18 @@ export default function BuyerMarketplacePage() {
         setLoadingMore(false);
       }
     },
-    [api, search, category, city, conditionKeyword, maxPrice, minStock, deliveryMethod, sort],
+    [
+      api,
+      activeTab,
+      search,
+      category,
+      city,
+      conditionKeyword,
+      maxPrice,
+      minStock,
+      deliveryMethod,
+      sort,
+    ],
   );
 
   useEffect(() => {
@@ -123,6 +148,42 @@ export default function BuyerMarketplacePage() {
         title="Marketplace Bahan Sisa Produksi"
         description="Hanya menampilkan material yang lolos verifikasi kebijakan, belum kedaluwarsa, dan memiliki stok tersedia."
       />
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab("active")}
+          className={`rounded-lg border px-4 py-2 text-sm font-medium ${
+            activeTab === "active"
+              ? "border-foreground bg-foreground text-background"
+              : "border-zinc-400"
+          }`}
+        >
+          Listing Aktif
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("expired")}
+          className={`rounded-lg border px-4 py-2 text-sm font-medium ${
+            activeTab === "expired"
+              ? "border-foreground bg-foreground text-background"
+              : "border-zinc-400"
+          }`}
+        >
+          Tidak Aktif / Kedaluwarsa
+        </button>
+        {sessionUser?.city && (
+          <button
+            type="button"
+            onClick={() => setCity(city === sessionUser.city ? "" : sessionUser.city ?? "")}
+            className="rounded-lg border border-zinc-400 px-3 py-2 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            {city === sessionUser.city
+              ? `Tampilkan Semua Kota`
+              : `Terdekat / Satu Kota (${sessionUser.city})`}
+          </button>
+        )}
+      </div>
 
       <section className="space-y-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -251,6 +312,12 @@ export default function BuyerMarketplacePage() {
             <Link href="/buyer/upcycling/mat-blocked-1" className="underline">
               Uji Upcycling blocked (mat-blocked-1)
             </Link>
+            <Link href="/buyer/upcycling/mat-blocked-mold" className="underline">
+              Uji Busuk/Jamur vs Kompos (mat-blocked-mold)
+            </Link>
+            <Link href="/buyer/upcycling/mat-blocked-packaging" className="underline">
+              Uji Kemasan Berbahaya (mat-blocked-packaging)
+            </Link>
           </div>
         </details>
       )}
@@ -258,7 +325,7 @@ export default function BuyerMarketplacePage() {
       {loading && <LoadingState message="Memuat listing material…" />}
       {error && <ErrorState error={error} onRetry={() => void load()} />}
 
-      {!loading && !error && items.length === 0 && (
+      {!loading && !error && activeTab === "active" && items.length === 0 && (
         <EmptyState
           title="Belum ada material yang sesuai"
           description="Coba atur ulang filter atau periksa kembali nanti setelah admin memverifikasi listing."
@@ -267,7 +334,58 @@ export default function BuyerMarketplacePage() {
         />
       )}
 
-      {!loading && !error && items.length > 0 && (
+      {!loading && !error && activeTab === "expired" && expiredItems.length === 0 && (
+        <EmptyState
+          title="Belum ada listing kedaluwarsa"
+          description="Ringkasan listing nonaktif aman (sebelumnya disetujui) yang habis masa aktifnya akan tampil di sini."
+        />
+      )}
+
+      {!loading && !error && activeTab === "expired" && expiredItems.length > 0 && (
+        <div className="space-y-3">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            Menampilkan ringkasan aman listing yang pernah disetujui namun sudah melewati masa tayang. Listing tidak aktif tidak dapat dibeli.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {expiredItems.map((item) => (
+              <article
+                key={item.id}
+                className="flex flex-col justify-between gap-3 rounded-xl border border-zinc-300 p-4 opacity-80 dark:border-zinc-700"
+              >
+                <div className="space-y-2">
+                  {item.imageUrls[0] && (
+                    <Image
+                      src={item.imageUrls[0]}
+                      alt={item.name}
+                      unoptimized
+                      width={400}
+                      height={240}
+                      className="h-40 w-full rounded-lg bg-zinc-100 object-cover dark:bg-zinc-900"
+                    />
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge tone="danger">Tidak Aktif — Kedaluwarsa</Badge>
+                    <span className="text-xs text-zinc-600 dark:text-zinc-400">{item.city}</span>
+                  </div>
+                  <h2 className="text-base font-semibold">{item.name}</h2>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                    {categoryLabels[item.category]} · {item.sellerName} · Kedaluwarsa{" "}
+                    {formatDate(item.expiresAt)}
+                  </p>
+                </div>
+                <div className="border-t border-zinc-200 pt-2 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+                  Tidak dapat dibeli (Kedaluwarsa) ·{" "}
+                  <Link href={`/buyer/marketplace/${item.id}`} className="underline">
+                    Lihat Ringkasan
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && activeTab === "active" && items.length > 0 && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((item) => {
@@ -321,8 +439,11 @@ export default function BuyerMarketplacePage() {
                         </dd>
                       </div>
                       <div className="col-span-2">
-                        <dt className="text-zinc-500">Masa aktif hingga</dt>
-                        <dd>{formatDate(item.expiresAt)}</dd>
+                        <dt className="text-zinc-500">Masa aktif &amp; karakteristik</dt>
+                        <dd>
+                          {formatDate(item.expiresAt)} ({formatExpiryCountdown(item.expiresAt, checkedAt || item.createdAt)}) ·{" "}
+                          {materialCharacteristicsLabels[item.characteristics]}
+                        </dd>
                       </div>
                     </dl>
                   </div>

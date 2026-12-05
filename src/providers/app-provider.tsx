@@ -24,7 +24,7 @@ import {
 } from "@/mocks/store";
 import type { UserVM } from "@/types/domain";
 
-const STORAGE_KEY = "sisajadi.dev.mock.v1";
+const STORAGE_KEY = "sisajadi.dev.mock.v2";
 const MODE_KEY = "sisajadi.dev.mode.v1";
 
 type AppContextValue = {
@@ -88,6 +88,8 @@ export function AppProvider({
           if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.materials)) {
             setStore(fromPersistedSnapshot(parsed));
           }
+        } else {
+          setStore(createInitialMockStore(Date.now()));
         }
       } catch {
         setStore(createInitialMockStore());
@@ -116,7 +118,7 @@ export function AppProvider({
 
   const resetDemoData = useCallback(() => {
     if (!canUseMock) return;
-    setStore(createInitialMockStore());
+    setStore(createInitialMockStore(Date.now()));
     try {
       window.sessionStorage.removeItem(STORAGE_KEY);
     } catch {

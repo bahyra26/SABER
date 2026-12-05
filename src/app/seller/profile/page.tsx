@@ -17,10 +17,12 @@ export default function SellerProfilePage() {
 function SellerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
   const { api } = useApp();
   const [businessName, setBusinessName] = useState(initialUser?.businessName ?? "");
+  const [businessType, setBusinessType] = useState(initialUser?.businessType ?? "");
   const [picName, setPicName] = useState(initialUser?.picName ?? initialUser?.name ?? "");
   const [phone, setPhone] = useState(initialUser?.phone ?? "");
   const [city, setCity] = useState(initialUser?.city ?? "");
   const [address, setAddress] = useState(initialUser?.address ?? "");
+  const [pickupLocation, setPickupLocation] = useState(initialUser?.pickupLocation ?? "");
   const [operationalHours, setOperationalHours] = useState(initialUser?.operationalHours ?? "");
   const [description, setDescription] = useState(initialUser?.description ?? "");
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(initialUser?.avatarUrl);
@@ -51,15 +53,19 @@ function SellerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
     try {
       await api.profiles.updateSeller({
         businessName,
+        businessType,
         picName,
         phone,
         city,
         address,
+        pickupLocation,
         operationalHours,
         description,
         avatarUrl,
       });
-      setNotice("Profil UMKM berhasil diperbarui.");
+      setNotice(
+        "Profil UMKM berhasil diperbarui. Bila kota atau lokasi pickup berubah pada listing yang sudah tayang, perbarui juga data listing agar ditinjau ulang kelayakan pengirimannya.",
+      );
     } catch (err) {
       setError(toServiceError(err));
     } finally {
@@ -120,6 +126,15 @@ function SellerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
             />
           </label>
           <label className="block space-y-1 text-sm font-medium">
+            <span>Jenis usaha</span>
+            <input
+              value={businessType}
+              onChange={(e) => setBusinessType(e.target.value)}
+              placeholder="Contoh: Konveksi / Pertukangan"
+              className={inputClass}
+            />
+          </label>
+          <label className="block space-y-1 text-sm font-medium">
             <span>Nama penanggung jawab *</span>
             <input
               required
@@ -157,6 +172,19 @@ function SellerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
             className={inputClass}
           />
         </label>
+
+        <label className="block space-y-1 text-sm font-medium">
+          <span>Patokan lokasi pickup</span>
+          <input
+            value={pickupLocation}
+            onChange={(e) => setPickupLocation(e.target.value)}
+            placeholder="Contoh: Gudang B pintu pagar biru"
+            className={inputClass}
+          />
+        </label>
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          Perubahan lokasi pada listing aktif harus ditinjau ulang agar kesesuaian pengiriman lokal tetap valid.
+        </p>
 
         <label className="block space-y-1 text-sm font-medium">
           <span>Jam operasional pickup</span>

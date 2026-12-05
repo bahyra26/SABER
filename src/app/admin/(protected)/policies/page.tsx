@@ -8,6 +8,10 @@ import {
   PageHeader,
 } from "@/components/shared/ui-states";
 import { materialCapabilities, materialSafetyPolicy } from "@/lib/ai";
+import {
+  MOCK_REVISED_POLICY_CONFIG,
+  REVISED_BLACKLIST_ITEMS,
+} from "@/lib/policy/mock-revised-policy";
 import { riskIndicatorLabels } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type PolicyStatusVM, type ServiceError } from "@/types/domain";
@@ -79,6 +83,35 @@ export default function AdminPoliciesPage() {
                 <dd className="font-mono text-xs">{materialCapabilities.visualConditionClassification.status}</dd>
               </div>
             </dl>
+          </section>
+
+          <section className="space-y-3 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">
+                Overlay Kebijakan Revisi Demo ({MOCK_REVISED_POLICY_CONFIG.policyVersion})
+              </h2>
+              <Badge tone="warning">Provisional Mock Only</Badge>
+            </div>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+              Dokumen revisi (YOH_MENANG_revisi.docx) menambahkan aturan masa tayang, radius lokal, dan 6 daftar hitam yang belum direkonsiliasi sepenuhnya dengan Phase 8/10 Convex:
+            </p>
+            <ul className="list-disc space-y-1 pl-5 text-xs">
+              <li>Masa tayang mock: cepat rusak 24 jam, kering/tahan lama 7 hari sejak upload pertama.</li>
+              <li>Radius pengantaran cepat rusak: usulan ~{MOCK_REVISED_POLICY_CONFIG.perishableMaxRadiusKm} km satu kota ({MOCK_REVISED_POLICY_CONFIG.demoCityPlaceholder} sebagai kota demo, bukan kota pilot resmi).</li>
+              <li>Selisih ruleset vs Phase 8: Phase 8 memberi skor kompos tinggi meski ada pelapukan/jamur dan menandai plastik eks kimia sebagai needs_review, sedangkan daftar hitam revisi memblokir bahan busuk berat/berjamur serta bekas kemasan bahan berbahaya.</li>
+              <li>Gap kapabilitas AI: model visual kondisi, B3/kimia, benda tajam, dan jamur belum tersedia secara andal (`{materialCapabilities.visualConditionClassification.status}`).</li>
+            </ul>
+            <h3 className="pt-2 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
+              6 Daftar Hitam Dokumen Revisi
+            </h3>
+            <ul className="divide-y divide-zinc-200 text-xs dark:divide-zinc-800">
+              {REVISED_BLACKLIST_ITEMS.map((entry) => (
+                <li key={entry.key} className="py-2">
+                  <p className="font-medium">{entry.title}</p>
+                  <p className="text-zinc-600 dark:text-zinc-400">{entry.examples}</p>
+                </li>
+              ))}
+            </ul>
           </section>
 
           <section className="space-y-3 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">

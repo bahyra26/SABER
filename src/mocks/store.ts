@@ -1,4 +1,5 @@
 import {
+  DEMO_BASE_MS,
   createDemoAuditLogs,
   createDemoCart,
   createDemoMaterials,
@@ -36,9 +37,9 @@ export type MockStoreState = {
   idempotency: Record<string, string>;
 };
 
-export function createInitialMockStore(): MockStoreState {
+export function createInitialMockStore(baseMs = DEMO_BASE_MS): MockStoreState {
   const users = createDemoUsers();
-  const materials = createDemoMaterials();
+  const materials = createDemoMaterials(baseMs);
   const credentials: Record<string, string> = {};
   for (const user of users) {
     credentials[user.email.toLowerCase()] = "demo1234";
@@ -50,14 +51,14 @@ export function createInitialMockStore(): MockStoreState {
     materials,
     cartByUser: createDemoCart(materials),
     checkoutDrafts: {},
-    orders: createDemoOrders(materials),
-    transactions: createDemoTransactions(),
+    orders: createDemoOrders(materials, baseMs),
+    transactions: createDemoTransactions(baseMs),
     favoritesByUser: {
       "buyer-1": ["mat-textile-1", "mat-expired-1", "mat-soldout-1"],
     },
-    notifications: createDemoNotifications(),
-    reports: createDemoReports(),
-    auditLogs: createDemoAuditLogs(),
+    notifications: createDemoNotifications(baseMs),
+    reports: createDemoReports(baseMs),
+    auditLogs: createDemoAuditLogs(baseMs),
     idempotency: {},
   };
 }

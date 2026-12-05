@@ -52,7 +52,7 @@ export default function SellerTransactionsPage() {
         title="Riwayat Transaksi Penjual"
         description={
           isMock
-            ? "Catatan transaksi hasil simulasi demo (bukan mutasi rekening nyata)."
+            ? "Catatan transaksi hasil simulasi demo (SIMULASI — tidak ada transfer uang nyata)."
             : "Catatan transaksi dari backend."
         }
       />

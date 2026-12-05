@@ -10,6 +10,7 @@ import {
   recommendationRulesVersion,
   suitabilityRules,
 } from "../ai";
+import { evaluateRevisedPolicyOverlay } from "../policy/mock-revised-policy";
 import type { MaterialFilters, UpcyclingPreferencesInput } from "./contracts";
 import { AppServiceError, type MaterialVM, type Page } from "../../types/domain";
 import type { AppApi } from "./contracts";
@@ -70,6 +71,14 @@ function mapPublicConvexRow(row: {
     ...(row.pickup ? (["pickup"] as const) : []),
     ...(row.localDelivery ? (["local_courier"] as const) : []),
   ];
+  const policyOverlay = evaluateRevisedPolicyOverlay({
+    category: row.category,
+    city: row.location,
+    pickupAddress: row.location,
+    declaredFreeOfProhibitedMaterials: false,
+    generatedAt: null,
+    intelligence,
+  });
   return {
     id: row._id,
     sellerId: "convex-seller",
@@ -88,6 +97,15 @@ function mapPublicConvexRow(row: {
     availableHours: "Sesuai konfirmasi penjual",
     deliveryMethods: deliveryMethods.length ? deliveryMethods : ["pickup"],
     status: "published",
+    characteristics: policyOverlay.characteristics,
+    generatedAt: null,
+    uploadedAt: null,
+    policyVersion: policyOverlay.version,
+    canPurchase: false,
+    declaredFreeOfProhibitedMaterials: false,
+    declarationPolicyVersion: null,
+    declaredAt: null,
+    policyOverlay,
     expiresAt: null,
     createdAt: now,
     updatedAt: now,
@@ -105,7 +123,9 @@ function toConvexBuyerArgs(id: string, preferences?: UpcyclingPreferencesInput) 
     ...(preferences?.skill ? { skill: preferences.skill } : {}),
     ...(preferences?.intendedUse ? { intendedUse: preferences.intendedUse } : {}),
     ...(preferences?.goalRecipeId ? { goalRecipeId: preferences.goalRecipeId } : {}),
-    ...(preferences?.availableMinutes !== undefined ? { availableMinutes: preferences.availableMinutes } : {}),
+    ...(preferences?.availableMinutes !== undefined
+      ? { availableMinutes: preferences.availableMinutes }
+      : {}),
     ...(preferences?.budgetIdr !== undefined ? { budgetIdr: preferences.budgetIdr } : {}),
   };
 }
@@ -122,6 +142,9 @@ export function createRealApi(): AppApi {
       async signInDemo() {
         throw new AppServiceError("FORBIDDEN", "Akun demo tidak tersedia pada mode produksi/real.");
       },
+      async signUpSeller() {
+        unavailable("auth.signUpSeller");
+      },
       async signUpBuyer() {
         unavailable("auth.signUpBuyer");
       },
@@ -136,6 +159,9 @@ export function createRealApi(): AppApi {
       },
     },
     profiles: {
+      async completeSellerProfile() {
+        unavailable("profiles.completeSellerProfile");
+      },
       async completeBuyerProfile() {
         unavailable("profiles.completeBuyerProfile");
       },
@@ -157,7 +183,55 @@ export function createRealApi(): AppApi {
         unavailable("transactions.listSeller");
       },
     },
+    impact: {
+      async getSellerImpact() {
+        unavailable("impact.getSellerImpact");
+      },
+      async getPlatformImpact() {
+        unavailable("impact.getPlatformImpact");
+      },
+    },
     materials: {
+      async previewPolicyConstraints(input) {
+        const ts = Date.now();
+        const intelligence = assessMaterialIntelligence({
+          material: materialFromReports(
+            {
+              materialCategory: input.category,
+              materialName: input.name?.trim() || "Pratinjau Material",
+              materialProvenance: {
+                source: "seller",
+                reportId: "local-preview",
+                reportedAt: new Date(ts).toISOString(),
+              },
+            },
+            input.sellerReport
+              ? [
+                  {
+                    report: input.sellerReport,
+                    provenance: {
+                      source: "seller",
+                      reportId: "local-preview",
+                      reportedAt: new Date(ts).toISOString(),
+                    },
+                  },
+                ]
+              : [],
+          ),
+          quantity: { value: Math.max(0.01, input.quantity ?? 1), unit: input.unit?.trim() || "kg" },
+          ...(input.intendedUse ? { intendedUse: input.intendedUse } : {}),
+        });
+        return evaluateRevisedPolicyOverlay({
+          category: input.category,
+          city: input.city,
+          pickupAddress: input.pickupAddress,
+          declaredFreeOfProhibitedMaterials: input.declaredFreeOfProhibitedMaterials,
+          generatedAt: input.generatedAt,
+          sellerReport: input.sellerReport,
+          sellerBlacklistChecklist: input.sellerBlacklistChecklist,
+          intelligence,
+        });
+      },
       async listMine() {
         unauthenticated();
       },
@@ -190,12 +264,21 @@ export function createRealApi(): AppApi {
         const mapped = rows.map(mapPublicConvexRow);
         const search = filters?.search?.trim().toLowerCase() ?? "";
         const filtered = mapped.filter((item) => {
-          if (filters?.category && filters.category !== "all" && item.category !== filters.category) return false;
-          if (filters?.city && !item.city.toLowerCase().includes(filters.city.trim().toLowerCase())) return false;
-          if (search && !`${item.name} ${item.description}`.toLowerCase().includes(search)) return false;
+          if (filters?.category && filters.category !== "all" && item.category !== filters.category) {
+            return false;
+          }
+          if (filters?.city && !item.city.toLowerCase().includes(filters.city.trim().toLowerCase())) {
+            return false;
+          }
+          if (search && !`${item.name} ${item.description}`.toLowerCase().includes(search)) {
+            return false;
+          }
           return true;
         });
         return { items: filtered, nextCursor: null, total: filtered.length };
+      },
+      async listExpiredPublic() {
+        unavailable("materials.listExpiredPublic");
       },
       async getPublished(id: string) {
         const page = await this.listPublished();
@@ -267,7 +350,7 @@ export function createRealApi(): AppApi {
         unavailable("orders.create");
       },
       async simulatePayment() {
-        unavailable("payments.createPayment");
+        unavailable("payments.simulate");
       },
       async getPaymentStatus() {
         unavailable("payments.getStatus");
@@ -387,7 +470,8 @@ export function createRealApi(): AppApi {
           knowledgeBaseVersion,
           activeServerPolicyVersion: null,
           activationEnabled: false,
-          notes: "Kebijakan aktif dikelola oleh environment variable server Convex (SISAJADI_ACTIVE_SAFETY_POLICY).",
+          notes:
+            "Kebijakan aktif dikelola oleh environment variable server Convex (SISAJADI_ACTIVE_SAFETY_POLICY).",
         };
       },
       async listAuditLogs() {

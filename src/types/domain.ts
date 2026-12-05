@@ -3,8 +3,45 @@ import type { MaterialCategory, SellerCategory } from "../lib/materials";
 
 export type Role = "seller" | "buyer" | "admin";
 export type Category = SellerCategory;
-export type DeliveryMethod = "pickup" | "local_courier";
+export type DeliveryMethod = "pickup" | "local_courier" | "instant_local" | "same_day_local";
+export type MaterialCharacteristics = "perishable" | "dry_durable" | "prohibited" | "unknown";
+export type ImpactPeriod = "all" | "7d" | "30d";
+export type BlacklistKey =
+  | "hazardous_chemical_b3"
+  | "medical_waste"
+  | "severe_decay_or_mold"
+  | "unseparated_sharps_or_hazardous_metal"
+  | "hazardous_packaging"
+  | "illegal_goods";
+export type BlacklistSignalState = "absent" | "present" | "suspected_or_unknown";
+export type RevisedBlacklistChecklist = Partial<Record<BlacklistKey, BlacklistSignalState>>;
 export type BuyerType = "individu" | "umkm" | "perajin" | "industri" | "komunitas";
+
+export type PolicyOverlayResult = {
+  version: string;
+  isSimulatedOverlay: true;
+  status: "eligible" | "needs_review" | "blocked";
+  characteristics: MaterialCharacteristics;
+  autoExpiryMs: number | null;
+  autoExpiryLabel: string;
+  allowedDeliveryMethods: DeliveryMethod[];
+  deliveryPolicyReason: string;
+  blockedReasons: string[];
+  reviewReasons: string[];
+  rulesetDiffNotes: string[];
+};
+
+export type ImpactSummary = {
+  completedOrderCount: number;
+  transferredKnownWeightKg: number | null;
+  ordersWithKnownWeight: number;
+  itemsWithUnknownWeight: number;
+  estimatedSellerRevenueIdr: number | null;
+  mode: "simulated" | "real";
+  period: ImpactPeriod;
+  periodStart: number | null;
+  periodEnd: number;
+};
 
 export type ListingStatus =
   | "draft"
@@ -46,9 +83,11 @@ export type UserVM = {
   status: "active" | "suspended";
   buyerType?: BuyerType;
   businessName?: string;
+  businessType?: string;
   picName?: string;
   city?: string;
   address?: string;
+  pickupLocation?: string;
   operationalHours?: string;
   description?: string;
   materialInterests?: MaterialCategory[];
@@ -90,6 +129,17 @@ export type MaterialVM = {
   availableHours: string;
   deliveryMethods: DeliveryMethod[];
   status: ListingStatus;
+  characteristics: MaterialCharacteristics;
+  generatedAt: number | null;
+  uploadedAt: number | null;
+  policyVersion: string | null;
+  canPurchase: boolean;
+  declaredFreeOfProhibitedMaterials: boolean;
+  declarationPolicyVersion: string | null;
+  declaredAt: number | null;
+  sellerBlacklistChecklist?: RevisedBlacklistChecklist;
+  reviewerBlacklistChecklist?: RevisedBlacklistChecklist;
+  policyOverlay: PolicyOverlayResult;
   expiresAt: number | null;
   createdAt: number;
   updatedAt: number;
@@ -104,6 +154,24 @@ export type MaterialVM = {
   intendedUse?: string;
   intelligence: MaterialIntelligenceResult;
   version: number;
+};
+
+export type PublicExpiredMaterialVM = {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  name: string;
+  category: Category;
+  subtype?: string;
+  imageUrls: string[];
+  quantity: number;
+  unit: string;
+  pricePerUnit: number;
+  city: string;
+  characteristics: MaterialCharacteristics;
+  expiresAt: number | null;
+  status: "expired";
+  canPurchase: false;
 };
 
 export type CartItemVM = {
@@ -187,8 +255,10 @@ export type OrderVM = {
   deliveryMethod: DeliveryMethod;
   deliveryAddress?: string;
   pickupSchedule?: string;
+  estimatedDistanceKm?: number | null;
   paymentMethodId: string;
   paymentMethodLabel: string;
+  paymentMode: "simulated";
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   cancelReason?: string;
@@ -264,6 +334,7 @@ export type SellerDashboardVM = {
   newOrdersCount: number;
   expiringSoonCount: number;
   settledRevenueIdr: number;
+  impact: ImpactSummary;
   recentMaterials: MaterialVM[];
   recentOrders: OrderVM[];
 };
@@ -275,6 +346,7 @@ export type AdminDashboardVM = {
   publishedCount: number;
   rejectedCount: number;
   openReportsCount: number;
+  impact: ImpactSummary;
   latestQueue: MaterialVM[];
 };
 

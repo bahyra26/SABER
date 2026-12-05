@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import {
   Badge,
   EmptyState,
@@ -19,10 +20,12 @@ import {
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type OrderStatus, type OrderVM, type ServiceError } from "@/types/domain";
 
-export default function SellerOrdersPage() {
+function SellerOrdersContent() {
+  const searchParams = useSearchParams();
+  const initialStatus = (searchParams.get("status") as OrderStatus | null) ?? "all";
   const { api, hydrated, revision } = useApp();
   const [orders, setOrders] = useState<OrderVM[]>([]);
-  const [statusFilter, setStatusFilter] = useState<OrderStatus | "all">("all");
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | "all">(initialStatus);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ServiceError | null>(null);
 
@@ -54,7 +57,7 @@ export default function SellerOrdersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Pesanan Masuk"
-        description="Kelola pesanan pembeli untuk pickup atau kurir lokal satu kota."
+        description="Kelola pesanan pembeli untuk pickup atau kurir lokal satu kota (pembayaran berlabel SIMULASI — tidak ada transfer uang)."
       />
 
       <div className="flex flex-wrap items-center gap-3">
@@ -122,7 +125,7 @@ export default function SellerOrdersPage() {
                         {orderStatusLabels[order.status]}
                       </Badge>
                       <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                        {paymentStatusLabels[order.paymentStatus]}
+                        {paymentStatusLabels[order.paymentStatus]} · SIMULASI — tidak ada transfer uang
                       </span>
                     </div>
                   </td>
@@ -141,5 +144,13 @@ export default function SellerOrdersPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function SellerOrdersPage() {
+  return (
+    <Suspense fallback={<LoadingState message="Memuat daftar pesanan…" />}>
+      <SellerOrdersContent />
+    </Suspense>
   );
 }

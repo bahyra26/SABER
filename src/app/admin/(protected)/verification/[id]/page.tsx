@@ -14,19 +14,24 @@ import {
 } from "@/components/shared/ui-states";
 import {
   conditionLabels,
+  materialCapabilities,
   riskIndicators,
   type ConditionLabel,
   type MaterialReport,
   type RiskIndicator,
 } from "@/lib/ai";
+import { REVISED_BLACKLIST_ITEMS } from "@/lib/policy/mock-revised-policy";
 import {
   categoryLabels,
   conditionLabelNames,
   deliveryMethodLabels,
   formatDate,
   formatDateTime,
+  formatExpiryCountdown,
   formatIdr,
+  isMaterialExpired,
   listingStatusLabels,
+  materialCharacteristicsLabels,
   riskIndicatorLabels,
   safetyStatusLabels,
   suitabilityProfileLabels,
@@ -36,6 +41,8 @@ import { useApp } from "@/providers/app-provider";
 import {
   toServiceError,
   type AuditLogVM,
+  type BlacklistKey,
+  type BlacklistSignalState,
   type MaterialVM,
   type ServiceError,
 } from "@/types/domain";
@@ -51,6 +58,7 @@ function AdminReviewDetailContent() {
   const { api, hydrated, isMock, revision } = useApp();
   const [item, setItem] = useState<MaterialVM | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogVM[]>([]);
+  const [checkedAt, setCheckedAt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ServiceError | null>(null);
   const [notice, setNotice] = useState("");
@@ -79,6 +87,14 @@ function AdminReviewDetailContent() {
       RiskIndicator,
       TriState
     >,
+  );
+  const [blacklistChecklist, setBlacklistChecklist] = useState<
+    Record<BlacklistKey, BlacklistSignalState>
+  >(
+    () =>
+      Object.fromEntries(
+        REVISED_BLACKLIST_ITEMS.map((i) => [i.key, "suspected_or_unknown"]),
+      ) as Record<BlacklistKey, BlacklistSignalState>,
   );
   const [reviewNotes, setReviewNotes] = useState("");
 
@@ -110,6 +126,16 @@ function AdminReviewDetailContent() {
         }),
       ) as Record<RiskIndicator, TriState>,
     );
+    setBlacklistChecklist(
+      Object.fromEntries(
+        REVISED_BLACKLIST_ITEMS.map((entry) => [
+          entry.key,
+          mat.reviewerBlacklistChecklist?.[entry.key] ??
+            mat.sellerBlacklistChecklist?.[entry.key] ??
+            "suspected_or_unknown",
+        ]),
+      ) as Record<BlacklistKey, BlacklistSignalState>,
+    );
     setReviewNotes(mat.reviewerReport?.notes ?? mat.adminNote ?? "");
   }, []);
 
@@ -119,6 +145,7 @@ function AdminReviewDetailContent() {
     try {
       const mat = await api.admin.getMaterialReview(params.id);
       setItem(mat);
+      setCheckedAt(Date.now());
       if (mat) {
         syncFormFromItem(mat);
         const logs = await api.admin.listAuditLogs(mat.id).catch(() => ({ items: [] }));
@@ -175,6 +202,7 @@ function AdminReviewDetailContent() {
       const updated = await api.admin.saveReviewEvidence({
         materialId: item.id,
         report,
+        blacklistChecklist,
         notes: reviewNotes,
         expectedVersion: item.version,
       });
@@ -241,11 +269,17 @@ function AdminReviewDetailContent() {
     );
   }
 
-  const blocked = item.intelligence.safety.status === "blocked";
+  const expiredNow = isMaterialExpired(item, checkedAt || item.updatedAt);
+  const blocked =
+    item.intelligence.safety.status === "blocked" || item.policyOverlay.status === "blocked";
   const needsReview =
     item.intelligence.manualReviewRequired ||
-    item.intelligence.safety.status === "needs_review";
-  const canApprove = item.status === "pending_review" && !blocked && !needsReview;
+    item.intelligence.safety.status === "needs_review" ||
+    item.policyOverlay.status !== "eligible" ||
+    item.characteristics === "unknown" ||
+    !item.declaredFreeOfProhibitedMaterials ||
+    item.generatedAt === null;
+  const canApprove = item.status === "pending_review" && !expiredNow && !blocked && !needsReview;
 
   return (
     <div className="space-y-6">
@@ -270,11 +304,15 @@ function AdminReviewDetailContent() {
         </Badge>
         <Badge
           tone={
-            blocked ? "danger" : item.intelligence.safety.status === "needs_review" ? "warning" : "success"
+            blocked ? "danger" : needsReview ? "warning" : "success"
           }
         >
-          Guardrail: {safetyStatusLabels[item.intelligence.safety.status]}
+          Guardrail &amp; Revisi:{" "}
+          {blocked
+            ? "Diblokir Kebijakan"
+            : safetyStatusLabels[item.intelligence.safety.status]}
         </Badge>
+        {expiredNow && <Badge tone="danger">Masa Tayang Habis Sebelum Review</Badge>}
         {!isMock && (
           <Badge tone="danger">
             Policy Aktivasi Server Nonaktif (Mode Real tidak bisa bypass)
@@ -294,12 +332,17 @@ function AdminReviewDetailContent() {
         <h2 className="text-base font-semibold">Keputusan Moderasi</h2>
         {blocked && (
           <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-            Listing diblokir oleh guardrail keselamatan dan tidak diizinkan untuk disetujui atau dipublikasikan.
+            Listing diblokir oleh guardrail keselamatan atau daftar hitam revisi dan tidak diizinkan untuk disetujui atau dipublikasikan.
           </p>
         )}
-        {!blocked && needsReview && (
+        {!blocked && expiredNow && (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            Masa tayang otomatis (dihitung sejak waktu upload pertama) telah kedaluwarsa sebelum review selesai. Tolak atau minta pembaruan bukti dari penjual; persetujuan tidak memperpanjang masa tayang.
+          </p>
+        )}
+        {!blocked && !expiredNow && needsReview && (
           <p className="text-sm text-amber-800 dark:text-amber-200">
-            Persetujuan ditahan: masih ada bukti kritis yang belum lengkap, kategori belum dikonfirmasi, atau konflik laporan penjual & reviewer.
+            Persetujuan ditahan: masih ada bukti kritis yang belum lengkap, deklarasi/waktu produksi belum terisi, karakteristik belum diketahui, atau konflik laporan penjual &amp; reviewer.
           </p>
         )}
         <div className="flex flex-wrap gap-3">
@@ -368,12 +411,39 @@ function AdminReviewDetailContent() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Masa Aktif</dt>
-              <dd>{formatDate(item.expiresAt)}</dd>
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Karakteristik Otomatis</dt>
+              <dd className="font-medium">{materialCharacteristicsLabels[item.characteristics]}</dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Pengiriman</dt>
-              <dd>{item.deliveryMethods.map((m) => deliveryMethodLabels[m]).join(", ")}</dd>
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Waktu Bahan Dihasilkan</dt>
+              <dd>{formatDateTime(item.generatedAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Waktu Upload Pertama</dt>
+              <dd>{formatDateTime(item.uploadedAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Masa Aktif &amp; Hitung Mundur</dt>
+              <dd>
+                {formatDate(item.expiresAt)} ·{" "}
+                {formatExpiryCountdown(item.expiresAt, checkedAt || item.updatedAt)}
+              </dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Deklarasi Bebas Bahan Terlarang Penjual</dt>
+              <dd className="font-medium">
+                {item.declaredFreeOfProhibitedMaterials
+                  ? `Sudah dinyatakan (${formatDateTime(item.declaredAt)} · ${item.declarationPolicyVersion ?? "-"})`
+                  : "Belum ada deklarasi penjual"}
+              </dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Pengiriman Otomatis</dt>
+              <dd>
+                {item.deliveryMethods.length > 0
+                  ? item.deliveryMethods.map((m) => deliveryMethodLabels[m]).join(", ")
+                  : "Tidak tersedia untuk checkout"}
+              </dd>
             </div>
           </dl>
 
@@ -384,7 +454,29 @@ function AdminReviewDetailContent() {
           </div>
 
           <div className="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
-            <h3 className="font-semibold">Penilaian Guardrail & Kelayakan</h3>
+            <h3 className="font-semibold">Penilaian Guardrail, Daftar Hitam Revisi &amp; Kelayakan</h3>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+              Catatan kapabilitas AI: Deteksi kondisi visual otomatis ({materialCapabilities.visualConditionClassification.status}), B3, benda tajam, dan jamur belum tersedia di model AI sehingga pemeriksaan bertumpu pada bukti penjual &amp; observasi reviewer.
+            </p>
+            {item.policyOverlay.blockedReasons.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-red-700 dark:text-red-300">
+                  Blokir Daftar Hitam Revisi ({item.policyOverlay.version}):
+                </p>
+                <ul className="list-disc pl-5 text-xs text-red-700 dark:text-red-300">
+                  {item.policyOverlay.blockedReasons.map((msg, idx) => (
+                    <li key={idx}>{msg}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {item.policyOverlay.rulesetDiffNotes.length > 0 && (
+              <div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                {item.policyOverlay.rulesetDiffNotes.map((diff, idx) => (
+                  <p key={idx}>{diff}</p>
+                ))}
+              </div>
+            )}
             {item.intelligence.suitability && (
               <p>
                 Tujuan{" "}
@@ -564,6 +656,31 @@ function AdminReviewDetailContent() {
                     <option value="unknown">Unknown</option>
                     <option value="false">Absent / tidak terindikasi</option>
                     <option value="true">Present / ada indikasi</option>
+                  </select>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold">Verifikasi 6 Daftar Hitam Dokumen Revisi</h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {REVISED_BLACKLIST_ITEMS.map((entry) => (
+                <label key={entry.key} className="block space-y-1 text-xs">
+                  <span>{entry.title}</span>
+                  <select
+                    value={blacklistChecklist[entry.key]}
+                    onChange={(e) =>
+                      setBlacklistChecklist((prev) => ({
+                        ...prev,
+                        [entry.key]: e.target.value as BlacklistSignalState,
+                      }))
+                    }
+                    className={inputClass}
+                  >
+                    <option value="suspected_or_unknown">Dugaan / belum dipastikan</option>
+                    <option value="absent">Tidak ditemukan</option>
+                    <option value="present">Terkonfirmasi ada (Blokir)</option>
                   </select>
                 </label>
               ))}

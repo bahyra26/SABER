@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ImpactSummarySection } from "@/components/shared/impact-cards";
 import {
   Badge,
   EmptyState,
@@ -11,10 +12,16 @@ import {
 } from "@/components/shared/ui-states";
 import { categoryLabels, formatDateTime, safetyStatusLabels } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
-import { toServiceError, type AdminDashboardVM, type ServiceError } from "@/types/domain";
+import {
+  toServiceError,
+  type AdminDashboardVM,
+  type ImpactPeriod,
+  type ServiceError,
+} from "@/types/domain";
 
 export default function AdminDashboardPage() {
   const { api, hydrated, isMock, revision } = useApp();
+  const [period, setPeriod] = useState<ImpactPeriod>("all");
   const [data, setData] = useState<AdminDashboardVM | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ServiceError | null>(null);
@@ -23,13 +30,13 @@ export default function AdminDashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      setData(await api.admin.getDashboard());
+      setData(await api.admin.getDashboard(period));
     } catch (err) {
       setError(toServiceError(err));
     } finally {
       setLoading(false);
     }
-  }, [api]);
+  }, [api, period]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -80,6 +87,14 @@ export default function AdminDashboardPage() {
 
       {!loading && !error && data && (
         <>
+          <ImpactSummarySection
+            title="Indikator Dampak Platform (Agregat)"
+            impact={data.impact}
+            period={period}
+            onPeriodChange={setPeriod}
+            completedOrdersHref="/admin/orders?status=completed"
+          />
+
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Stat label="Total Penjual" value={String(data.sellerCount)} />
             <Stat label="Total Pembeli" value={String(data.buyerCount)} />

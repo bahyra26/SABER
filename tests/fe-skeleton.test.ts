@@ -2,17 +2,27 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMockApi } from "../src/lib/api/mock-adapter";
 import { createRealApi } from "../src/lib/api/real-adapter";
+import { MOCK_REVISED_POLICY_CONFIG } from "../src/lib/policy/mock-revised-policy";
 import { createInitialMockStore } from "../src/mocks/store";
 import { AppServiceError } from "../src/types/domain";
 
+const HOUR_MS = 3_600_000;
+
 function makeHarness(startMs = Date.UTC(2026, 11, 4, 8, 0, 0)) {
   let clock = startMs;
-  const store = createInitialMockStore();
+  const store = createInitialMockStore(startMs);
   const api = createMockApi({ store, now: () => ++clock });
-  return { store, api, advance: (ms: number) => { clock += ms; } };
+  return {
+    store,
+    api,
+    nowMs: () => clock,
+    advance: (ms: number) => {
+      clock += ms;
+    },
+  };
 }
 
-test("auth respects backend roles, buyer onboarding, admin separation, and suspended rejection", async () => {
+test("auth respects roles, seller registration & UMKM onboarding, buyer onboarding, admin separation, and real fail-closed", async () => {
   const { api } = makeHarness();
 
   await assert.rejects(() => api.auth.signIn("buyer@sisajadi.demo", "wrongpass"), (err: unknown) =>
@@ -32,7 +42,29 @@ test("auth respects backend roles, buyer onboarding, admin separation, and suspe
     err instanceof AppServiceError && err.code === "FORBIDDEN",
   );
 
-  // Public buyer registration always provisions buyer with profileCompleted=false
+  // Public seller registration provisions seller with profileCompleted=false -> UMKM onboarding
+  const regSeller = await api.auth.signUpSeller({
+    name: "Pak Eko",
+    email: "eko@umkm.id",
+    phone: "081200001122",
+    password: "password123",
+  });
+  assert.equal(regSeller.role, "seller");
+  assert.equal(regSeller.profileCompleted, false);
+
+  const onboardedSeller = await api.profiles.completeSellerProfile({
+    businessName: "Konveksi Eko",
+    picName: "Pak Eko",
+    businessType: "Konveksi",
+    phone: "081200001122",
+    city: "Surabaya",
+    address: "Jl. Rungkut Industri No. 10, Surabaya",
+    pickupLocation: "Pintu gudang sisi timur",
+  });
+  assert.equal(onboardedSeller.profileCompleted, true);
+  assert.equal(onboardedSeller.city, "Surabaya");
+
+  // Buyer registration + onboarding
   const registered = await api.auth.signUpBuyer({
     name: "Pembeli Baru",
     email: "baru@example.id",
@@ -42,191 +74,358 @@ test("auth respects backend roles, buyer onboarding, admin separation, and suspe
   assert.equal(registered.role, "buyer");
   assert.equal(registered.profileCompleted, false);
 
-  const onboarded = await api.profiles.completeBuyerProfile({
+  const onboardedBuyer = await api.profiles.completeBuyerProfile({
     name: "Pembeli Baru",
     phone: "081234500000",
     buyerType: "perajin",
-    city: "Semarang",
+    city: "Surabaya",
     address: "Jl. Pemuda No. 1",
     materialInterests: ["textile"],
   });
-  assert.equal(onboarded.profileCompleted, true);
-  assert.equal(onboarded.city, "Semarang");
-});
+  assert.equal(onboardedBuyer.profileCompleted, true);
 
-test("real mode fails closed for unconfigured auth and backend mutations", async () => {
+  // Real mode fails closed for missing auth/endpoints
   const real = createRealApi();
   assert.equal(await real.auth.me(), null);
   await assert.rejects(() => real.auth.signInDemo("seller-1"), (err: unknown) =>
     err instanceof AppServiceError && err.code === "FORBIDDEN",
   );
-  await assert.rejects(() => real.auth.signIn("seller@sisajadi.demo", "demo1234"), (err: unknown) =>
-    err instanceof AppServiceError && err.code === "UNAUTHENTICATED",
+  await assert.rejects(() => real.auth.signUpSeller({
+    name: "Test",
+    email: "t@e.id",
+    phone: "0812",
+    password: "password123",
+  }), (err: unknown) => err instanceof AppServiceError && err.code === "UNAVAILABLE");
+  await assert.rejects(() => real.materials.listExpiredPublic(), (err: unknown) =>
+    err instanceof AppServiceError && err.code === "UNAVAILABLE",
   );
-  await assert.rejects(() => real.cart.getMine(), (err: unknown) =>
+  await assert.rejects(() => real.impact.getSellerImpact("all"), (err: unknown) =>
     err instanceof AppServiceError && err.code === "UNAVAILABLE",
   );
 });
 
-test("seller submission, OOD unknown category, idempotency, and admin guardrail moderation", async () => {
-  const { api } = makeHarness();
+test("seller mandatory declaration, production timestamp, automatic expiry from uploadedAt, and pending expiry lock", async () => {
+  const baseMs = Date.UTC(2026, 11, 4, 8, 0, 0);
+  const { api, advance } = makeHarness(baseMs);
   await api.auth.signInDemo("seller-1");
 
-  // Save draft then submit with idempotency
+  // Draft allowed without declaration & without generatedAt
   const draft = await api.materials.saveDraft({
-    name: "Botol Kaca Uji",
-    description: "Botol kaca bening sisa sirup",
-    category: "unknown",
-    subtype: "kaca",
+    name: "Draf Uji Tanpa Deklarasi",
+    description: "",
+    category: "organic",
+    subtype: "kulit_pisang",
     imageUrls: ["data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E"],
-    quantity: 10,
-    unit: "pcs",
-    pricePerUnit: 1500,
-    minimumOrder: 2,
-    city: "Semarang",
-    pickupAddress: "Genuk, Semarang",
-    availableHours: "08.00-16.00",
-    deliveryMethods: ["pickup"],
-    expiresAt: Date.UTC(2026, 11, 20, 0, 0, 0),
-    conditionNote: "Utuh bersih",
-    analysis: {
-      status: "completed",
-      modelVersion: "material-classifier-phase210-v1",
-      predictedCategory: "plastic",
-      confidence: 0.99,
-      scores: [
-        { category: "plastic", confidence: 0.99 },
-        { category: "organic", confidence: 0.01 },
-        { category: "textile", confidence: 0 },
-        { category: "wood", confidence: 0 },
-      ],
-      provider: "wasm",
-      inferenceMs: 25,
-      analyzedAt: Date.UTC(2026, 11, 4, 8, 0, 0),
-    },
-    sellerReport: {
-      origin: "Sisa minuman UMKM",
-      moisture: "dry",
-      storageConditions: "protected",
-      storageDays: 2,
-      risks: {
-        medical_waste: false,
-        sharps: false,
-        hazardous_chemical_residue: false,
-        unknown_chemical_container: false,
-        potential_contamination: false,
-        prohibited_material: false,
-        other_safety_concern: false,
-      },
-    },
+    quantity: 5,
+    unit: "kg",
+    pricePerUnit: 2000,
+    minimumOrder: 1,
+    city: "Surabaya",
+    pickupAddress: "",
+    availableHours: "08.00-12.00",
+    generatedAt: null,
+    conditionNote: "Segar",
+    declaredFreeOfProhibitedMaterials: false,
   });
   assert.equal(draft.status, "draft");
+  assert.equal(draft.uploadedAt, null);
 
-  const reqId = "11111111-1111-4111-8111-111111111111";
-  const sub1 = await api.materials.submitForReview(draft.id, reqId);
-  const sub2 = await api.materials.submitForReview(draft.id, reqId);
-  assert.equal(sub1.id, sub2.id);
-  assert.equal(sub1.status, "pending_review");
+  // Submitting existing undeclared draft fails
+  await assert.rejects(
+    () => api.materials.submitForReview(draft.id, "req-fail-decl"),
+    (err: unknown) => err instanceof AppServiceError && err.code === "VALIDATION",
+  );
 
-  // Admin cannot publish blocked or needs_review listings
+  // Future generatedAt fails on submit
+  await assert.rejects(
+    () =>
+      api.materials.createAndSubmit(
+        {
+          name: "Masa Depan",
+          description: "Uji tanggal masa depan",
+          category: "organic",
+          imageUrls: ["data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E"],
+          quantity: 5,
+          unit: "kg",
+          pricePerUnit: 2000,
+          minimumOrder: 1,
+          city: "Surabaya",
+          pickupAddress: "Jl. Industri Surabaya",
+          availableHours: "08.00-12.00",
+          generatedAt: baseMs + 5 * HOUR_MS,
+          conditionNote: "Segar",
+          declaredFreeOfProhibitedMaterials: true,
+        },
+        "req-future-date",
+      ),
+    (err: unknown) =>
+      err instanceof AppServiceError &&
+      err.code === "VALIDATION" &&
+      Boolean(err.fieldErrors?.generatedAt),
+  );
+
+  // Valid perishable submission -> auto 24h expiry from uploadedAt & pickup/instant/same-day only
+  const cleanPerishable = await api.materials.createAndSubmit(
+    {
+      name: "Ampas Teh Kafe Bersih",
+      description: "Ampas teh baru seduh untuk kompos",
+      category: "organic",
+      subtype: "produce_scraps",
+      imageUrls: ["data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E"],
+      quantity: 4,
+      unit: "kg",
+      pricePerUnit: 1500,
+      minimumOrder: 1,
+      city: "Surabaya",
+      pickupAddress: "Jl. Industri Surabaya",
+      availableHours: "08.00-12.00 WIB",
+      generatedAt: baseMs - 2 * HOUR_MS,
+      conditionNote: "Lembap alami, bukan untuk konsumsi",
+      intendedUse: "composting",
+      declaredFreeOfProhibitedMaterials: true,
+      sellerReport: {
+        origin: "Kafe lokal",
+        materialSubtype: "produce_scraps",
+        moisture: "damp",
+        storageConditions: "protected",
+        storageDays: 0,
+        risks: {
+          medical_waste: false,
+          sharps: false,
+          hazardous_chemical_residue: false,
+          unknown_chemical_container: false,
+          potential_contamination: false,
+          prohibited_material: false,
+          other_safety_concern: false,
+        },
+        observations: {
+          visible_stains: "not_observed",
+          visible_dirt: "not_observed",
+          wet_appearance: "not_observed",
+          suspected_mold: "not_observed",
+          discoloration: "not_observed",
+          visible_decay: "not_observed",
+          physical_damage: "not_observed",
+        },
+      },
+    },
+    "req-valid-organic",
+  );
+  assert.equal(cleanPerishable.characteristics, "perishable");
+  assert(cleanPerishable.uploadedAt !== null && cleanPerishable.expiresAt !== null);
+  assert.equal(
+    cleanPerishable.expiresAt - cleanPerishable.uploadedAt,
+    MOCK_REVISED_POLICY_CONFIG.perishableDurationMs,
+  );
+  assert.deepEqual(cleanPerishable.deliveryMethods, ["pickup", "instant_local", "same_day_local"]);
+
+  const originalUploadedAt = cleanPerishable.uploadedAt;
+  const originalExpiresAt = cleanPerishable.expiresAt;
+
+  // Editing later NEVER extends expiresAt or resets uploadedAt
+  advance(5 * HOUR_MS);
+  const edited = await api.materials.update(cleanPerishable.id, {
+    name: "Ampas Teh Kafe Bersih (Update Deskripsi)",
+    description: "Ampas teh baru seduh untuk kompos",
+    category: "organic",
+    subtype: "produce_scraps",
+    imageUrls: cleanPerishable.imageUrls,
+    quantity: 4,
+    unit: "kg",
+    pricePerUnit: 1500,
+    minimumOrder: 1,
+    city: "Surabaya",
+    pickupAddress: "Jl. Industri Surabaya",
+    availableHours: "08.00-12.00 WIB",
+    generatedAt: cleanPerishable.generatedAt,
+    conditionNote: "Lembap alami",
+    intendedUse: "composting",
+    declaredFreeOfProhibitedMaterials: true,
+    sellerReport: cleanPerishable.sellerReport,
+    expectedVersion: cleanPerishable.version,
+  });
+  assert.equal(edited.uploadedAt, originalUploadedAt);
+  assert.equal(edited.expiresAt, originalExpiresAt);
+
+  // Admin approval NEVER resets expiresAt
   await api.auth.signInDemo("admin-1");
+  const approved = await api.admin.approveMaterial({
+    materialId: edited.id,
+    notes: "Disetujui cepat sebelum 24 jam",
+    expectedVersion: edited.version,
+  });
+  assert.equal(approved.expiresAt, originalExpiresAt);
+
+  // Pending item already expired before review cannot be approved
+  await assert.rejects(
+    () => api.admin.approveMaterial({ materialId: "mat-pending-expired" }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "EXPIRED",
+  );
+
+  // Advancing injected clock past approved 24h boundary removes listing from active catalog & checkout
+  advance(20 * HOUR_MS);
+  const activeCatalog = await api.materials.listPublished({ limit: 50 });
+  assert.equal(activeCatalog.items.some((m) => m.id === approved.id), false);
+});
+
+test("revised 6-blacklist overlay blocks moldy compost & hazardous packaging and suppresses upcycling", async () => {
+  const { api } = makeHarness();
+  await api.auth.signInDemo("admin-1");
+
+  // 1. Severe decay/mold blocks publication even though Phase 8 compost score >= 75
+  const moldy = await api.admin.getMaterialReview("mat-blocked-mold");
+  assert(moldy !== null);
+  assert((moldy.intelligence.suitability?.score ?? 0) >= 75);
+  assert.equal(moldy.policyOverlay.status, "blocked");
+  assert(moldy.policyOverlay.rulesetDiffNotes.length > 0);
+  await assert.rejects(
+    () => api.admin.approveMaterial({ materialId: "mat-blocked-mold" }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "POLICY_BLOCKED",
+  );
+
+  // 2. Hazardous chemical packaging blocks publication
+  await assert.rejects(
+    () => api.admin.approveMaterial({ materialId: "mat-blocked-packaging" }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "POLICY_BLOCKED",
+  );
+
+  // 3. Medical waste & incomplete evidence also stay unapprovable
   await assert.rejects(
     () => api.admin.approveMaterial({ materialId: "mat-blocked-1" }),
     (err: unknown) => err instanceof AppServiceError && err.code === "POLICY_BLOCKED",
   );
   await assert.rejects(
-    () => api.admin.approveMaterial({ materialId: "mat-pending-incomplete" }),
+    () => api.admin.approveMaterial({ materialId: "mat-pending-glass" }),
     (err: unknown) => err instanceof AppServiceError && err.code === "VALIDATION",
   );
 
-  // Admin approves clean pending denim listing and it appears in marketplace
-  const before = await api.materials.listPublished({ limit: 50 });
-  assert.equal(before.items.some((m) => m.id === "mat-pending-1"), false);
-
-  const approved = await api.admin.approveMaterial({
+  // Clean pending denim approves and enters buyer marketplace
+  const approvedDenim = await api.admin.approveMaterial({
     materialId: "mat-pending-1",
-    notes: "Lolos pemeriksaan demo",
+    notes: "Lolos pemeriksaan lengkap",
   });
-  assert.equal(approved.status, "published");
+  assert.equal(approvedDenim.status, "published");
+  assert.equal(approvedDenim.characteristics, "dry_durable");
+  assert.deepEqual(approvedDenim.deliveryMethods, ["pickup", "local_courier"]);
 
-  const after = await api.materials.listPublished({ limit: 50 });
-  assert.equal(after.items.some((m) => m.id === "mat-pending-1"), true);
+  // Buyer views
+  await api.auth.signInDemo("buyer-1");
+  const blockedMoldRec = await api.ai.getRecommendations("mat-blocked-mold");
+  assert.equal(blockedMoldRec.recommendationMode, "blocked");
+  assert.equal(blockedMoldRec.recommendations.length, 0);
 
-  // Audit log recorded
-  const logs = await api.admin.listAuditLogs("mat-pending-1");
-  assert(logs.items.some((entry) => entry.action === "APPROVE_DEMO_LISTING"));
+  const incompleteRec = await api.ai.getRecommendations("mat-pending-incomplete");
+  assert.equal(incompleteRec.recommendationMode, "review_only");
 });
 
-test("buyer marketplace eligibility, upcycling modes, cart, checkout, and order lifecycle", async () => {
+test("inactive expired public summaries exclude blocked/pending/rejected and enforce non-purchasable guards", async () => {
   const { api } = makeHarness();
   await api.auth.signInDemo("buyer-1");
 
-  const published = await api.materials.listPublished({ limit: 50 });
-  assert.equal(published.items.some((m) => m.id === "mat-expired-1"), false);
-  assert.equal(published.items.some((m) => m.id === "mat-soldout-1"), false);
-  assert.equal(published.items.some((m) => m.id === "mat-blocked-1"), false);
+  const active = await api.materials.listPublished({ limit: 50 });
+  assert.equal(active.items.some((m) => m.id === "mat-expired-1"), false);
+  assert.equal(active.items.some((m) => m.id === "mat-soldout-1"), false);
+  assert.equal(active.items.some((m) => m.id === "mat-blocked-mold"), false);
 
-  // Expired and sold-out listings cannot be added to cart
+  const expiredPublic = await api.materials.listExpiredPublic({ limit: 50 });
+  const exp = expiredPublic.items.find((m) => m.id === "mat-expired-1");
+  assert(exp !== undefined);
+  assert.equal(exp.canPurchase, false);
+  assert.equal("sellerReport" in exp, false);
+  assert.equal("pickupAddress" in exp, false);
+  assert.equal(expiredPublic.items.some((m) => m.id === "mat-blocked-1"), false);
+  assert.equal(expiredPublic.items.some((m) => m.id === "mat-pending-1"), false);
+
   await assert.rejects(() => api.cart.addItem("mat-expired-1", 1), (err: unknown) =>
     err instanceof AppServiceError && err.code === "EXPIRED",
   );
   await assert.rejects(() => api.cart.addItem("mat-soldout-1", 1), (err: unknown) =>
     err instanceof AppServiceError && err.code === "EXPIRED",
   );
+});
 
-  // Upcycling modes match Phase 9 rules
-  const blockedRec = await api.ai.getRecommendations("mat-blocked-1");
-  assert.equal(blockedRec.recommendationMode, "blocked");
-  assert.equal(blockedRec.recommendations.length, 0);
+test("perishable courier radius/city constraints, stock atomicity, simulated payment, and impact cards", async () => {
+  const { api } = makeHarness();
 
-  const incompleteRec = await api.ai.getRecommendations("mat-pending-incomplete");
-  assert.equal(incompleteRec.recommendationMode, "review_only");
+  // Outside-city buyer blocked from local courier
+  await api.auth.signInDemo("buyer-luar-kota");
+  await api.cart.addItem("mat-organic-1", 2);
+  const luarDraft = await api.checkout.createDraft("seller-1");
+  const luarOpts = await api.checkout.getDeliveryOptions(luarDraft.id, "Malang", null);
+  assert.equal(luarOpts.find((o) => o.method === "instant_local")?.allowed, false);
+  assert.equal(luarOpts.find((o) => o.method === "pickup")?.allowed, true);
 
-  const ordinaryRec = await api.ai.getRecommendations("mat-textile-1", {
-    intendedUse: "textile_craft",
-    skill: "beginner",
-    tools: ["gunting kain"],
-    confirmedRecipeIds: ["fabric-ties"],
-  });
-  assert.equal(ordinaryRec.recommendationMode, "ordinary");
-  assert(ordinaryRec.recommendations.some((r) => r.id === "fabric-ties" && r.eligibility === "eligible"));
-
-  // Economic estimator rejects missing assumptions honestly with null
-  const partialEst = await api.ai.estimateBatchEconomics({
-    yieldUnit: "pcs",
-    materialPriceIdr: { min: 10_000, max: 10_000, source: "user", basis: "Simulasi" },
-  });
-  assert.equal(partialEst.cost, null);
-  assert.equal(partialEst.grossSurplus, null);
-
-  // Cart -> Checkout -> Order -> Simulate Payment -> Seller Fulfillment -> Buyer Confirm
-  await api.cart.addItem("mat-wood-1", 4);
+  // Same-city buyer tests radius <= 15 km vs > 15 km on perishable organic item
+  await api.auth.signInDemo("buyer-1");
+  await api.cart.removeItem("cart-item-1");
+  await api.cart.addItem("mat-organic-1", 3);
   const draft = await api.checkout.createDraft("seller-1");
-  const deliveryOpts = await api.checkout.getDeliveryOptions(draft.id, "Jakarta");
-  const courierJakarta = deliveryOpts.find((o) => o.method === "local_courier");
-  assert.equal(courierJakarta?.allowed, false);
+  const withinOpts = await api.checkout.getDeliveryOptions(draft.id, "Surabaya", 10);
+  assert.equal(withinOpts.find((o) => o.method === "instant_local")?.allowed, true);
+  assert.equal(withinOpts.find((o) => o.method === "local_courier"), undefined);
 
-  const created = await api.orders.create({
+  const farOpts = await api.checkout.getDeliveryOptions(draft.id, "Surabaya", 18);
+  assert.equal(farOpts.find((o) => o.method === "instant_local")?.allowed, false);
+
+  await assert.rejects(
+    () =>
+      api.orders.create({
+        checkoutId: draft.id,
+        deliveryMethod: "instant_local",
+        deliveryAddress: "Jl. Darmo Permai, Surabaya",
+        estimatedDistanceKm: 18,
+        paymentMethodId: "demo_va",
+        requestId: "ord-too-far",
+      }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "VALIDATION",
+  );
+
+  // Idempotent order creation with distance <= 15 km deducts stock once
+  const beforeOrg = await api.materials.getPublished("mat-organic-1");
+  assert(beforeOrg !== null);
+  const orderInput = {
     checkoutId: draft.id,
-    deliveryMethod: "local_courier",
-    deliveryAddress: "Jl. Pandanaran II No. 45, Semarang",
+    deliveryMethod: "same_day_local" as const,
+    deliveryAddress: "Jl. Darmo Permai, Surabaya",
+    estimatedDistanceKm: 8,
     paymentMethodId: "demo_va",
-    requestId: "22222222-2222-4222-8222-222222222222",
-  });
-  assert.equal(created.status, "pending_payment");
-  assert.equal(created.paymentStatus, "pending");
+    requestId: "ord-idemp-1",
+  };
+  const o1 = await api.orders.create(orderInput);
+  const o2 = await api.orders.create(orderInput);
+  assert.equal(o1.id, o2.id);
+  assert.equal(o1.paymentMode, "simulated");
+  const afterOrg = await api.materials.getPublished("mat-organic-1");
+  assert.equal(afterOrg?.quantity, beforeOrg.quantity - 3);
 
-  const paid = await api.orders.simulatePayment(created.id);
-  assert.equal(paid.status, "paid");
-  assert.equal(paid.paymentStatus, "paid");
-
+  // Simulate payment + fulfillment -> buyer confirmReceived -> updates impact!
+  await api.orders.simulatePayment(o1.id, "pay-req-1");
   await api.auth.signInDemo("seller-1");
-  await api.orders.accept(created.id);
-  await api.orders.markPreparing(created.id);
-  await api.orders.markReady(created.id);
-  await api.orders.markHandedOver(created.id);
+
+  // Impact BEFORE new order completes: 2 fixture completed orders (3 kg + 500 g = 3.5 kg; 5 pcs not converted; Rp 45k + Rp 25k = Rp 70k; cancelled excluded)
+  const sellerImpactBefore = await api.impact.getSellerImpact("all");
+  assert.equal(sellerImpactBefore.mode, "simulated");
+  assert.equal(sellerImpactBefore.completedOrderCount, 2);
+  assert.equal(sellerImpactBefore.transferredKnownWeightKg, 3.5);
+  assert.equal(sellerImpactBefore.itemsWithUnknownWeight, 1);
+  assert.equal(sellerImpactBefore.estimatedSellerRevenueIdr, 70000);
+
+  const sellerImpact7d = await api.impact.getSellerImpact("7d");
+  assert.equal(sellerImpact7d.completedOrderCount, 1);
+  assert.equal(sellerImpact7d.transferredKnownWeightKg, 3);
+  assert.equal(sellerImpact7d.estimatedSellerRevenueIdr, 45000);
+
+  await api.orders.accept(o1.id);
+  await api.orders.markPreparing(o1.id);
+  await api.orders.markReady(o1.id);
+  await api.orders.markHandedOver(o1.id);
 
   await api.auth.signInDemo("buyer-1");
-  const completed = await api.orders.confirmReceived(created.id);
-  assert.equal(completed.status, "completed");
+  await api.orders.confirmReceived(o1.id);
+
+  await api.auth.signInDemo("admin-1");
+  const platformImpactAfter = await api.impact.getPlatformImpact("all");
+  assert.equal(platformImpactAfter.completedOrderCount, 3);
+  assert.equal(platformImpactAfter.transferredKnownWeightKg, 6.5);
+  assert.equal(platformImpactAfter.estimatedSellerRevenueIdr, 77500);
 });

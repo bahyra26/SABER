@@ -5,7 +5,7 @@ import { ConvexError } from "convex/values";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api as convexApi } from "../../../../../convex/_generated/api";
 import type { FunctionArgs } from "convex/server";
 import { ConvexClientProvider } from "../../../convex-client-provider";
@@ -14,6 +14,7 @@ import { Badge, ConfirmDialog, ErrorState } from "@/components/shared/ui-states"
 import {
   assessMaterialIntelligence,
   conditionLabels,
+  materialCapabilities,
   materialFromReports,
   riskIndicators,
   type ConditionLabel,
@@ -28,14 +29,29 @@ import {
   type SellerCategory,
 } from "@/lib/materials";
 import {
+  MANDATORY_SELLER_DECLARATION_TEXT,
+  MOCK_REVISED_POLICY_CONFIG,
+  REVISED_BLACKLIST_ITEMS,
+  evaluateRevisedPolicyOverlay,
+} from "@/lib/policy/mock-revised-policy";
+import {
   conditionLabelNames,
+  deliveryMethodLabels,
+  materialCharacteristicsLabels,
   riskIndicatorLabels,
   safetyStatusLabels,
   suitabilityProfileLabels,
   suitabilityStatusLabels,
 } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
-import { toServiceError, type DeliveryMethod, type MaterialVM, type ServiceError } from "@/types/domain";
+import {
+  toServiceError,
+  type BlacklistKey,
+  type BlacklistSignalState,
+  type MaterialVM,
+  type RevisedBlacklistChecklist,
+  type ServiceError,
+} from "@/types/domain";
 
 type ConvexSubmit = (args: FunctionArgs<typeof convexApi.materials.submit>) => Promise<unknown>;
 type ObservationStatus = "observed" | "not_observed" | "unknown" | "not_observable";
@@ -57,6 +73,18 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
+function toDateTimeLocalString(ms: number): string {
+  const date = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function fromDateTimeLocalString(val: string): number | null {
+  if (!val.trim()) return null;
+  const parsed = Date.parse(val);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function initialRisks(existing?: MaterialReport): Record<RiskIndicator, TriStateRisk> {
   const out = {} as Record<RiskIndicator, TriStateRisk>;
   for (const key of riskIndicators) {
@@ -70,6 +98,16 @@ function initialObservations(existing?: MaterialReport): Record<ConditionLabel, 
   const out = {} as Record<ConditionLabel, ObservationStatus>;
   for (const label of conditionLabels) {
     out[label] = existing?.observations?.[label] ?? "unknown";
+  }
+  return out;
+}
+
+function initialChecklist(
+  existing?: RevisedBlacklistChecklist,
+): Record<BlacklistKey, BlacklistSignalState> {
+  const out = {} as Record<BlacklistKey, BlacklistSignalState>;
+  for (const item of REVISED_BLACKLIST_ITEMS) {
+    out[item.key] = existing?.[item.key] ?? "suspected_or_unknown";
   }
   return out;
 }
@@ -166,15 +204,22 @@ function MaterialForm({
   );
   const [title, setTitle] = useState(existingMaterial?.name ?? "");
   const [materialName, setMaterialName] = useState(existingMaterial?.subtype ?? "");
+  const [generatedAtStr, setGeneratedAtStr] = useState(
+    existingMaterial?.generatedAt ? toDateTimeLocalString(existingMaterial.generatedAt) : "",
+  );
   const [condition, setCondition] = useState(existingMaterial?.conditionNote ?? "");
   const [location, setLocation] = useState(
-    existingMaterial?.pickupAddress ?? sessionUser?.address ?? "",
+    existingMaterial?.pickupAddress ??
+      sessionUser?.pickupLocation ??
+      sessionUser?.address ??
+      "",
   );
-  const [city, setCity] = useState(existingMaterial?.city ?? sessionUser?.city ?? "Semarang");
+  const [city, setCity] = useState(
+    existingMaterial?.city ?? sessionUser?.city ?? MOCK_REVISED_POLICY_CONFIG.demoCityPlaceholder,
+  );
   const [availableHours, setAvailableHours] = useState(
     existingMaterial?.availableHours ?? sessionUser?.operationalHours ?? "Senin–Sabtu 08.00–16.00 WIB",
   );
-  const [expiresDays, setExpiresDays] = useState<string>("14");
   const [quantity, setQuantity] = useState(
     existingMaterial ? String(existingMaterial.quantity) : "",
   );
@@ -186,12 +231,6 @@ function MaterialForm({
     existingMaterial ? String(existingMaterial.minimumOrder) : "1",
   );
   const [description, setDescription] = useState(existingMaterial?.description ?? "");
-  const [pickup, setPickup] = useState(
-    existingMaterial ? existingMaterial.deliveryMethods.includes("pickup") : true,
-  );
-  const [localDelivery, setLocalDelivery] = useState(
-    existingMaterial ? existingMaterial.deliveryMethods.includes("local_courier") : false,
-  );
 
   // Structured MaterialReport fields
   const [origin, setOrigin] = useState(existingMaterial?.sellerReport?.origin ?? "");
@@ -226,6 +265,15 @@ function MaterialForm({
   const [risks, setRisks] = useState<Record<RiskIndicator, TriStateRisk>>(() =>
     initialRisks(existingMaterial?.sellerReport),
   );
+  const [blacklistChecklist, setBlacklistChecklist] = useState<
+    Record<BlacklistKey, BlacklistSignalState>
+  >(() => initialChecklist(existingMaterial?.sellerBlacklistChecklist));
+  // Never auto-check mandatory seller declaration
+  const [declaredFree, setDeclaredFree] = useState(
+    existingMaterial?.declaredFreeOfProhibitedMaterials ?? false,
+  );
+  const [blacklistModalOpen, setBlacklistModalOpen] = useState(false);
+
   const [intendedUse, setIntendedUse] = useState(
     existingMaterial?.intendedUse ?? "textile_craft",
   );
@@ -254,7 +302,7 @@ function MaterialForm({
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
   }, []);
 
-  function buildSellerReport(): MaterialReport {
+  function buildSellerReportSnapshot(): MaterialReport {
     const mappedRisks = Object.fromEntries(
       riskIndicators.map((key) => [
         key,
@@ -282,6 +330,84 @@ function MaterialForm({
       observations,
       risks: mappedRisks,
     };
+  }
+
+  // Live automatic policy preview (no Date.now inside render: uses static reference ISO string for provenance)
+  const policyPreview = useMemo(() => {
+    const report = {
+      origin: originUnknown ? null : origin.trim() || null,
+      materialSubtype: materialName.trim() || null,
+      moisture: moisture === "unknown" ? null : moisture,
+      storageConditions: storageConditions === "unknown" ? null : storageConditions,
+      observations,
+      risks: Object.fromEntries(
+        riskIndicators.map((key) => [
+          key,
+          risks[key] === "true" ? true : risks[key] === "false" ? false : null,
+        ]),
+      ) as NonNullable<MaterialReport["risks"]>,
+      ...(category === "wood" && {
+        chemicalTreatment:
+          chemicalTreatment === "true" ? true : chemicalTreatment === "false" ? false : null,
+      }),
+      ...(category === "plastic" && {
+        previousPlasticUse: previousPlasticUse === "unknown" ? null : previousPlasticUse,
+      }),
+    };
+    const provenance = {
+      source: "seller" as const,
+      reportId: "local-preview",
+      reportedAt: "2026-12-04T00:00:00.000Z",
+    };
+    const mat = materialFromReports(
+      {
+        materialCategory: (category || "unknown") as SellerCategory,
+        materialName: materialName.trim() || title.trim() || "Material",
+        materialProvenance: provenance,
+      },
+      [{ report, provenance }],
+    );
+    const intel = assessMaterialIntelligence({
+      material: mat,
+      quantity: { value: Number(quantity) > 0 ? Number(quantity) : 1, unit: unit.trim() || "kg" },
+    });
+    return evaluateRevisedPolicyOverlay({
+      category: (category || "unknown") as SellerCategory,
+      city,
+      pickupAddress: location,
+      declaredFreeOfProhibitedMaterials: declaredFree,
+      generatedAt: fromDateTimeLocalString(generatedAtStr),
+      sellerReport: report,
+      sellerBlacklistChecklist: blacklistChecklist,
+      intelligence: intel,
+    });
+  }, [
+    blacklistChecklist,
+    category,
+    chemicalTreatment,
+    city,
+    declaredFree,
+    generatedAtStr,
+    location,
+    materialName,
+    moisture,
+    observations,
+    origin,
+    originUnknown,
+    previousPlasticUse,
+    quantity,
+    risks,
+    storageConditions,
+    title,
+    unit,
+  ]);
+
+  const anyBlacklistConfirmed = Object.values(blacklistChecklist).some((v) => v === "present");
+  const anyRiskConfirmed = Object.values(risks).some((v) => v === "true");
+
+  function jumpToSection(sectionId: string) {
+    if (typeof document === "undefined") return;
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function clearImage() {
@@ -369,7 +495,7 @@ function MaterialForm({
   function runFeasibilityCheck() {
     setSubmitError("");
     try {
-      const report = buildSellerReport();
+      const report = buildSellerReportSnapshot();
       const provenance = {
         source: "seller" as const,
         reportId: existingMaterial?.id ?? "local-preview",
@@ -397,11 +523,7 @@ function MaterialForm({
   }
 
   async function collectImagesForMock(): Promise<string[]> {
-    const main = file
-      ? await fileToDataUrl(file)
-      : preview
-        ? preview
-        : [];
+    const main = file ? await fileToDataUrl(file) : preview ? preview : [];
     const mainList = typeof main === "string" ? [main] : main;
     return [...mainList, ...extraImages];
   }
@@ -413,13 +535,7 @@ function MaterialForm({
     setServiceError(null);
     setNotice("");
     try {
-      const deliveryMethods: DeliveryMethod[] = [
-        ...(pickup ? (["pickup"] as const) : []),
-        ...(localDelivery ? (["local_courier"] as const) : []),
-      ];
       const imageUrls = await collectImagesForMock();
-      const expiresAt =
-        expiresDays === "none" ? null : Date.now() + Number(expiresDays || 14) * 86_400_000;
       const saved = await api.materials.saveDraft({
         id: existingMaterial?.id,
         name: title.trim() || "Draf Material",
@@ -431,19 +547,21 @@ function MaterialForm({
         unit: unit.trim() || "kg",
         pricePerUnit: Math.max(0, Math.round(Number(price) || 0)),
         minimumOrder: Math.max(1, Number(minimumOrder) || 1),
-        city: city.trim() || "Semarang",
+        city: city.trim() || MOCK_REVISED_POLICY_CONFIG.demoCityPlaceholder,
         pickupAddress: location.trim(),
         availableHours: availableHours.trim(),
-        deliveryMethods: deliveryMethods.length ? deliveryMethods : ["pickup"],
-        expiresAt,
+        generatedAt: fromDateTimeLocalString(generatedAtStr),
         conditionNote: condition.trim(),
         intendedUse,
         analysis: "analyzedAt" in analysis ? analysis : undefined,
-        sellerReport: buildSellerReport(),
+        sellerReport: buildSellerReportSnapshot(),
+        sellerBlacklistChecklist: blacklistChecklist,
+        declaredFreeOfProhibitedMaterials: declaredFree,
+        declarationPolicyVersion: MOCK_REVISED_POLICY_CONFIG.policyVersion,
         expectedVersion: existingMaterial?.version,
       });
       setDirty(false);
-      setNotice("Draf material tersimpan.");
+      setNotice("Draf material tersimpan (boleh disimpan tanpa deklarasi sebelum pengajuan).");
       if (!existingMaterial) {
         router.push(`/seller/materials/${saved.id}`);
       }
@@ -458,6 +576,22 @@ function MaterialForm({
     event.preventDefault();
     if (!canSave || (!file && !preview) || !photoReady || !category || sending.current) return;
 
+    if (canSubmitMock) {
+      const parsedGen = fromDateTimeLocalString(generatedAtStr);
+      if (parsedGen === null || parsedGen > Date.now()) {
+        setSubmitError(
+          "Tanggal dan jam bahan dihasilkan wajib diisi dan tidak boleh di masa depan.",
+        );
+        return;
+      }
+      if (!declaredFree) {
+        setSubmitError(
+          "Wajib menyetujui pernyataan bebas bahan terlarang sesuai kebijakan SisaJadi sebelum mengajukan verifikasi.",
+        );
+        return;
+      }
+    }
+
     sending.current = true;
     setSaving(true);
     setSubmitError("");
@@ -467,6 +601,8 @@ function MaterialForm({
     try {
       requestId.current ||= crypto.randomUUID();
       if (saveConvex && file) {
+        const pickup = policyPreview.allowedDeliveryMethods.includes("pickup");
+        const localDelivery = policyPreview.allowedDeliveryMethods.some((m) => m !== "pickup");
         await saveConvex({
           requestId: requestId.current,
           photo: await file.arrayBuffer(),
@@ -482,19 +618,13 @@ function MaterialForm({
           pickup,
           localDelivery,
           analysis: "analyzedAt" in analysis ? analysis : undefined,
-          sellerReport: buildSellerReport(),
+          sellerReport: buildSellerReportSnapshot(),
         });
         requestId.current = "";
         clearImage();
         setNotice("Listing terkirim dan menunggu peninjauan.");
       } else if (canSubmitMock) {
-        const deliveryMethods: DeliveryMethod[] = [
-          ...(pickup ? (["pickup"] as const) : []),
-          ...(localDelivery ? (["local_courier"] as const) : []),
-        ];
         const imageUrls = await collectImagesForMock();
-        const expiresAt =
-          expiresDays === "none" ? null : Date.now() + Number(expiresDays || 14) * 86_400_000;
         const payload = {
           id: existingMaterial?.id,
           name: title,
@@ -509,20 +639,23 @@ function MaterialForm({
           city,
           pickupAddress: location,
           availableHours,
-          deliveryMethods,
-          expiresAt,
+          generatedAt: fromDateTimeLocalString(generatedAtStr),
           conditionNote: condition,
           intendedUse,
           analysis: "analyzedAt" in analysis ? analysis : undefined,
-          sellerReport: buildSellerReport(),
+          sellerReport: buildSellerReportSnapshot(),
+          sellerBlacklistChecklist: blacklistChecklist,
+          declaredFreeOfProhibitedMaterials: declaredFree,
+          declarationPolicyVersion: MOCK_REVISED_POLICY_CONFIG.policyVersion,
           expectedVersion: existingMaterial?.version,
         };
-        const saved = isEditing && existingMaterial
-          ? await api.materials.update(existingMaterial.id, payload)
-          : await api.materials.createAndSubmit(payload, requestId.current);
+        const saved =
+          isEditing && existingMaterial
+            ? await api.materials.update(existingMaterial.id, payload)
+            : await api.materials.createAndSubmit(payload, requestId.current);
         requestId.current = "";
         setDirty(false);
-        setNotice("Listing terkirim dan menunggu peninjauan.");
+        setNotice("Listing terkirim ke antrean peninjauan admin (tidak langsung tayang).");
         router.push(`/seller/materials/${saved.id}`);
       }
     } catch (error) {
@@ -540,16 +673,28 @@ function MaterialForm({
 
   return (
     <div lang="id" className="mx-auto w-full max-w-2xl px-1 py-4 font-sans sm:px-4">
-      <div className="space-y-2">
+      <div className="space-y-3">
         <h1 className="text-3xl font-semibold tracking-tight">
           {isEditing ? "Edit material" : "Tambah material"}
         </h1>
         <p className="text-sm text-zinc-700 dark:text-zinc-300">
-          Unggah satu foto sisa produksi untuk membantu pembeli mengenali material.
+          Unggah foto sisa produksi, lengkapi bukti kondisi & risiko, dan ajukan ke admin. Semua listing ditinjau sebelum dapat tayang.
         </p>
+
+        {/* Three-layer check explanation + honest AI limits */}
+        <div className="space-y-1.5 rounded-xl border border-zinc-300 bg-zinc-50 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-900">
+          <p className="font-semibold">3 Lapis Pemeriksaan SisaJadi:</p>
+          <p>
+            (1) Saran & flag AI lokal → (2) Bukti kondisi & deklarasi wajib penjual → (3) Keputusan publikasi oleh admin.
+          </p>
+          <p className="text-zinc-600 dark:text-zinc-400">
+            Catatan AI: Deteksi kondisi visual otomatis ({materialCapabilities.visualConditionClassification.status}), limbah B3/medis, benda tajam, atau jamur belum tersedia pada model AI. Keyakinan (confidence) kategori AI bukan bukti keamanan maupun kualitas.
+          </p>
+        </div>
+
         {existingMaterial?.status === "published" && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            Perhatian: mengubah data material yang sudah tayang akan mengirim ulang listing ke antrean peninjauan admin.
+            Perhatian: mengubah data material yang sudah tayang akan mengirim ulang listing ke antrean peninjauan admin. Masa tayang dari waktu upload pertama tidak diperpanjang.
           </p>
         )}
       </div>
@@ -557,7 +702,7 @@ function MaterialForm({
       <form className="mt-6 space-y-6" onSubmit={submit}>
         <fieldset disabled={saving} className="min-w-0 space-y-6">
           {/* 1. Foto & AI */}
-          <section className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+          <section id="sec-photo-ai" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
             <h2 className="text-base font-semibold">1. Foto & Analisis Kategori AI</h2>
             <div className="space-y-2">
               <label htmlFor="seller-photo" className="block text-sm font-medium">
@@ -648,11 +793,21 @@ function MaterialForm({
                 }}
               />
             )}
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => jumpToSection("sec-identity")}
+                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+              >
+                Lanjut ke Identitas & Stok
+              </button>
+            </div>
           </section>
 
-          {/* 2. Identitas, Stok, Harga, Lokasi */}
-          <section className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
-            <h2 className="text-base font-semibold">2. Identitas, Stok, Harga & Pengiriman</h2>
+          {/* 2. Identitas, Tanggal Produksi, Stok & Harga */}
+          <section id="sec-identity" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+            <h2 className="text-base font-semibold">2. Identitas, Waktu Dihasilkan, Stok & Harga</h2>
             <label className="block space-y-2 text-sm font-medium">
               <span>Kategori material</span>
               <select
@@ -681,7 +836,7 @@ function MaterialForm({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block space-y-2 text-sm font-medium">
-                <span>Judul listing</span>
+                <span>Judul listing *</span>
                 <input
                   name="title"
                   required
@@ -696,7 +851,7 @@ function MaterialForm({
               </label>
 
               <label className="block space-y-2 text-sm font-medium">
-                <span>Nama spesifik material</span>
+                <span>Nama spesifik material *</span>
                 <input
                   name="materialName"
                   required
@@ -711,8 +866,40 @@ function MaterialForm({
                 />
               </label>
 
+              <div className="space-y-1 sm:col-span-2">
+                <label className="block space-y-1 text-sm font-medium">
+                  <span>Tanggal &amp; jam bahan dihasilkan * (WIB, bukan waktu upload)</span>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      name="generatedAt"
+                      type="datetime-local"
+                      required={canSubmitMock}
+                      value={generatedAtStr}
+                      onChange={(e) => {
+                        setGeneratedAtStr(e.target.value);
+                        setDirty(true);
+                      }}
+                      className={`${inputClass} flex-1`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGeneratedAtStr(toDateTimeLocalString(Date.now()));
+                        setDirty(true);
+                      }}
+                      className="rounded-lg border border-zinc-400 px-3 py-2 text-xs font-medium"
+                    >
+                      Isi Waktu Saat Ini
+                    </button>
+                  </div>
+                </label>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Wajib diisi untuk pengajuan bahan sisa (terutama bahan cepat rusak). Server memvalidasi agar tidak berada di masa depan.
+                </p>
+              </div>
+
               <label className="block space-y-2 text-sm font-medium">
-                <span>Kondisi menurut penjual</span>
+                <span>Kondisi menurut penjual *</span>
                 <input
                   name="condition"
                   required
@@ -727,22 +914,7 @@ function MaterialForm({
               </label>
 
               <label className="block space-y-2 text-sm font-medium">
-                <span>Lokasi</span>
-                <input
-                  name="location"
-                  required
-                  maxLength={160}
-                  value={location}
-                  onChange={(e) => {
-                    setLocation(e.target.value);
-                    setDirty(true);
-                  }}
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block space-y-2 text-sm font-medium">
-                <span>Jumlah</span>
+                <span>Jumlah *</span>
                 <input
                   name="quantity"
                   type="number"
@@ -760,7 +932,7 @@ function MaterialForm({
               </label>
 
               <label className="block space-y-2 text-sm font-medium">
-                <span>Satuan</span>
+                <span>Satuan *</span>
                 <input
                   name="unit"
                   required
@@ -775,7 +947,7 @@ function MaterialForm({
               </label>
 
               <label className="block space-y-2 text-sm font-medium">
-                <span>Harga (Rp)</span>
+                <span>Harga per satuan (Rp) *</span>
                 <input
                   name="price"
                   type="number"
@@ -793,7 +965,7 @@ function MaterialForm({
               </label>
 
               <label className="block space-y-2 text-sm font-medium">
-                <span>Minimum pembelian</span>
+                <span>Minimum pembelian *</span>
                 <input
                   name="minimumOrder"
                   type="number"
@@ -808,57 +980,10 @@ function MaterialForm({
                   className={inputClass}
                 />
               </label>
-
-              <label className="block space-y-2 text-sm font-medium">
-                <span>Kota (untuk filter kurir lokal)</span>
-                <input
-                  name="city"
-                  required
-                  maxLength={60}
-                  value={city}
-                  onChange={(e) => {
-                    setCity(e.target.value);
-                    setDirty(true);
-                  }}
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block space-y-2 text-sm font-medium">
-                <span>Masa aktif listing</span>
-                <select
-                  value={expiresDays}
-                  onChange={(e) => {
-                    setExpiresDays(e.target.value);
-                    setDirty(true);
-                  }}
-                  className={inputClass}
-                >
-                  <option value="3">3 hari (organik/cepat rusak)</option>
-                  <option value="7">7 hari</option>
-                  <option value="14">14 hari</option>
-                  <option value="30">30 hari</option>
-                  <option value="none">Tanpa batas waktu</option>
-                </select>
-              </label>
             </div>
 
             <label className="block space-y-2 text-sm font-medium">
-              <span>Jam tersedia pengambilan</span>
-              <input
-                name="availableHours"
-                maxLength={120}
-                value={availableHours}
-                onChange={(e) => {
-                  setAvailableHours(e.target.value);
-                  setDirty(true);
-                }}
-                className={inputClass}
-              />
-            </label>
-
-            <label className="block space-y-2 text-sm font-medium">
-              <span>Deskripsi</span>
+              <span>Deskripsi *</span>
               <textarea
                 name="description"
                 rows={3}
@@ -873,37 +998,27 @@ function MaterialForm({
               />
             </label>
 
-            <div className="flex flex-wrap gap-4 text-sm">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  name="pickup"
-                  checked={pickup}
-                  onChange={(e) => {
-                    setPickup(e.target.checked);
-                    setDirty(true);
-                  }}
-                />
-                <span>Bisa diambil</span>
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  name="localDelivery"
-                  checked={localDelivery}
-                  onChange={(e) => {
-                    setLocalDelivery(e.target.checked);
-                    setDirty(true);
-                  }}
-                />
-                <span>Bisa dikirim lokal</span>
-              </label>
+            <div className="flex justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => jumpToSection("sec-photo-ai")}
+                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                onClick={() => jumpToSection("sec-condition")}
+                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+              >
+                Lanjut ke Bukti Kondisi &amp; Risiko
+              </button>
             </div>
           </section>
 
-          {/* 3. Bukti Kondisi & Risiko (MaterialReport) */}
-          <section className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
-            <h2 className="text-base font-semibold">3. Bukti Kondisi & Deklarasi Risiko</h2>
+          {/* 3. Bukti Kondisi & Risiko + Daftar Hitam + Deklarasi */}
+          <section id="sec-condition" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+            <h2 className="text-base font-semibold">3. Bukti Kondisi, Risiko &amp; Deklarasi Wajib</h2>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
               Pilih &quot;Belum diketahui&quot; bila Anda tidak yakin; jangan menandai aman jika tidak pasti.
             </p>
@@ -1052,7 +1167,7 @@ function MaterialForm({
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-medium">Deklarasi indikator risiko</h3>
+                <h3 className="text-sm font-medium">Deklarasi indikator risiko (Phase 8)</h3>
                 <button
                   type="button"
                   onClick={() => {
@@ -1066,7 +1181,7 @@ function MaterialForm({
                   }}
                   className="rounded-md border border-zinc-400 px-2.5 py-1 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
-                  Tandai semua tidak ada (deklarasi penjual)
+                  Tandai semua tidak ada
                 </button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1092,11 +1207,210 @@ function MaterialForm({
                 ))}
               </div>
             </div>
+
+            {/* Revised Blacklist 6 items */}
+            <div className="space-y-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-medium">Pemeriksaan 6 Daftar Hitam Revisi</h3>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBlacklistModalOpen(true)}
+                    className="rounded-md border border-zinc-500 px-2.5 py-1 text-xs font-medium underline underline-offset-2"
+                  >
+                    Lihat Daftar Bahan Terlarang
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlacklistChecklist(
+                        Object.fromEntries(
+                          REVISED_BLACKLIST_ITEMS.map((item) => [item.key, "absent"]),
+                        ) as Record<BlacklistKey, BlacklistSignalState>,
+                      );
+                      setDirty(true);
+                    }}
+                    className="rounded-md border border-zinc-400 px-2.5 py-1 text-xs font-medium"
+                  >
+                    Tandai semua tidak ditemukan
+                  </button>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {REVISED_BLACKLIST_ITEMS.map((item) => (
+                  <label key={item.key} className="block space-y-1 text-xs font-medium">
+                    <span>{item.title}</span>
+                    <select
+                      value={blacklistChecklist[item.key]}
+                      onChange={(e) => {
+                        setBlacklistChecklist((prev) => ({
+                          ...prev,
+                          [item.key]: e.target.value as BlacklistSignalState,
+                        }));
+                        setDirty(true);
+                      }}
+                      className={inputClass}
+                    >
+                      <option value="suspected_or_unknown">Belum diketahui / perlu tinjauan</option>
+                      <option value="absent">Tidak mengandung</option>
+                      <option value="present">Terkonfirmasi mengandung</option>
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {(anyBlacklistConfirmed || anyRiskConfirmed) && (
+              <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+                Peringatan: Anda menandai adanya risiko atau bahan terlarang. Jangan membuat pernyataan palsu. Simpan sebagai draf atau batalkan pengajuan jika material mengandung bahan terlarang.
+              </div>
+            )}
+
+            {/* Mandatory unchecked checkbox */}
+            <div className="space-y-1 rounded-lg border border-zinc-400 bg-zinc-50 p-3 dark:border-zinc-600 dark:bg-zinc-900">
+              <label className="flex items-start gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={declaredFree}
+                  required={canSubmitMock}
+                  onChange={(e) => {
+                    setDeclaredFree(e.target.checked);
+                    setDirty(true);
+                  }}
+                  className="mt-1"
+                />
+                <span>{MANDATORY_SELLER_DECLARATION_TEXT} *</span>
+              </label>
+              <p className="pl-6 text-xs text-zinc-600 dark:text-zinc-400">
+                Wajib dicentang oleh penjual untuk pengajuan verifikasi (kebijakan {MOCK_REVISED_POLICY_CONFIG.policyVersion}). Simpan Draft tetap diizinkan tanpa centang ini.
+              </p>
+            </div>
+
+            <div className="flex justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => jumpToSection("sec-identity")}
+                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                onClick={() => jumpToSection("sec-locality")}
+                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+              >
+                Lanjut ke Lokasi &amp; Aturan Otomatis
+              </button>
+            </div>
           </section>
 
-          {/* 4. Tujuan Penggunaan & Preview Kelayakan Phase 8 */}
-          <section className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
-            <h2 className="text-base font-semibold">4. Tujuan Penggunaan & Pratinjau Kelayakan</h2>
+          {/* 4. Lokasi & Aturan Masa Tayang / Pengiriman Otomatis */}
+          <section id="sec-locality" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+            <h2 className="text-base font-semibold">
+              4. Lokasi Pickup &amp; Pratinjau Aturan Otomatis (Read-Only)
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block space-y-1 text-sm font-medium">
+                <span>Kota usaha / pickup *</span>
+                <input
+                  name="city"
+                  required
+                  maxLength={60}
+                  value={city}
+                  onChange={(e) => {
+                    setCity(e.target.value);
+                    setDirty(true);
+                  }}
+                  className={inputClass}
+                />
+              </label>
+              <label className="block space-y-1 text-sm font-medium">
+                <span>Jam tersedia pengambilan</span>
+                <input
+                  name="availableHours"
+                  maxLength={120}
+                  value={availableHours}
+                  onChange={(e) => {
+                    setAvailableHours(e.target.value);
+                    setDirty(true);
+                  }}
+                  className={inputClass}
+                />
+              </label>
+              <label className="block space-y-1 text-sm font-medium sm:col-span-2">
+                <span>Lokasi * (Alamat atau patokan pickup)</span>
+                <input
+                  name="location"
+                  required
+                  maxLength={160}
+                  value={location}
+                  onChange={(e) => {
+                    setLocation(e.target.value);
+                    setDirty(true);
+                  }}
+                  className={inputClass}
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-zinc-300 bg-zinc-50 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-900">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">
+                  Pratinjau Masa Tayang &amp; Pengiriman Otomatis (Read-Only)
+                </span>
+                <Badge tone="warning">Simulasi Aturan Demo — Otoritas Server</Badge>
+              </div>
+              <dl className="grid gap-2 sm:grid-cols-2">
+                <div>
+                  <dt className="text-zinc-500">Karakteristik Terdeteksi dari Bukti</dt>
+                  <dd className="font-medium">
+                    {materialCharacteristicsLabels[policyPreview.characteristics]}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-zinc-500">Masa Tayang Otomatis (WIB)</dt>
+                  <dd className="font-medium">{policyPreview.autoExpiryLabel}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-zinc-500">Opsi Pengiriman yang Akan Aktif</dt>
+                  <dd className="font-medium">
+                    {policyPreview.allowedDeliveryMethods.length > 0
+                      ? policyPreview.allowedDeliveryMethods
+                          .map((m) => deliveryMethodLabels[m])
+                          .join(", ")
+                      : "Belum tersedia (menunggu kelengkapan karakteristik/lokasi atau diblokir)"}
+                  </dd>
+                </div>
+              </dl>
+              <p className="text-zinc-600 dark:text-zinc-400">{policyPreview.deliveryPolicyReason}</p>
+              {category === "organic" && (
+                <p className="font-medium text-amber-800 dark:text-amber-200">
+                  Catatan khusus organik: Bahan organik hanya untuk olahan nonpangan/kompos dan tidak untuk konsumsi.
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => jumpToSection("sec-condition")}
+                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                onClick={() => jumpToSection("sec-suitability")}
+                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+              >
+                Lanjut ke Pratinjau Kelayakan
+              </button>
+            </div>
+          </section>
+
+          {/* 5. Tujuan Penggunaan & Preview Kelayakan Phase 8 */}
+          <section id="sec-suitability" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+            <h2 className="text-base font-semibold">5. Tujuan Penggunaan &amp; Ringkasan Kelayakan</h2>
             <div className="flex flex-wrap items-end gap-3">
               <label className="min-w-0 flex-1 space-y-1 text-sm font-medium">
                 <span>Tujuan penggunaan untuk simulasi kelayakan</span>
@@ -1126,14 +1440,18 @@ function MaterialForm({
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     tone={
-                      assessmentPreview.safety.status === "blocked"
+                      assessmentPreview.safety.status === "blocked" ||
+                      policyPreview.status === "blocked"
                         ? "danger"
-                        : assessmentPreview.safety.status === "needs_review"
+                        : assessmentPreview.safety.status === "needs_review" ||
+                            policyPreview.status === "needs_review"
                           ? "warning"
                           : "success"
                     }
                   >
-                    {safetyStatusLabels[assessmentPreview.safety.status]}
+                    {policyPreview.status === "blocked"
+                      ? "Diblokir oleh kebijakan revisi"
+                      : safetyStatusLabels[assessmentPreview.safety.status]}
                   </Badge>
                   {assessmentPreview.suitability && (
                     <Badge tone="neutral">
@@ -1151,6 +1469,13 @@ function MaterialForm({
                       : `${assessmentPreview.suitability.score}/100`}
                   </strong>
                 </p>
+                {policyPreview.blockedReasons.length > 0 && (
+                  <ul className="list-disc pl-5 text-xs text-red-700 dark:text-red-300">
+                    {policyPreview.blockedReasons.map((r, idx) => (
+                      <li key={idx}>{r}</li>
+                    ))}
+                  </ul>
+                )}
                 {assessmentPreview.missingInformation.length > 0 && (
                   <details>
                     <summary className="cursor-pointer font-medium">
@@ -1164,7 +1489,7 @@ function MaterialForm({
                   </details>
                 )}
                 <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                  Pratinjau ini bersifat lokal. Keputusan verifikasi & publikasi akhir ditetapkan oleh admin dan guardrail server.
+                  Pratinjau ini bersifat lokal. Keputusan verifikasi &amp; publikasi akhir ditetapkan oleh admin dan guardrail server (pengajuan akan masuk ke antrean peninjauan).
                 </p>
               </div>
             )}
@@ -1228,6 +1553,44 @@ function MaterialForm({
           </p>
         )}
       </form>
+
+      {blacklistModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="blacklist-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div className="max-h-[85vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-xl border border-zinc-300 bg-background p-5 shadow-lg dark:border-zinc-700">
+            <h2 id="blacklist-modal-title" className="text-lg font-semibold">
+              Daftar Bahan Terlarang SisaJadi (Dokumen Revisi)
+            </h2>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+              Material yang termasuk dalam daftar berikut dilarang diperdagangkan dan akan ditahan publikasinya oleh admin:
+            </p>
+            <ul className="space-y-2 text-xs">
+              {REVISED_BLACKLIST_ITEMS.map((item) => (
+                <li key={item.key} className="rounded-lg border border-zinc-200 p-2.5 dark:border-zinc-800">
+                  <p className="font-semibold">{item.title}</p>
+                  <p className="text-zinc-600 dark:text-zinc-400">{item.examples}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+              Catatan penting: Bahan organik di SisaJadi tidak ditujukan untuk konsumsi manusia/pangan.
+            </p>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setBlacklistModalOpen(false)}
+                className="rounded-lg bg-foreground px-4 py-2 text-xs font-medium text-background"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={cancelConfirmOpen}

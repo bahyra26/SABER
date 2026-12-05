@@ -123,6 +123,7 @@ function BuyerOrderDetailContent() {
         <Badge tone={order.paymentStatus === "paid" ? "success" : "warning"}>
           Pembayaran: {paymentStatusLabels[order.paymentStatus]}
         </Badge>
+        <Badge tone="warning">SIMULASI — tidak ada transfer uang</Badge>
       </div>
 
       {error && <ErrorState error={error} />}
@@ -215,7 +216,7 @@ function BuyerOrderDetailContent() {
               <strong>Metode:</strong> {deliveryMethodLabels[order.deliveryMethod]} ({order.city})
             </p>
             <p>
-              <strong>Pembayaran:</strong> {order.paymentMethodLabel}
+              <strong>Pembayaran:</strong> {order.paymentMethodLabel} (SIMULASI — tidak ada transfer uang)
             </p>
             {order.pickupSchedule && (
               <p>
