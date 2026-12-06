@@ -8,10 +8,23 @@
  * @module
  */
 
+import type * as admin from "../admin.js";
+import type * as ai from "../ai.js";
+import type * as aiInternal from "../aiInternal.js";
+import type * as auth from "../auth.js";
+import type * as favorites from "../favorites.js";
+import type * as files from "../files.js";
 import type * as health from "../health.js";
+import type * as impact from "../impact.js";
+import type * as listings from "../listings.js";
+import type * as maintenance from "../maintenance.js";
 import type * as materialFields from "../materialFields.js";
 import type * as materialIntelligence from "../materialIntelligence.js";
 import type * as materials from "../materials.js";
+import type * as orders from "../orders.js";
+import type * as profiles from "../profiles.js";
+import type * as reports from "../reports.js";
+import type * as seed from "../seed.js";
 
 import type {
   ApiFromModules,
@@ -20,10 +33,23 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  admin: typeof admin;
+  ai: typeof ai;
+  aiInternal: typeof aiInternal;
+  auth: typeof auth;
+  favorites: typeof favorites;
+  files: typeof files;
   health: typeof health;
+  impact: typeof impact;
+  listings: typeof listings;
+  maintenance: typeof maintenance;
   materialFields: typeof materialFields;
   materialIntelligence: typeof materialIntelligence;
   materials: typeof materials;
+  orders: typeof orders;
+  profiles: typeof profiles;
+  reports: typeof reports;
+  seed: typeof seed;
 }>;
 
 /**

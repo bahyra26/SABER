@@ -1,0 +1,190 @@
+import { v } from "convex/values";
+import { query } from "./_generated/server";
+import { CATEGORY_RULES, DAY_MS, toKilograms, type SaberCategory } from "./lib/rules";
+import { requireRole } from "./lib/security";
+
+const periodArg = v.optional(
+  v.union(v.literal("all"), v.literal("7d"), v.literal("30d")),
+);
+
+function periodCutoff(period?: "all" | "7d" | "30d"): number | null {
+  if (period === "7d") return Date.now() - 7 * DAY_MS;
+  if (period === "30d") return Date.now() - 30 * DAY_MS;
+  return null;
+}
+
+export const getPlatformImpact = query({
+  args: {
+    period: periodArg,
+  },
+  handler: async (ctx, args) => {
+    const cutoff = periodCutoff(args.period);
+    const [orders, listings, users] = await Promise.all([
+      ctx.db
+        .query("orders")
+        .withIndex("by_status", (q) => q.eq("status", "selesai"))
+        .collect(),
+      ctx.db.query("listings").collect(),
+      ctx.db
+        .query("users")
+        .withIndex("by_role", (q) => q.eq("role", "seller"))
+        .collect(),
+    ]);
+
+    const filteredOrders = orders.filter((o) =>
+      cutoff ? (o.completedAt ?? o.createdAt) >= cutoff : true,
+    );
+
+    const byCategory: Record<
+      SaberCategory,
+      {
+        category: SaberCategory;
+        label: string;
+        kgDiverted: number;
+        completedOrders: number;
+        estimatedRevenueIdr: number;
+        activeListings: number;
+      }
+    > = {
+      organik: { category: "organik", label: CATEGORY_RULES.organik.label, kgDiverted: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
+      kain: { category: "kain", label: CATEGORY_RULES.kain.label, kgDiverted: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
+      kayu: { category: "kayu", label: CATEGORY_RULES.kayu.label, kgDiverted: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
+      kardus: { category: "kardus", label: CATEGORY_RULES.kardus.label, kgDiverted: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
+      plastik: { category: "plastik", label: CATEGORY_RULES.plastik.label, kgDiverted: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
+    };
+
+    const now = Date.now();
+    for (const listing of listings) {
+      if (
+        listing.status === "terbit" &&
+        listing.stock > 0 &&
+        (!listing.expiresAt || listing.expiresAt > now)
+      ) {
+        byCategory[listing.category].activeListings += 1;
+      }
+    }
+
+    let totalKgDiverted = 0;
+    let nonKgOrdersCount = 0;
+    let estimatedSellerRevenueIdr = 0;
+    const cityCounts = new Map<string, { city: string; province: string; orders: number }>();
+
+    for (const order of filteredOrders) {
+      const kg = toKilograms(order.qty, order.unitSnapshot);
+      const bucket = byCategory[order.categorySnapshot];
+      if (kg !== null) {
+        totalKgDiverted += kg;
+        bucket.kgDiverted += kg;
+      } else {
+        nonKgOrdersCount += 1;
+      }
+      bucket.completedOrders += 1;
+      bucket.estimatedRevenueIdr += order.subtotal;
+      estimatedSellerRevenueIdr += order.subtotal;
+
+      const cityKey = `${order.sellerCitySnapshot}|${order.sellerProvinceSnapshot}`;
+      const existing = cityCounts.get(cityKey);
+      if (existing) {
+        existing.orders += 1;
+      } else {
+        cityCounts.set(cityKey, {
+          city: order.sellerCitySnapshot,
+          province: order.sellerProvinceSnapshot,
+          orders: 1,
+        });
+      }
+    }
+
+    const activeSellersCount = users.filter((u) => u.status === "active").length;
+    const isSimulation =
+      filteredOrders.some((o) => o.isSimulation) ||
+      listings.some((l) => l.isSimulation);
+
+    return {
+      period: args.period ?? "all",
+      isSimulation,
+      label: isSimulation
+        ? "Data Simulasi / Estimasi Prototype SABER"
+        : "Data Operasional SABER",
+      summary: {
+        totalKgDiverted: Number(totalKgDiverted.toFixed(2)),
+        completedOrdersCount: filteredOrders.length,
+        nonKgOrdersCount,
+        activeSellersCount,
+        estimatedSellerRevenueIdr,
+      },
+      methodologyNote:
+        "Total kg hanya menghitung pesanan selesai dengan satuan berat (kg/gram/ton/kwintal) tanpa imputasi untuk satuan non-berat (pcs/lembar/ikat). Estimasi pendapatan hanya menghitung nilai material di luar ongkir.",
+      byCategory: Object.values(byCategory).map((c) => ({
+        ...c,
+        kgDiverted: Number(c.kgDiverted.toFixed(2)),
+      })),
+      topCities: Array.from(cityCounts.values())
+        .sort((a, b) => b.orders - a.orders)
+        .slice(0, 8),
+    };
+  },
+});
+
+export const getSellerImpact = query({
+  args: {
+    sessionToken: v.string(),
+    period: periodArg,
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const cutoff = periodCutoff(args.period);
+
+    const [orders, listings] = await Promise.all([
+      ctx.db
+        .query("orders")
+        .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
+        .collect(),
+      ctx.db
+        .query("listings")
+        .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
+        .collect(),
+    ]);
+
+    const completedOrders = orders.filter(
+      (o) =>
+        o.status === "selesai" &&
+        (cutoff ? (o.completedAt ?? o.createdAt) >= cutoff : true),
+    );
+
+    let totalKgDiverted = 0;
+    let nonKgOrdersCount = 0;
+    let estimatedRevenueIdr = 0;
+
+    for (const order of completedOrders) {
+      const kg = toKilograms(order.qty, order.unitSnapshot);
+      if (kg !== null) {
+        totalKgDiverted += kg;
+      } else {
+        nonKgOrdersCount += 1;
+      }
+      estimatedRevenueIdr += order.subtotal;
+    }
+
+    const now = Date.now();
+    return {
+      period: args.period ?? "all",
+      isSimulation: Boolean(user.isDemoAccount) || completedOrders.some((o) => o.isSimulation),
+      summary: {
+        totalKgDiverted: Number(totalKgDiverted.toFixed(2)),
+        completedOrdersCount: completedOrders.length,
+        nonKgOrdersCount,
+        estimatedRevenueIdr,
+      },
+      operational: {
+        activeListings: listings.filter(
+          (l) => l.status === "terbit" && l.stock > 0 && (!l.expiresAt || l.expiresAt > now),
+        ).length,
+        pendingListings: listings.filter((l) => l.status === "menunggu_verifikasi").length,
+        incomingOrders: orders.filter((o) =>
+          ["dibayar", "disiapkan", "siap"].includes(o.status),
+        ).length,
+      },
+    };
+  },
+});

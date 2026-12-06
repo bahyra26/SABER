@@ -1,0 +1,934 @@
+import { ConvexError, v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import {
+  aiClassifierResult,
+  blacklistChecklist,
+  clientOnnxAnalysis,
+  deliveryMethod,
+  materialCleanliness,
+  materialCondition,
+  saberCategory,
+  saberListingStatus,
+} from "./lib/validators";
+import {
+  CATEGORY_RULES,
+  SABER_POLICY_VERSION,
+  buildRuleBasedUpcyclingIdeas,
+  canTransitionListing,
+  computeDeliveryOptions,
+  evaluateListingSafety,
+  mapLegacyCategoryToSaber,
+  resolveCategoryTtlHours,
+  sanitizeDeliveryMethods,
+} from "./lib/rules";
+import {
+  cleanOptionalText,
+  cleanRequiredText,
+  requireRole,
+} from "./lib/security";
+
+async function resolvePhotoUrls(
+  ctx: QueryCtx | MutationCtx,
+  listing: Pick<Doc<"listings">, "photoIds" | "photoUrls">,
+): Promise<string[]> {
+  const storageUrls = (
+    await Promise.all(listing.photoIds.map((id) => ctx.storage.getUrl(id)))
+  ).filter((u): u is string => Boolean(u));
+  const fallbackUrls = listing.photoUrls ?? [];
+  return [...storageUrls, ...fallbackUrls];
+}
+
+async function getSellerPublicMeta(
+  ctx: QueryCtx,
+  sellerId: Id<"users">,
+) {
+  const user = await ctx.db.get("users", sellerId);
+  const profile = await ctx.db
+    .query("sellerProfiles")
+    .withIndex("by_user", (q) => q.eq("userId", sellerId))
+    .unique();
+
+  return {
+    sellerId,
+    businessName: profile?.businessName ?? user?.name ?? "UMKM SABER",
+    businessType: profile?.businessType ?? "UMKM",
+    province: profile?.province ?? user?.province ?? "",
+    city: profile?.city ?? user?.city ?? "",
+    operationalHours: profile?.operationalHours ?? "Sesuai konfirmasi penjual",
+    verifiedBadge: profile?.verifiedBadge ?? false,
+  };
+}
+
+function toPublicListingCard(
+  listing: Doc<"listings">,
+  photoUrls: string[],
+  seller: {
+    sellerId: Id<"users">;
+    businessName: string;
+    businessType: string;
+    province: string;
+    city: string;
+    verifiedBadge: boolean;
+  },
+  now: number,
+) {
+  const remainingMs = listing.expiresAt ? Math.max(0, listing.expiresAt - now) : null;
+  return {
+    _id: listing._id,
+    title: listing.title,
+    description: listing.description,
+    category: listing.category,
+    categoryLabel: CATEGORY_RULES[listing.category].label,
+    characteristic: listing.characteristic,
+    jenisBahan: listing.jenisBahan,
+    condition: listing.condition,
+    cleanliness: listing.cleanliness,
+    conditionNote: listing.conditionNote ?? null,
+    quantity: listing.quantity,
+    stock: listing.stock,
+    unit: listing.unit,
+    minOrder: listing.minOrder,
+    pricePerUnit: listing.pricePerUnit,
+    province: listing.province,
+    city: listing.city,
+    photoUrls,
+    generatedAt: listing.generatedAt ?? null,
+    deliveryMethods: listing.deliveryMethods,
+    localShippingFeeIdr: listing.localShippingFeeIdr,
+    intercityShippingFeeIdr: listing.intercityShippingFeeIdr ?? null,
+    ttlHours: listing.ttlHours,
+    expiresAt: listing.expiresAt ?? null,
+    remainingMs,
+    status: listing.status,
+    verifiedByAdmin: listing.status === "terbit",
+    isSimulation: listing.isSimulation,
+    publishedAt: listing.publishedAt ?? null,
+    createdAt: listing.createdAt,
+    seller,
+  };
+}
+
+export const previewRules = query({
+  args: {
+    category: saberCategory,
+    condition: materialCondition,
+    cleanliness: materialCleanliness,
+    generatedAt: v.optional(v.number()),
+    declaredFreeOfProhibited: v.boolean(),
+    blacklistChecklist: v.optional(blacklistChecklist),
+    requestedTtlHours: v.optional(v.number()),
+    requestedDeliveryMethods: v.optional(v.array(deliveryMethod)),
+  },
+  handler: async (_ctx, args) => {
+    const rule = CATEGORY_RULES[args.category];
+    const ttlHours = resolveCategoryTtlHours(args.category, args.requestedTtlHours);
+    const deliveryMethods = sanitizeDeliveryMethods(
+      args.category,
+      args.requestedDeliveryMethods,
+    );
+    const safety = evaluateListingSafety({
+      category: args.category,
+      condition: args.condition,
+      cleanliness: args.cleanliness,
+      generatedAt: args.generatedAt,
+      declaredFreeOfProhibited: args.declaredFreeOfProhibited,
+      blacklistChecklist: args.blacklistChecklist,
+    });
+
+    return {
+      policyVersion: SABER_POLICY_VERSION,
+      categoryRule: rule,
+      resolvedTtlHours: ttlHours,
+      resolvedDeliveryMethods: deliveryMethods,
+      safety,
+    };
+  },
+});
+
+const listingInputArgs = {
+  title: v.string(),
+  description: v.string(),
+  category: saberCategory,
+  jenisBahan: v.string(),
+  condition: materialCondition,
+  cleanliness: materialCleanliness,
+  conditionNote: v.optional(v.string()),
+  quantity: v.number(),
+  unit: v.string(),
+  minOrder: v.optional(v.number()),
+  pricePerUnit: v.number(),
+  province: v.string(),
+  city: v.string(),
+  pickupAddress: v.string(),
+  photoIds: v.optional(v.array(v.id("_storage"))),
+  photoUrls: v.optional(v.array(v.string())),
+  generatedAt: v.optional(v.number()),
+  deliveryMethods: v.optional(v.array(deliveryMethod)),
+  localShippingFeeIdr: v.optional(v.number()),
+  intercityShippingFeeIdr: v.optional(v.number()),
+  ttlHours: v.optional(v.number()),
+  blacklistChecklist: v.optional(blacklistChecklist),
+  declaredFreeOfProhibited: v.boolean(),
+  aiResult: v.optional(aiClassifierResult),
+  clientOnnxAnalysis: v.optional(clientOnnxAnalysis),
+};
+
+function validateListingNumbers(args: {
+  quantity: number;
+  minOrder?: number;
+  pricePerUnit: number;
+  localShippingFeeIdr?: number;
+  intercityShippingFeeIdr?: number;
+}) {
+  if (!Number.isFinite(args.quantity) || args.quantity <= 0 || args.quantity > 1e7) {
+    throw new ConvexError("Jumlah stok tidak valid.");
+  }
+  const minOrder = args.minOrder ?? 1;
+  if (!Number.isFinite(minOrder) || minOrder <= 0 || minOrder > args.quantity) {
+    throw new ConvexError("Minimum pemesanan tidak valid atau melebihi jumlah stok.");
+  }
+  if (
+    !Number.isSafeInteger(args.pricePerUnit) ||
+    args.pricePerUnit < 0 ||
+    args.pricePerUnit > 1e10
+  ) {
+    throw new ConvexError("Harga per satuan tidak valid.");
+  }
+  const localFee = args.localShippingFeeIdr ?? 12_000;
+  if (!Number.isSafeInteger(localFee) || localFee < 0 || localFee > 5_000_000) {
+    throw new ConvexError("Ongkir lokal tidak valid.");
+  }
+  const intercityFee = args.intercityShippingFeeIdr;
+  if (
+    intercityFee !== undefined &&
+    (!Number.isSafeInteger(intercityFee) || intercityFee < 0 || intercityFee > 10_000_000)
+  ) {
+    throw new ConvexError("Ongkir antarkota tidak valid.");
+  }
+  return { minOrder, localFee, intercityFee };
+}
+
+function detectSellerCorrectedAi(
+  category: Doc<"listings">["category"],
+  aiResult?: Doc<"listings">["aiResult"],
+  clientOnnx?: Doc<"listings">["clientOnnxAnalysis"],
+): boolean | undefined {
+  if (aiResult && aiResult.kategori_material !== "tidak_dikenali") {
+    return aiResult.kategori_material !== category;
+  }
+  if (clientOnnx?.predictedCategory) {
+    const mapped = mapLegacyCategoryToSaber(clientOnnx.predictedCategory);
+    if (mapped !== "tidak_dikenali") return mapped !== category;
+  }
+  return undefined;
+}
+
+export const saveDraft = mutation({
+  args: {
+    sessionToken: v.string(),
+    listingId: v.optional(v.id("listings")),
+    ...listingInputArgs,
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const { minOrder, localFee, intercityFee } = validateListingNumbers(args);
+    const now = Date.now();
+
+    const title = cleanRequiredText(args.title, "Nama bahan", 120);
+    const description = cleanRequiredText(args.description, "Deskripsi", 2000);
+    const jenisBahan = cleanRequiredText(args.jenisBahan, "Jenis bahan", 80);
+    const unit = cleanRequiredText(args.unit, "Satuan", 24);
+    const province = cleanRequiredText(args.province, "Provinsi", 80);
+    const city = cleanRequiredText(args.city, "Kota/Kabupaten", 80);
+    const pickupAddress = cleanRequiredText(args.pickupAddress, "Alamat pickup", 240);
+    const conditionNote = cleanOptionalText(args.conditionNote, 300);
+
+    const photoIds = (args.photoIds ?? []).slice(0, 4);
+    const photoUrls = (args.photoUrls ?? []).slice(0, 4);
+    const rule = CATEGORY_RULES[args.category];
+    const ttlHours = resolveCategoryTtlHours(args.category, args.ttlHours);
+    const deliveryMethods = sanitizeDeliveryMethods(args.category, args.deliveryMethods);
+
+    const safety = evaluateListingSafety({
+      category: args.category,
+      condition: args.condition,
+      cleanliness: args.cleanliness,
+      generatedAt: args.generatedAt,
+      now,
+      declaredFreeOfProhibited: args.declaredFreeOfProhibited,
+      blacklistChecklist: args.blacklistChecklist,
+      aiResult: args.aiResult ?? null,
+    });
+
+    const payload = {
+      title,
+      description,
+      category: args.category,
+      characteristic: rule.characteristic,
+      jenisBahan,
+      condition: args.condition,
+      cleanliness: args.cleanliness,
+      conditionNote,
+      quantity: args.quantity,
+      stock: args.quantity,
+      unit,
+      minOrder,
+      pricePerUnit: args.pricePerUnit,
+      province,
+      city,
+      pickupAddress,
+      photoIds,
+      photoUrls,
+      generatedAt: args.generatedAt,
+      deliveryMethods,
+      localShippingFeeIdr: localFee,
+      intercityShippingFeeIdr: rule.sameCityOnlyDelivery ? undefined : intercityFee,
+      ttlHours,
+      safetyDecision: safety.decision,
+      flags: safety.flags,
+      blacklistChecklist: args.blacklistChecklist,
+      declaredFreeOfProhibited: args.declaredFreeOfProhibited,
+      declarationPolicyVersion: SABER_POLICY_VERSION,
+      aiStatus: args.aiResult ? ("selesai" as const) : ("belum" as const),
+      aiResult: args.aiResult,
+      clientOnnxAnalysis: args.clientOnnxAnalysis,
+      sellerCorrectedAi: detectSellerCorrectedAi(
+        args.category,
+        args.aiResult,
+        args.clientOnnxAnalysis,
+      ),
+      updatedAt: now,
+    };
+
+    if (args.listingId) {
+      const existing = await ctx.db.get("listings", args.listingId);
+      if (!existing || (existing.sellerId !== user._id && user.role !== "admin")) {
+        throw new ConvexError("Bahan tidak ditemukan.");
+      }
+      if (!["draf", "perlu_revisi", "ditolak"].includes(existing.status)) {
+        throw new ConvexError("Hanya draf atau bahan revisi/ditolak yang bisa disimpan sebagai draf.");
+      }
+      await ctx.db.patch("listings", args.listingId, {
+        ...payload,
+        status: "draf",
+      });
+      return { listingId: args.listingId, status: "draf", safety };
+    }
+
+    const listingId = await ctx.db.insert("listings", {
+      ...payload,
+      sellerId: user._id,
+      status: "draf",
+      isSimulation: Boolean(user.isDemoAccount),
+      createdAt: now,
+    });
+
+    return { listingId, status: "draf", safety };
+  },
+});
+
+export const createAndSubmit = mutation({
+  args: {
+    sessionToken: v.string(),
+    ...listingInputArgs,
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    if (!args.declaredFreeOfProhibited) {
+      throw new ConvexError(
+        "Pernyataan bahan bebas dari bahan terlarang wajib dicentang sebelum mengirim.",
+      );
+    }
+    const photoIds = (args.photoIds ?? []).slice(0, 4);
+    const photoUrls = (args.photoUrls ?? []).slice(0, 4);
+    if (photoIds.length === 0 && photoUrls.length === 0) {
+      throw new ConvexError("Unggah minimal 1 foto bahan sisa sebelum mengirim.");
+    }
+    if (args.category === "organik" && !args.generatedAt) {
+      throw new ConvexError("Waktu bahan dihasilkan wajib diisi untuk kategori organik.");
+    }
+
+    const { minOrder, localFee, intercityFee } = validateListingNumbers(args);
+    const now = Date.now();
+    const rule = CATEGORY_RULES[args.category];
+    const ttlHours = resolveCategoryTtlHours(args.category, args.ttlHours);
+    const deliveryMethods = sanitizeDeliveryMethods(args.category, args.deliveryMethods);
+
+    const safety = evaluateListingSafety({
+      category: args.category,
+      condition: args.condition,
+      cleanliness: args.cleanliness,
+      generatedAt: args.generatedAt,
+      now,
+      declaredFreeOfProhibited: true,
+      blacklistChecklist: args.blacklistChecklist,
+      aiResult: args.aiResult ?? null,
+    });
+
+    const listingId = await ctx.db.insert("listings", {
+      sellerId: user._id,
+      title: cleanRequiredText(args.title, "Nama bahan", 120),
+      description: cleanRequiredText(args.description, "Deskripsi", 2000),
+      category: args.category,
+      characteristic: rule.characteristic,
+      jenisBahan: cleanRequiredText(args.jenisBahan, "Jenis bahan", 80),
+      condition: args.condition,
+      cleanliness: args.cleanliness,
+      conditionNote: cleanOptionalText(args.conditionNote, 300),
+      quantity: args.quantity,
+      stock: args.quantity,
+      unit: cleanRequiredText(args.unit, "Satuan", 24),
+      minOrder,
+      pricePerUnit: args.pricePerUnit,
+      province: cleanRequiredText(args.province, "Provinsi", 80),
+      city: cleanRequiredText(args.city, "Kota/Kabupaten", 80),
+      pickupAddress: cleanRequiredText(args.pickupAddress, "Alamat pickup", 240),
+      photoIds,
+      photoUrls,
+      generatedAt: args.generatedAt,
+      deliveryMethods,
+      localShippingFeeIdr: localFee,
+      intercityShippingFeeIdr: rule.sameCityOnlyDelivery ? undefined : intercityFee,
+      ttlHours,
+      status: "menunggu_verifikasi",
+      safetyDecision: safety.decision,
+      flags: safety.flags,
+      blacklistChecklist: args.blacklistChecklist,
+      declaredFreeOfProhibited: true,
+      declarationPolicyVersion: SABER_POLICY_VERSION,
+      aiStatus: args.aiResult ? "selesai" : "tertunda",
+      aiResult: args.aiResult,
+      clientOnnxAnalysis: args.clientOnnxAnalysis,
+      sellerCorrectedAi: detectSellerCorrectedAi(
+        args.category,
+        args.aiResult,
+        args.clientOnnxAnalysis,
+      ),
+      isSimulation: Boolean(user.isDemoAccount),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return {
+      listingId,
+      status: "menunggu_verifikasi" as const,
+      safety,
+    };
+  },
+});
+
+export const submitDraft = mutation({
+  args: {
+    sessionToken: v.string(),
+    listingId: v.id("listings"),
+    declaredFreeOfProhibited: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const listing = await ctx.db.get("listings", args.listingId);
+    if (!listing || (listing.sellerId !== user._id && user.role !== "admin")) {
+      throw new ConvexError("Bahan tidak ditemukan.");
+    }
+    if (!canTransitionListing(listing.status, "menunggu_verifikasi")) {
+      throw new ConvexError(`Bahan berstatus ${listing.status} tidak bisa dikirim ke verifikasi.`);
+    }
+    const declared = args.declaredFreeOfProhibited ?? listing.declaredFreeOfProhibited;
+    if (!declared) {
+      throw new ConvexError("Pernyataan bebas bahan terlarang wajib dicentang.");
+    }
+    if (listing.photoIds.length === 0 && (listing.photoUrls?.length ?? 0) === 0) {
+      throw new ConvexError("Unggah minimal 1 foto bahan sisa terlebih dahulu.");
+    }
+    if (listing.category === "organik" && !listing.generatedAt) {
+      throw new ConvexError("Waktu bahan dihasilkan wajib diisi untuk bahan organik.");
+    }
+
+    const now = Date.now();
+    const safety = evaluateListingSafety({
+      category: listing.category,
+      condition: listing.condition,
+      cleanliness: listing.cleanliness,
+      generatedAt: listing.generatedAt,
+      now,
+      declaredFreeOfProhibited: declared,
+      blacklistChecklist: listing.blacklistChecklist,
+      aiResult: listing.aiResult ?? null,
+    });
+
+    await ctx.db.patch("listings", listing._id, {
+      status: "menunggu_verifikasi",
+      declaredFreeOfProhibited: declared,
+      declarationPolicyVersion: SABER_POLICY_VERSION,
+      safetyDecision: safety.decision,
+      flags: safety.flags,
+      rejectionReason: undefined,
+      revisionNotes: undefined,
+      updatedAt: now,
+    });
+
+    return { listingId: listing._id, status: "menunggu_verifikasi", safety };
+  },
+});
+
+export const updateMine = mutation({
+  args: {
+    sessionToken: v.string(),
+    listingId: v.id("listings"),
+    title: v.optional(v.string()),
+    description: v.optional(v.string()),
+    jenisBahan: v.optional(v.string()),
+    condition: v.optional(materialCondition),
+    cleanliness: v.optional(materialCleanliness),
+    conditionNote: v.optional(v.string()),
+    quantity: v.optional(v.number()),
+    minOrder: v.optional(v.number()),
+    pricePerUnit: v.optional(v.number()),
+    pickupAddress: v.optional(v.string()),
+    photoIds: v.optional(v.array(v.id("_storage"))),
+    photoUrls: v.optional(v.array(v.string())),
+    deliveryMethods: v.optional(v.array(deliveryMethod)),
+    localShippingFeeIdr: v.optional(v.number()),
+    intercityShippingFeeIdr: v.optional(v.number()),
+    blacklistChecklist: v.optional(blacklistChecklist),
+    declaredFreeOfProhibited: v.optional(v.boolean()),
+    resubmitForReview: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const listing = await ctx.db.get("listings", args.listingId);
+    if (!listing || (listing.sellerId !== user._id && user.role !== "admin")) {
+      throw new ConvexError("Bahan tidak ditemukan.");
+    }
+    if (["kedaluwarsa", "habis"].includes(listing.status)) {
+      throw new ConvexError(
+        "Bahan yang sudah habis atau kedaluwarsa tidak dapat diedit. Buat unggahan baru jika ada stok segar.",
+      );
+    }
+
+    const quantity = args.quantity ?? listing.quantity;
+    const minOrder = args.minOrder ?? listing.minOrder;
+    const pricePerUnit = args.pricePerUnit ?? listing.pricePerUnit;
+    const localShippingFeeIdr = args.localShippingFeeIdr ?? listing.localShippingFeeIdr;
+    const intercityShippingFeeIdr =
+      args.intercityShippingFeeIdr ?? listing.intercityShippingFeeIdr;
+    validateListingNumbers({
+      quantity,
+      minOrder,
+      pricePerUnit,
+      localShippingFeeIdr,
+      intercityShippingFeeIdr,
+    });
+
+    const now = Date.now();
+    const condition = args.condition ?? listing.condition;
+    const cleanliness = args.cleanliness ?? listing.cleanliness;
+    const declared = args.declaredFreeOfProhibited ?? listing.declaredFreeOfProhibited;
+    const checklist = args.blacklistChecklist ?? listing.blacklistChecklist;
+    const deliveryMethods = args.deliveryMethods
+      ? sanitizeDeliveryMethods(listing.category, args.deliveryMethods)
+      : listing.deliveryMethods;
+
+    const safety = evaluateListingSafety({
+      category: listing.category,
+      condition,
+      cleanliness,
+      generatedAt: listing.generatedAt,
+      now,
+      declaredFreeOfProhibited: declared,
+      blacklistChecklist: checklist,
+      aiResult: listing.aiResult ?? null,
+    });
+
+    let nextStatus = listing.status;
+    if (args.resubmitForReview) {
+      if (!declared) {
+        throw new ConvexError("Centang pernyataan bebas bahan terlarang sebelum mengajukan ulang.");
+      }
+      if (!canTransitionListing(listing.status, "menunggu_verifikasi") && listing.status !== "menunggu_verifikasi") {
+        throw new ConvexError("Status saat ini tidak mendukung pengajuan ulang.");
+      }
+      nextStatus = "menunggu_verifikasi";
+    }
+
+    // Note: expiresAt is intentionally NOT extended on edit to prevent freshness bypass
+    const stockDelta = quantity - listing.quantity;
+    const nextStock = Math.max(0, listing.stock + stockDelta);
+
+    await ctx.db.patch("listings", listing._id, {
+      title: args.title ? cleanRequiredText(args.title, "Nama bahan", 120) : listing.title,
+      description: args.description
+        ? cleanRequiredText(args.description, "Deskripsi", 2000)
+        : listing.description,
+      jenisBahan: args.jenisBahan
+        ? cleanRequiredText(args.jenisBahan, "Jenis bahan", 80)
+        : listing.jenisBahan,
+      condition,
+      cleanliness,
+      conditionNote:
+        args.conditionNote !== undefined
+          ? cleanOptionalText(args.conditionNote, 300)
+          : listing.conditionNote,
+      quantity,
+      stock: nextStock,
+      minOrder,
+      pricePerUnit,
+      pickupAddress: args.pickupAddress
+        ? cleanRequiredText(args.pickupAddress, "Alamat pickup", 240)
+        : listing.pickupAddress,
+      photoIds: args.photoIds ? args.photoIds.slice(0, 4) : listing.photoIds,
+      photoUrls: args.photoUrls ? args.photoUrls.slice(0, 4) : listing.photoUrls,
+      deliveryMethods,
+      localShippingFeeIdr,
+      intercityShippingFeeIdr: CATEGORY_RULES[listing.category].sameCityOnlyDelivery
+        ? undefined
+        : intercityShippingFeeIdr,
+      blacklistChecklist: checklist,
+      declaredFreeOfProhibited: declared,
+      safetyDecision: safety.decision,
+      flags: safety.flags,
+      status: nextStatus,
+      rejectionReason: nextStatus === "menunggu_verifikasi" ? undefined : listing.rejectionReason,
+      revisionNotes: nextStatus === "menunggu_verifikasi" ? undefined : listing.revisionNotes,
+      updatedAt: now,
+    });
+
+    return { listingId: listing._id, status: nextStatus, safety };
+  },
+});
+
+export const withdraw = mutation({
+  args: {
+    sessionToken: v.string(),
+    listingId: v.id("listings"),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const listing = await ctx.db.get("listings", args.listingId);
+    if (!listing || (listing.sellerId !== user._id && user.role !== "admin")) {
+      throw new ConvexError("Bahan tidak ditemukan.");
+    }
+    if (!canTransitionListing(listing.status, "ditarik")) {
+      throw new ConvexError(`Bahan berstatus ${listing.status} tidak dapat ditarik.`);
+    }
+    await ctx.db.patch("listings", listing._id, {
+      status: "ditarik",
+      updatedAt: Date.now(),
+    });
+    return { listingId: listing._id, status: "ditarik" as const };
+  },
+});
+
+export const removeDraft = mutation({
+  args: {
+    sessionToken: v.string(),
+    listingId: v.id("listings"),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const listing = await ctx.db.get("listings", args.listingId);
+    if (!listing || (listing.sellerId !== user._id && user.role !== "admin")) {
+      throw new ConvexError("Bahan tidak ditemukan.");
+    }
+    if (listing.status !== "draf") {
+      throw new ConvexError("Hanya draf yang dapat dihapus permanen. Gunakan tarik untuk bahan lain.");
+    }
+    await ctx.db.delete("listings", listing._id);
+    return { ok: true };
+  },
+});
+
+export const listMine = query({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(saberListingStatus),
+    search: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const rows = await ctx.db
+      .query("listings")
+      .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
+      .order("desc")
+      .collect();
+
+    const qText = args.search?.trim().toLowerCase();
+    const filtered = rows.filter((row) => {
+      if (args.status && row.status !== args.status) return false;
+      if (
+        qText &&
+        !row.title.toLowerCase().includes(qText) &&
+        !row.jenisBahan.toLowerCase().includes(qText)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const now = Date.now();
+    return await Promise.all(
+      filtered.map(async (row) => ({
+        ...row,
+        resolvedPhotoUrls: await resolvePhotoUrls(ctx, row),
+        remainingMs: row.expiresAt ? Math.max(0, row.expiresAt - now) : null,
+        categoryLabel: CATEGORY_RULES[row.category].label,
+      })),
+    );
+  },
+});
+
+export const getMine = query({
+  args: {
+    sessionToken: v.string(),
+    listingId: v.id("listings"),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const listing = await ctx.db.get("listings", args.listingId);
+    if (!listing || (listing.sellerId !== user._id && user.role !== "admin")) {
+      return null;
+    }
+
+    const logs = await ctx.db
+      .query("adminLogs")
+      .withIndex("by_target", (q) =>
+        q.eq("targetType", "listing").eq("targetId", listing._id),
+      )
+      .order("desc")
+      .take(10);
+
+    return {
+      ...listing,
+      resolvedPhotoUrls: await resolvePhotoUrls(ctx, listing),
+      remainingMs: listing.expiresAt ? Math.max(0, listing.expiresAt - Date.now()) : null,
+      categoryLabel: CATEGORY_RULES[listing.category].label,
+      moderationHistory: logs,
+    };
+  },
+});
+
+export const listPublic = query({
+  args: {
+    search: v.optional(v.string()),
+    category: v.optional(saberCategory),
+    province: v.optional(v.string()),
+    city: v.optional(v.string()),
+    condition: v.optional(materialCondition),
+    deliveryMethod: v.optional(deliveryMethod),
+    minPrice: v.optional(v.number()),
+    maxPrice: v.optional(v.number()),
+    sort: v.optional(
+      v.union(
+        v.literal("newest"),
+        v.literal("price_asc"),
+        v.literal("price_desc"),
+        v.literal("expiry_asc"),
+      ),
+    ),
+    page: v.optional(v.number()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const baseRows = args.category
+      ? await ctx.db
+          .query("listings")
+          .withIndex("by_category_status", (q) =>
+            q.eq("category", args.category!).eq("status", "terbit"),
+          )
+          .order("desc")
+          .collect()
+      : await ctx.db
+          .query("listings")
+          .withIndex("by_status", (q) => q.eq("status", "terbit"))
+          .order("desc")
+          .collect();
+
+    const search = args.search?.trim().toLowerCase();
+    const prov = args.province?.trim().toLowerCase();
+    const city = args.city?.trim().toLowerCase();
+
+    const active = baseRows.filter((row) => {
+      if (row.stock <= 0) return false;
+      if (row.expiresAt !== undefined && row.expiresAt <= now) return false;
+      if (prov && row.province.toLowerCase() !== prov) return false;
+      if (city && !row.city.toLowerCase().includes(city)) return false;
+      if (args.condition && row.condition !== args.condition) return false;
+      if (args.deliveryMethod && !row.deliveryMethods.includes(args.deliveryMethod)) {
+        return false;
+      }
+      if (args.minPrice !== undefined && row.pricePerUnit < args.minPrice) return false;
+      if (args.maxPrice !== undefined && row.pricePerUnit > args.maxPrice) return false;
+      if (search) {
+        const hay = `${row.title} ${row.jenisBahan} ${row.description} ${row.city} ${row.province}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+
+    const sort = args.sort ?? "newest";
+    active.sort((a, b) => {
+      if (sort === "price_asc") return a.pricePerUnit - b.pricePerUnit;
+      if (sort === "price_desc") return b.pricePerUnit - a.pricePerUnit;
+      if (sort === "expiry_asc") {
+        const ea = a.expiresAt ?? Number.MAX_SAFE_INTEGER;
+        const eb = b.expiresAt ?? Number.MAX_SAFE_INTEGER;
+        return ea - eb;
+      }
+      return (b.publishedAt ?? b.createdAt) - (a.publishedAt ?? a.createdAt);
+    });
+
+    const limit = Math.min(48, Math.max(1, args.limit ?? 12));
+    const page = Math.max(1, args.page ?? 1);
+    const total = active.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const slice = active.slice((page - 1) * limit, page * limit);
+
+    const items = await Promise.all(
+      slice.map(async (row) => {
+        const [photoUrls, seller] = await Promise.all([
+          resolvePhotoUrls(ctx, row),
+          getSellerPublicMeta(ctx, row.sellerId),
+        ]);
+        return toPublicListingCard(row, photoUrls, seller, now);
+      }),
+    );
+
+    const availableProvinces = Array.from(
+      new Set(baseRows.filter((r) => r.stock > 0).map((r) => r.province)),
+    ).sort();
+    const availableCities = Array.from(
+      new Set(baseRows.filter((r) => r.stock > 0).map((r) => r.city)),
+    ).sort();
+
+    return {
+      items,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNext: page < totalPages,
+        hasPrev: page > 1,
+      },
+      facets: {
+        provinces: availableProvinces,
+        cities: availableCities,
+      },
+    };
+  },
+});
+
+export const listExpiredPublic = query({
+  args: {
+    category: v.optional(saberCategory),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const [expiredRows, publishedRows] = await Promise.all([
+      ctx.db
+        .query("listings")
+        .withIndex("by_status", (q) => q.eq("status", "kedaluwarsa"))
+        .order("desc")
+        .take(50),
+      ctx.db
+        .query("listings")
+        .withIndex("by_status", (q) => q.eq("status", "terbit"))
+        .order("desc")
+        .take(50),
+    ]);
+
+    const combined = [
+      ...expiredRows,
+      ...publishedRows.filter((r) => r.expiresAt !== undefined && r.expiresAt <= now),
+    ].filter((r) => (!args.category ? true : r.category === args.category));
+
+    const limit = Math.min(30, Math.max(1, args.limit ?? 12));
+    const slice = combined.slice(0, limit);
+
+    return await Promise.all(
+      slice.map(async (row) => ({
+        _id: row._id,
+        title: row.title,
+        category: row.category,
+        categoryLabel: CATEGORY_RULES[row.category].label,
+        jenisBahan: row.jenisBahan,
+        city: row.city,
+        province: row.province,
+        pricePerUnit: row.pricePerUnit,
+        unit: row.unit,
+        photoUrls: await resolvePhotoUrls(ctx, row),
+        expiresAt: row.expiresAt ?? null,
+        status: "kedaluwarsa" as const,
+        purchasable: false,
+        isSimulation: row.isSimulation,
+      })),
+    );
+  },
+});
+
+export const getPublicDetail = query({
+  args: {
+    listingId: v.id("listings"),
+    buyerCity: v.optional(v.string()),
+    buyerProvince: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const listing = await ctx.db.get("listings", args.listingId);
+    if (!listing) return null;
+    if (!["terbit", "habis", "kedaluwarsa"].includes(listing.status)) {
+      return null;
+    }
+
+    const now = Date.now();
+    const isExpired = listing.expiresAt !== undefined && listing.expiresAt <= now;
+    const effectiveStatus =
+      listing.status === "terbit" && isExpired ? "kedaluwarsa" : listing.status;
+    const purchasable = effectiveStatus === "terbit" && listing.stock > 0;
+
+    const [photoUrls, seller] = await Promise.all([
+      resolvePhotoUrls(ctx, listing),
+      getSellerPublicMeta(ctx, listing.sellerId),
+    ]);
+
+    const deliveryOptions = computeDeliveryOptions({
+      category: listing.category,
+      allowedMethods: listing.deliveryMethods,
+      sellerCity: listing.city,
+      sellerProvince: listing.province,
+      buyerCity: args.buyerCity,
+      buyerProvince: args.buyerProvince,
+      qty: listing.minOrder,
+      unit: listing.unit,
+      localShippingFeeIdr: listing.localShippingFeeIdr,
+      intercityShippingFeeIdr: listing.intercityShippingFeeIdr,
+    });
+
+    const upcycling = listing.upcycling ?? {
+      provider: "rule_engine" as const,
+      disclaimer:
+        "Saran AI/mesin aturan, bukan jaminan hasil atau kelayakan komersial. Selalu cek kondisi fisik bahan.",
+      ide: buildRuleBasedUpcyclingIdeas({
+        category: listing.category,
+        jenisBahan: listing.jenisBahan,
+        quantity: listing.quantity,
+        unit: listing.unit,
+      }),
+      generatedAt: now,
+    };
+
+    return {
+      ...toPublicListingCard(listing, photoUrls, seller, now),
+      status: effectiveStatus,
+      purchasable,
+      safetyGuidance: CATEGORY_RULES[listing.category].safetyGuidance,
+      nonConsumptionOnly: CATEGORY_RULES[listing.category].nonConsumptionOnly,
+      declaredFreeOfProhibited: listing.declaredFreeOfProhibited,
+      deliveryOptions,
+      upcycling,
+      contactNotice:
+        "Alamat lengkap pengambilan dan nomor WhatsApp penjual akan terbuka otomatis setelah pembayaran (mode demo) dikonfirmasi.",
+    };
+  },
+});

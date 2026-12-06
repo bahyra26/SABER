@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsc --strict --skipLibCheck --target ES2022 --module commonjs --esModuleInterop --outDir node_modules/.cache/sisajadi-tests tests/material-suitability.test.ts tests/upcycling.test.ts tests/material-intelligence.test.ts tests/fe-skeleton.test.ts && node node_modules/.cache/sisajadi-tests/tests/material-suitability.test.js && node node_modules/.cache/sisajadi-tests/tests/upcycling.test.js && node node_modules/.cache/sisajadi-tests/tests/material-intelligence.test.js && node node_modules/.cache/sisajadi-tests/tests/fe-skeleton.test.js"
+    "test": "tsc --strict --skipLibCheck --target ES2022 --module commonjs --esModuleInterop --outDir node_modules/.cache/sisajadi-tests tests/material-suitability.test.ts tests/upcycling.test.ts tests/material-intelligence.test.ts tests/fe-skeleton.test.ts tests/saber-backend.test.ts && node node_modules/.cache/sisajadi-tests/tests/material-suitability.test.js && node node_modules/.cache/sisajadi-tests/tests/upcycling.test.js && node node_modules/.cache/sisajadi-tests/tests/material-intelligence.test.js && node node_modules/.cache/sisajadi-tests/tests/fe-skeleton.test.js && node node_modules/.cache/sisajadi-tests/tests/saber-backend.test.js"
   },
   "dependencies": {
     "convex": "^1.51.0",
