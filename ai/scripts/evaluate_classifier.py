@@ -12,6 +12,13 @@ from prepare_dataset import CLASSES, orientation_hashes
 from smoke_train_materials import AI, sha256, verified_images
 
 
+def configure_strict_fp32():
+    import torch
+    torch.backends.cudnn.allow_tf32 = False
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.set_float32_matmul_precision("highest")
+
+
 def predict(model, paths, device, imgsz, batch):
     for start in range(0, len(paths), batch):
         chunk = paths[start : start + batch]
@@ -130,9 +137,13 @@ def main():
     parser.add_argument("--device", choices=("auto", "0", "cpu"), default="auto")
     parser.add_argument("--samples", type=Path, default=AI / "datasets" / "samples")
     parser.add_argument("--skip-samples", action="store_true", help="Evaluate only the dataset splits")
+    parser.add_argument("--output", type=Path, help="Unused evaluation directory inside the run; preserves earlier results")
+    parser.add_argument("--strict-fp32", action="store_true", help="Disable TF32 for comparisons with CPU/ONNX")
     args = parser.parse_args()
     run = args.run.resolve()
-    output = run / "evaluation"
+    output = args.output.resolve() if args.output else run / "evaluation"
+    if not output.is_relative_to(run):
+        parser.error("Evaluation output must be inside the selected run.")
     if output.exists():
         parser.error("Evaluation already exists. Preserve it before starting a separate run.")
     config = json.loads((run / "training_config.json").read_text(encoding="utf-8"))
@@ -148,6 +159,8 @@ def main():
     os.environ["YOLO_AUTOINSTALL"] = "false"
     import torch
     from ultralytics import YOLO
+    if args.strict_fp32:
+        configure_strict_fp32()
 
     has_cuda = torch.cuda.is_available()
     if args.device == "0" and not has_cuda:
@@ -159,6 +172,12 @@ def main():
         parser.error(f"Checkpoint labels do not match SisaJadi classes: {names}")
     imgsz, batch = (config["parameters"][key] for key in ("imgsz", "batch"))
     output.mkdir()
+    (output / "evaluation_settings.json").write_text(json.dumps({
+        "strict_fp32": args.strict_fp32, "device": str(device),
+        "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
+        "cuda_matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
+        "float32_matmul_precision": torch.get_float32_matmul_precision(),
+    }, indent=2) + "\n", encoding="utf-8")
     for split in ("val", "test"):
         cases = [(path, relative) for path, relative in images if relative.parts[0] == split]
         results = predict(model, [path for path, _ in cases], device, imgsz, batch)

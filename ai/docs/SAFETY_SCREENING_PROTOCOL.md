@@ -30,6 +30,7 @@ Known object/producer identities are unavailable for many web images. Rotation-a
 - Maximum 40 epochs, early stopping patience 8, seed 42, 224 pixels, batch 64, AdamW, learning rate and bias warmup rate 0.0003, full precision, CUDA, two data-loading workers.
 - Training receives copies of train and validation only. The test images remain outside the training directory.
 - Use the validation-selected checkpoint once for final testing. Do not choose another threshold or retrain using those test results.
+- An export-parity investigation later found that default CuDNN TF32 inference changed one nearly tied top-1 result. The same frozen checkpoint was evaluated again with strict FP32; both result sets are retained. This was a numerical consistency check, with no retraining or threshold changes after test evaluation. Future cross-runtime comparisons should use `--strict-fp32`.
 - Require review when `P(material_candidate) < 0.80`. This is a provisional veto rule, not an estimate of material safety.
 - Internal checks: review recall at least 98% for battery and medical proxies, each with a 95% Wilson lower bound at least 90%; at least 90% review recall for the selected unsupported examples; at most 20% review of nominal material candidates. The latter is measured relative to proxy labels, not verified clean materials.
 - Promotion also requires independent UMKM field validation and verified image rights. Neither is available in this run. Passing internal metrics alone cannot enable the model in the application.
@@ -51,7 +52,8 @@ $env:OMP_NUM_THREADS='1'
 $env:MKL_NUM_THREADS='1'
 ai/.venv/Scripts/python.exe ai/scripts/train_classifier.py --classes battery_review material_candidate medical_review unsupported_review --dataset ai/datasets/safety-screening-v1 --output ai/experiments/safety-screening-v1 --weights ai/models/yolo26n-cls.pt --device 0 --epochs 40 --patience 8 --batch 64 --workers 2 --optimizer AdamW --lr0 0.0003
 ai/.venv/Scripts/python.exe ai/scripts/evaluate_classifier.py --run ai/experiments/safety-screening-v1 --skip-samples
-ai/.venv/Scripts/python.exe ai/scripts/audit_safety_screening.py --run ai/experiments/safety-screening-v1
+ai/.venv/Scripts/python.exe ai/scripts/evaluate_classifier.py --run ai/experiments/safety-screening-v1 --skip-samples --strict-fp32 --output ai/experiments/safety-screening-v1/evaluation-strict
+ai/.venv/Scripts/python.exe ai/scripts/audit_safety_screening.py --run ai/experiments/safety-screening-v1 --strict-fp32 --output ai/experiments/safety-screening-v1/safety_audit_strict.json
 ```
 
 Keep existing outputs immutable. A changed dataset or new experiment must use a separate version and preserve earlier results.

@@ -12,6 +12,7 @@ from build_phase210 import duplicate_groups, write
 from prepare_dataset import orientation_hashes
 from smoke_train_materials import AI, sha256, verified_images
 from train_classifier import verify_dataset_report
+from evaluate_classifier import configure_strict_fp32
 
 
 def wilson(correct, total):
@@ -38,8 +39,10 @@ def summarize(rows, key):
     return result
 
 
-def audit(run):
-    output = run / "safety_audit.json"
+def audit(run, output=None, strict_fp32=False):
+    output = output.resolve() if output else run / "safety_audit.json"
+    if not output.is_relative_to(run):
+        raise ValueError("Audit output must be inside the selected run.")
     if output.exists():
         raise FileExistsError(output)
     config = json.loads((run / "training_config.json").read_text())
@@ -79,6 +82,8 @@ def audit(run):
     import torch
     from ultralytics import YOLO
     torch.set_num_threads(1)
+    if strict_fp32:
+        configure_strict_fp32()
     baseline_run = AI / "experiments/material-classifier-five-v2-finetune"
     baseline_weights = baseline_run / "train/weights/best.pt"
     expected = json.loads((baseline_run / "training_summary.json").read_text())["best_sha256"]
@@ -117,6 +122,8 @@ def audit(run):
     document = {
         "dataset_images": len(rows), "counts_by_split": counts, "manifest_sha256": config["manifest_sha256"],
         "checkpoint_sha256": training["best_sha256"], "original_material_checkpoint_unchanged": True,
+        "strict_fp32": strict_fp32,
+        "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
         "cross_split_near_groups": crossing, "near_union_links_recheck": links,
         "medical_days": {key: sorted(value) for key, value in medical_days.items()},
         "sources": dict(Counter(row["source_dataset"] for row in rows)),
@@ -139,4 +146,7 @@ def audit(run):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, type=Path)
-    audit(parser.parse_args().run.resolve())
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--strict-fp32", action="store_true")
+    args = parser.parse_args()
+    audit(args.run.resolve(), args.output, args.strict_fp32)
