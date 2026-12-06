@@ -9,14 +9,14 @@ from pathlib import Path
 
 import cv2
 from PIL import Image
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from ultralytics.data.augment import classify_transforms
 from ultralytics.utils.patches import imread
 
 from export_onnx import DATASET, MODEL_DIR, ROOT, SIZE, write_json
 
 
-def reference_cases(report):
+def reference_cases(report, dataset=DATASET):
     rows = report["predictions"]
     selected = [row for row in rows if row["domain"] == "production_waste"]
     for label in report["class_order"]:
@@ -25,7 +25,7 @@ def reference_cases(report):
     transform = classify_transforms(SIZE)
     cases = []
     for row in selected:
-        path = DATASET / row["image"]
+        path = dataset / row["image"]
         rgb = cv2.cvtColor(imread(path), cv2.COLOR_BGR2RGB)
         tensor = transform(Image.fromarray(rgb)).numpy().astype("<f4", copy=False)
         ok, png = cv2.imencode(".png", cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
@@ -92,7 +92,7 @@ def run_page(context, url, cases, labels, module):
         })
     photo.set_input_files({"name": "invalid.jpg", "mimeType": "image/jpeg", "buffer": b"invalid"})
     button.click()
-    assert "Could not read this image" in page.get_by_role("main").get_by_role("alert").inner_text()
+    expect(page.get_by_role("main").get_by_role("alert")).to_contain_text("Could not read the image.")
     assert sum(url.endswith("/best.onnx") for url in requests) == 1
     assert all(request.startswith((url.rsplit("/", 1)[0], "blob:")) for request in requests)
     assert not browser_errors, browser_errors
@@ -100,13 +100,13 @@ def run_page(context, url, cases, labels, module):
     return results
 
 
-def validate(url, model_dir, output):
+def validate(url, model_dir, output, dataset=DATASET):
     if output.exists():
         raise FileExistsError(output)
     report = json.loads((model_dir / "validation_report.json").read_text())
     if not report["checks_passed"]:
         raise ValueError("Python parity must pass first.")
-    cases = reference_cases(report)
+    cases = reference_cases(report, dataset)
     source = "src/lib/ai/material-preprocessing.ts"
     module = subprocess.check_output(
         ["node", "-e",
@@ -143,7 +143,7 @@ def validate(url, model_dir, output):
         page.get_by_label("Material photo").set_input_files(cases[0][1])
         button = page.get_by_role("button", name="Run Classification")
         button.click()
-        assert "HTTP 404" in page.get_by_role("main").get_by_role("alert").inner_text()
+        expect(page.get_by_role("main").get_by_role("alert")).to_contain_text("Local classification is unavailable.")
         page.unroute("**/best.onnx")
         button.click()
         page.get_by_label("Category probabilities").wait_for(timeout=45000)
@@ -162,5 +162,6 @@ if __name__ == "__main__":
     parser.add_argument("--url", default="http://127.0.0.1:3000/ai-test")
     parser.add_argument("--model-dir", type=Path, default=MODEL_DIR)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--dataset", type=Path, default=DATASET)
     args = parser.parse_args()
-    validate(args.url, args.model_dir, args.output or args.model_dir / "browser_parity.json")
+    validate(args.url, args.model_dir, args.output or args.model_dir / "browser_parity.json", args.dataset)

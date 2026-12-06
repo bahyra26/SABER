@@ -125,7 +125,7 @@ def sample_predictions(model, samples, images, device, imgsz):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Evaluate the frozen four-class checkpoint on validation and test.")
+    parser = argparse.ArgumentParser(description="Evaluate a frozen material checkpoint on validation and test.")
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--device", choices=("auto", "0", "cpu"), default="auto")
     parser.add_argument("--samples", type=Path, default=AI / "datasets" / "samples")
@@ -141,7 +141,8 @@ def main():
     weights = run / "train" / "weights" / "best.pt"
     if sha256(data / "manifest.json") != config["manifest_sha256"] or sha256(weights) != training["best_sha256"]:
         parser.error("Dataset manifest or selected checkpoint changed since training.")
-    images, _ = verified_images(data, set(CLASSES))
+    classes = set(config.get("classes", CLASSES))
+    images, _ = verified_images(data, classes)
     manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
     metadata = {item["output"]: item for item in manifest.values() if item["status"] == "kept"}
     os.environ["YOLO_AUTOINSTALL"] = "false"
@@ -154,7 +155,7 @@ def main():
     device = 0 if args.device != "cpu" and has_cuda else "cpu"
     model = YOLO(str(weights))
     names = [model.names[i] for i in range(len(model.names))]
-    if set(names) != set(CLASSES):
+    if set(names) != classes:
         parser.error(f"Checkpoint labels do not match SisaJadi classes: {names}")
     imgsz, batch = (config["parameters"][key] for key in ("imgsz", "batch"))
     output.mkdir()
