@@ -4,6 +4,8 @@ Use this workspace to run local material classification experiments. The current
 
 Phase 7 prepares a separate human-review workflow and training pipeline for visual conditions. See the [condition taxonomy, pilot and readiness audit](docs/PHASE7_VISUAL_CONDITION_CLASSIFIER.md).
 
+A separate visual review model has been trained on 2,819 screening images and audited for battery, medical-item and unsupported-object examples. It remains **unpromoted** and does not detect chemical contamination. See the [6 December 2026 audit and results](docs/AI_AUDIT_2026-12-06.md) and [reproducible protocol](docs/SAFETY_SCREENING_PROTOCOL.md).
+
 Phase 7.1 expands agent review and provides a prioritized human queue and grouped local benchmark configuration. [Dataset expansion and review workflow](docs/PHASE71_CONDITION_DATASET_EXPANSION.md)
 
 Phase 7.2 records the weakly supervised condition benchmark and provides the first two independent review sheets. [Benchmark results and import workflow](docs/PHASE72_CONDITION_BENCHMARK.md)
