@@ -48,7 +48,8 @@ def verify_dataset_report(data, counts, image_count):
 
 def main():
     parser = argparse.ArgumentParser(description="Fine-tune pretrained YOLO26n on a verified material snapshot.")
-    parser.add_argument("--classes", nargs="+", default=list(CLASSES), choices=(*CLASSES, "paper"))
+    parser.add_argument("--classes", nargs="+", default=list(CLASSES),
+                        choices=(*CLASSES, "paper", "battery_review", "medical_review", "unsupported_review", "material_candidate"))
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--weights", type=Path, default=AI / "models" / "yolo26n-cls.pt")
