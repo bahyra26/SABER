@@ -1,0 +1,28 @@
+meta {
+  name: Preview Listing Rules & Safety
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/listings/preview-rules
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "category": "plastik",
+    "condition": "kering",
+    "cleanliness": "bersih",
+    "declaredFreeOfProhibited": true,
+    "blacklistChecklist": {
+      "kemasan_b3": "tidak_ada",
+      "limbah_medis": "tidak_ada",
+      "pembusukan_atau_jamur_berat": "tidak_ada",
+      "benda_tajam_atau_logam": "tidak_ada",
+      "bekas_kemasan_berbahaya": "tidak_ada",
+      "barang_ilegal": "tidak_ada"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+meta {
+  name: Create Order (Atomic Stock Deduction)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{buyerToken}}
+}
+
+body:json {
+  {
+    "requestId": "{{orderRequestId}}",
+    "listingId": "{{listingId}}",
+    "qty": 1,
+    "deliveryMethod": "pickup",
+    "buyerProvince": "Jawa Tengah",
+    "buyerCity": "Semarang",
+    "notes": "Pesanan uji via Bruno (mode demo)"
+  }
+}
+
+script:pre-request {
+  const reqId = "bruno-" + Date.now() + "-" + Math.floor(Math.random() * 10000);
+  bru.setEnvVar("orderRequestId", reqId);
+}
+
+script:post-response {
+  if (res.body && res.body.ok && res.body.data && res.body.data.orderId) {
+    bru.setEnvVar("orderId", res.body.data.orderId);
+  }
+}

@@ -1,0 +1,15 @@
+meta {
+  name: Get Current Session (Me)
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/auth/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{buyerToken}}
+}

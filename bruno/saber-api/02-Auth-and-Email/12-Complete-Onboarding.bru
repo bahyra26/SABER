@@ -1,0 +1,25 @@
+meta {
+  name: Complete Onboarding
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/auth/onboarding
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{testToken}}
+}
+
+body:json {
+  {
+    "name": "Pengguna Tes SABER",
+    "province": "Jawa Tengah",
+    "city": "Semarang",
+    "whatsapp": "081234567890",
+    "buyerInterests": ["kayu", "kain", "plastik"]
+  }
+}

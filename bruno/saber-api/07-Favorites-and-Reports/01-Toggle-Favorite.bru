@@ -1,0 +1,21 @@
+meta {
+  name: Toggle Favorite Listing
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/favorites/toggle
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{buyerToken}}
+}
+
+body:json {
+  {
+    "listingId": "{{listingId}}"
+  }
+}

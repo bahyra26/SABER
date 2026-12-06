@@ -1,0 +1,23 @@
+meta {
+  name: Admin Request Revision
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/admin/moderate
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "listingId": "{{pendingListingId}}",
+    "decision": "revision",
+    "reason": "Mohon unggah foto close-up permukaan bahan agar bebas paku/noda oli terlihat jelas."
+  }
+}

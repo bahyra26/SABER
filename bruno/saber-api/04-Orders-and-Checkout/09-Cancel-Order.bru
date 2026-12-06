@@ -1,0 +1,23 @@
+meta {
+  name: Cancel Order (Restores Stock)
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/orders/status
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{buyerToken}}
+}
+
+body:json {
+  {
+    "orderId": "{{orderId}}",
+    "action": "cancel",
+    "reason": "Uji pembatalan pesanan dan pengembalian stok"
+  }
+}

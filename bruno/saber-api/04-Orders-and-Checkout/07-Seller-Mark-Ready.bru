@@ -1,0 +1,22 @@
+meta {
+  name: Seller Mark Ready
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/orders/status
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{sellerToken}}
+}
+
+body:json {
+  {
+    "orderId": "{{orderId}}",
+    "action": "ready"
+  }
+}

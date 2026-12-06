@@ -1,0 +1,27 @@
+meta {
+  name: List Public Listings (5 Kategori se-Indonesia)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/listings?page=1&limit=12&sort=newest
+  body: none
+  auth: none
+}
+
+params:query {
+  page: 1
+  limit: 12
+  sort: newest
+  ~category: kayu
+  ~province: Jawa Tengah
+  ~city: Jepara
+  ~search: jati
+}
+
+script:post-response {
+  if (res.body && res.body.ok && res.body.data && Array.isArray(res.body.data.items) && res.body.data.items.length > 0) {
+    bru.setEnvVar("listingId", res.body.data.items[0]._id);
+  }
+}

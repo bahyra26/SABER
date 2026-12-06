@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "name": "SABER API (Techcomfest 2027)",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ]
+}

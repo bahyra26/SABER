@@ -1,0 +1,35 @@
+meta {
+  name: Seller Save Draft Listing
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/seller/listings
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{sellerToken}}
+}
+
+body:json {
+  {
+    "asDraft": true,
+    "title": "Draf Kardus Kraft Sisa Potong",
+    "description": "Draf awal bahan kardus bersih sebelum dilengkapi foto.",
+    "category": "kardus",
+    "jenisBahan": "Kardus kraft 2-ply",
+    "condition": "kering",
+    "cleanliness": "bersih",
+    "quantity": 30,
+    "unit": "kg",
+    "minOrder": 5,
+    "pricePerUnit": 6000,
+    "province": "Jawa Tengah",
+    "city": "Jepara",
+    "pickupAddress": "Jl. Raya Tahunan KM 4, Jepara",
+    "declaredFreeOfProhibited": false
+  }
+}

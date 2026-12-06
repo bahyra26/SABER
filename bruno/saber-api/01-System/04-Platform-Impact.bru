@@ -1,0 +1,15 @@
+meta {
+  name: Get Platform Impact
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/impact?period=all
+  body: none
+  auth: none
+}
+
+params:query {
+  period: all
+}

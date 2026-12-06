@@ -1,0 +1,26 @@
+meta {
+  name: Admin List Pending Queue
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/admin/queue
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~category: kayu
+  ~priorityOnly: true
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:post-response {
+  if (res.body && res.body.ok && Array.isArray(res.body.data) && res.body.data.length > 0) {
+    bru.setEnvVar("pendingListingId", res.body.data[0]._id);
+  }
+}

@@ -1,0 +1,24 @@
+meta {
+  name: Create Moderation Report
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/reports
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{buyerToken}}
+}
+
+body:json {
+  {
+    "targetType": "listing",
+    "targetId": "{{listingId}}",
+    "targetLabel": "Laporan Uji Bahan Sisa",
+    "reason": "Contoh laporan kualitas foto bahan untuk uji moderasi admin."
+  }
+}

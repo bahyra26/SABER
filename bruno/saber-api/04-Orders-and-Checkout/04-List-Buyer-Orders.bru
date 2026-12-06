@@ -1,0 +1,19 @@
+meta {
+  name: List Buyer Orders
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/orders/buyer
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~status: dibayar
+}
+
+auth:bearer {
+  token: {{buyerToken}}
+}

@@ -1,0 +1,21 @@
+meta {
+  name: Simulate Pay (Mode Demo - Unlocks Contact)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/orders/pay
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{buyerToken}}
+}
+
+body:json {
+  {
+    "orderId": "{{orderId}}"
+  }
+}

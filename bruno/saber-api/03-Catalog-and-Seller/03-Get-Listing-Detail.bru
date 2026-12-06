@@ -1,0 +1,17 @@
+meta {
+  name: Get Public Listing Detail
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/listings/detail?id={{listingId}}&buyerCity=Semarang&buyerProvince=Jawa Tengah
+  body: none
+  auth: none
+}
+
+params:query {
+  id: {{listingId}}
+  buyerCity: Semarang
+  buyerProvince: Jawa Tengah
+}
