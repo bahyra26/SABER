@@ -9,7 +9,7 @@ import {
   type MaterialReport,
   type RecordedMaterialReport,
 } from "../lib/ai";
-import { materialModelVersion, type SellerCategory } from "../lib/materials";
+import { type SellerCategory } from "../lib/materials";
 import {
   MOCK_REVISED_POLICY_CONFIG,
   evaluateRevisedPolicyOverlay,
@@ -42,6 +42,7 @@ export const categoryPlaceholderImages: Record<SellerCategory, string> = {
   textile: makeSvgPlaceholder("Tekstil Sisa Produksi", "#f4f4f5", "#27272a"),
   wood: makeSvgPlaceholder("Kayu Sisa Produksi", "#f5f5f4", "#44403c"),
   plastic: makeSvgPlaceholder("Plastik Sisa Produksi", "#f1f5f9", "#334155"),
+  paper: makeSvgPlaceholder("Kardus & Kertas", "#f5f5f4", "#44403c"),
   organic: makeSvgPlaceholder("Bahan Organik Sisa", "#f4f4f5", "#3f3f46"),
   unknown: makeSvgPlaceholder("Material Manual / Lainnya", "#e4e4e7", "#18181b"),
 };
@@ -313,7 +314,7 @@ export function createDemoMaterials(baseMs = DEMO_BASE_MS): MaterialVM[] {
         approvedPolicyVersion: policyVersion,
         analysis: {
           status: "completed",
-          modelVersion: materialModelVersion,
+          modelVersion: "material-classifier-phase210-v1",
           predictedCategory: "textile",
           confidence: 0.94,
           scores: [
@@ -541,7 +542,7 @@ export function createDemoMaterials(baseMs = DEMO_BASE_MS): MaterialVM[] {
         conditionNote: "Botol kaca utuh sudah dicuci.",
         analysis: {
           status: "completed",
-          modelVersion: materialModelVersion,
+          modelVersion: "material-classifier-phase210-v1",
           predictedCategory: "plastic",
           confidence: 0.998,
           scores: [
@@ -597,7 +598,7 @@ export function createDemoMaterials(baseMs = DEMO_BASE_MS): MaterialVM[] {
         conditionNote: "Campuran bahan kering, confidence AI rendah.",
         analysis: {
           status: "needs_review",
-          modelVersion: materialModelVersion,
+          modelVersion: "material-classifier-phase210-v1",
           predictedCategory: "textile",
           confidence: 0.46,
           scores: [
@@ -671,9 +672,9 @@ export function createDemoMaterials(baseMs = DEMO_BASE_MS): MaterialVM[] {
         name: "Draf Kardus Bekas (Belum Deklarasi)",
         description:
           "Draf material yang sengaja disimpan tanpa deklarasi dan waktu produksi untuk menguji bahwa draft diizinkan sementara submit ditolak.",
-        category: "wood",
+        category: "paper",
         subtype: "kardus_lembaran",
-        imageUrls: [categoryPlaceholderImages.wood],
+        imageUrls: [categoryPlaceholderImages.paper],
         quantity: 12,
         unit: "kg",
         pricePerUnit: 3500,

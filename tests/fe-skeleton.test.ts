@@ -8,6 +8,23 @@ import { AppServiceError } from "../src/types/domain";
 
 const HOUR_MS = 3_600_000;
 
+test("marketplace filters paper separately from other material categories", async () => {
+  const { store, api } = makeHarness();
+  await api.auth.signInDemo("buyer-1");
+  const published = await api.materials.listPublished({ limit: 50 });
+  assert(published.items.length >= 2);
+  const original = store.materials.find((item) => item.id === published.items[0].id)!;
+  const paper = { ...original, id: "test-paper", category: "paper" as const, name: "Kardus bersih" };
+  store.materials.push(paper);
+  const filtered = await api.materials.listPublished({ category: "paper", limit: 50 });
+  assert.deepEqual(filtered.items.map((item) => item.id), [paper.id]);
+  const other = await api.materials.listPublished({ category: original.category, limit: 50 });
+  assert(other.items.some((item) => item.id === original.id));
+  assert(other.items.every((item) => item.category !== "paper"));
+  const all = await api.materials.listPublished({ category: "all", limit: 50 });
+  assert(all.items.some((item) => item.id === paper.id));
+});
+
 function makeHarness(startMs = Date.UTC(2026, 11, 4, 8, 0, 0)) {
   let clock = startMs;
   const store = createInitialMockStore(startMs);

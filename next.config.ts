@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 import { existsSync } from "node:fs";
 
-if (process.env.NODE_ENV === "production" && existsSync("public/models/material-classifier-phase210-v1")) {
+if (process.env.NODE_ENV === "production" && ["material-classifier-phase210-v1", "material-classifier-five-v1"]
+  .some((version) => existsSync(`public/models/${version}`))) {
   throw new Error("Move experimental model assets out of public/. See the Phase 6 setup guide.");
 }
 

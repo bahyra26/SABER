@@ -18,6 +18,7 @@
 /.next/
 /out/
 /public/models/material-classifier-phase210-v1/
+/public/models/material-classifier-five-v1/
 
 # production
 /build

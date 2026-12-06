@@ -1,7 +1,7 @@
 import type { InferenceSession } from "onnxruntime-web";
 import { preprocessMaterialImage } from "./material-preprocessing";
 import {
-  experimentalConfidenceThreshold, materialCategories, materialModelVersion, type MaterialCategory,
+  experimentalConfidenceThreshold, materialCategories, materialModelVersion, type MaterialCategory, type MaterialModelVersion,
 } from "../materials";
 
 const modelUrl = `/models/${materialModelVersion}`;
@@ -26,7 +26,7 @@ let loaded: Promise<Loaded> | undefined;
 let inferenceQueue: Promise<unknown> = Promise.resolve();
 
 export type MaterialAnalysis = {
-  modelVersion: typeof materialModelVersion;
+  modelVersion: MaterialModelVersion;
   analyzedAt: number;
 } & ({
   status: "completed" | "needs_review";
@@ -59,12 +59,12 @@ async function loadModel(): Promise<Loaded> {
     fetchAsset("model_metadata.json").then((response) => response.json()) as Promise<ModelAsset>,
   ]);
   if (
-    !Array.isArray(labels) || labels.length !== 4 || new Set(labels).size !== 4 ||
+    !Array.isArray(labels) || labels.length !== materialCategories.length || new Set(labels).size !== materialCategories.length ||
     labels.some((label) => !materialCategories.includes(label)) ||
     spec.version !== materialModelVersion ||
     spec.input.shape.join(",") !== `1,3,${spec.preprocessing.short_edge},${spec.preprocessing.short_edge}` ||
     spec.input.dtype !== "float32" || spec.output.kind !== "probabilities" ||
-    spec.output.shape.join(",") !== "1,4"
+    spec.output.shape.join(",") !== `1,${labels.length}`
   ) throw new Error("The local classifier metadata or labels are incompatible.");
 
   runtime.env.wasm.numThreads = 1;

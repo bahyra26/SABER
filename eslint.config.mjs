@@ -15,6 +15,7 @@ const eslintConfig = defineConfig([
     "convex/_generated/**",
     "ai/**",
     "public/models/material-classifier-phase210-v1/**",
+    "public/models/material-classifier-five-v1/**",
   ]),
 ]);
 

@@ -294,6 +294,7 @@ function MaterialForm({
   const previewUrl = useRef("");
   const requestId = useRef("");
   const sending = useRef(false);
+  const categoryRevision = useRef(0);
 
   const canSave = Boolean(saveConvex) || canSubmitMock;
 
@@ -418,7 +419,10 @@ function MaterialForm({
     setFile(undefined);
     setPhotoReady(false);
     setPhotoError("");
-    setCategory("");
+    if (!categoryLocked) {
+      categoryRevision.current++;
+      setCategory("");
+    }
     setAnalysis(initialAnalysis);
   }
 
@@ -428,6 +432,7 @@ function MaterialForm({
       return;
     }
     setAnalysis({ status: "loading_model" });
+    const revision = categoryRevision.current;
     try {
       const { analyzeMaterial } = await import("@/lib/ai/browser");
       if (signal.aborted) return;
@@ -438,7 +443,13 @@ function MaterialForm({
         },
         signal,
       );
-      if (!signal.aborted) setAnalysis(result);
+      if (!signal.aborted) {
+        setAnalysis(result);
+        if (result.status === "completed" && !categoryLocked && revision === categoryRevision.current) {
+          setCategory(result.predictedCategory);
+          setDirty(true);
+        }
+      }
     } catch {
       if (!signal.aborted) setAnalysis({ status: "unavailable" });
     }
@@ -784,6 +795,7 @@ function MaterialForm({
                 state={analysis}
                 onConfirm={(predicted) => {
                   if (!categoryLocked) {
+                    categoryRevision.current++;
                     setCategory(predicted);
                     setDirty(true);
                   }
@@ -808,14 +820,17 @@ function MaterialForm({
           {/* 2. Identitas, Tanggal Produksi, Stok & Harga */}
           <section id="sec-identity" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
             <h2 className="text-base font-semibold">2. Identitas, Waktu Dihasilkan, Stok & Harga</h2>
-            <label className="block space-y-2 text-sm font-medium">
-              <span>Kategori material</span>
+            <div className="block space-y-2 text-sm font-medium">
+              <label htmlFor="material-category">Kategori material</label>
               <select
+                id="material-category"
+                aria-describedby="material-category-help"
                 required
                 disabled={categoryLocked}
                 className={inputClass}
                 value={category}
                 onChange={(event) => {
+                  categoryRevision.current++;
                   setCategory(event.target.value as SellerCategory | "");
                   setDirty(true);
                 }}
@@ -827,12 +842,15 @@ function MaterialForm({
                   </option>
                 ))}
               </select>
+              <span id="material-category-help" className="block text-xs text-zinc-600 dark:text-zinc-400">
+                AI mengisi kategori dari foto jika hasilnya cukup yakin. Periksa dan koreksi bila perlu.
+              </span>
               {categoryLocked && (
                 <span className="block text-xs text-amber-700 dark:text-amber-300">
                   Kategori dikunci karena moderator sudah mencatat observasi.
                 </span>
               )}
-            </label>
+            </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block space-y-2 text-sm font-medium">

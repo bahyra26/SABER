@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { materialModelCategories } from "@/lib/materials";
 
 const contentTypes = new Map([
   ["best.onnx", "application/octet-stream"],
@@ -11,17 +12,19 @@ const contentTypes = new Map([
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ asset: string[] }> },
+  { params }: { params: Promise<{ version: string; asset: string[] }> },
 ) {
   if (process.env.NODE_ENV !== "development" ||
       !["localhost", "127.0.0.1", "[::1]"].includes(new URL(request.url).hostname)) {
     return new Response(null, { status: 404 });
   }
-  const asset = (await params).asset.join("/");
+  const { version, asset: parts } = await params;
+  if (!Object.hasOwn(materialModelCategories, version)) return new Response(null, { status: 404 });
+  const asset = parts.join("/");
   const contentType = contentTypes.get(asset);
   if (!contentType) return new Response(null, { status: 404 });
   try {
-    const file = join(process.cwd(), "ai", "models", "material-classifier-phase210-v1", "browser-assets", asset);
+    const file = join(process.cwd(), "ai", "models", version, "browser-assets", asset);
     const bytes = new Uint8Array(await readFile(file));
     return new Response(bytes, {
       headers: { "Content-Type": contentType, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },

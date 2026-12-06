@@ -14,6 +14,7 @@ import { evaluateRevisedPolicyOverlay } from "../policy/mock-revised-policy";
 import type { MaterialFilters, UpcyclingPreferencesInput } from "./contracts";
 import { AppServiceError, type MaterialVM, type Page } from "../../types/domain";
 import type { AppApi } from "./contracts";
+import type { SellerCategory } from "../materials";
 
 function unavailable(operation: string): never {
   throw new AppServiceError(
@@ -39,7 +40,7 @@ function mapPublicConvexRow(row: {
   _id: string;
   title: string;
   description: string;
-  category: "organic" | "plastic" | "textile" | "wood" | "unknown";
+  category: SellerCategory;
   materialName: string;
   condition: string;
   quantity: number;
