@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { FunctionArgs } from "convex/server";
+import type { ActionCtx } from "../convex/_generated/server";
+import type { api } from "../convex/_generated/api";
 import {
   CATEGORY_RULES,
   HOUR_MS,
@@ -9,6 +12,7 @@ import {
   computeDeliveryOptions,
   evaluateListingSafety,
   isSameCity,
+  mapLegacyCategoryToSaber,
   resolveCategoryTtlHours,
   sanitizeClassifierOutput,
   sanitizeDeliveryMethods,
@@ -16,6 +20,87 @@ import {
   toKilograms,
 } from "../convex/lib/rules";
 import { hashPassword, verifyPassword } from "../convex/lib/security";
+import { analyzeMaterial, type AnalyzeMaterialOutput } from "../convex/ai";
+import { saveDraft, createAndSubmit } from "../convex/listings";
+import { saveAiResultOnListing } from "../convex/aiInternal";
+import { materialModelVersion } from "../src/lib/materials";
+const registeredAnalysis = analyzeMaterial as typeof analyzeMaterial & {
+  _handler: (ctx: ActionCtx, args: FunctionArgs<typeof api.ai.analyzeMaterial>) => Promise<AnalyzeMaterialOutput>;
+};
+
+const onnxCategories = [
+  ["organic", "organik"],
+  ["paper", "kardus"],
+  ["plastic", "plastik"],
+  ["textile", "kain"],
+  ["wood", "kayu"],
+] as const;
+
+test("All five ONNX categories map to SABER without losing paper/cardboard", () => {
+  for (const [category, expected] of onnxCategories) {
+    assert.equal(mapLegacyCategoryToSaber(category), expected);
+  }
+  assert.equal(mapLegacyCategoryToSaber(), "tidak_dikenali");
+});
+
+test("AI actions and listing writes accept the five-class ONNX category contract", () => {
+  for (const fn of [analyzeMaterial, saveDraft, createAndSubmit, saveAiResultOnListing]) {
+    const args = JSON.parse((fn as unknown as { exportArgs(): string }).exportArgs());
+    const category = args.value.clientOnnxAnalysis.fieldType.value.predictedCategory.fieldType;
+    assert.deepEqual(category.value.map((entry: { value: string }) => entry.value).sort(),
+      onnxCategories.map(([label]) => label).sort());
+  }
+});
+
+test("SABER analysis forwards all five ONNX results to listing persistence without approving safety", async () => {
+  const previousMode = process.env.AI_MODE;
+  process.env.AI_MODE = "cache";
+  try {
+    for (const [predictedCategory, expected] of onnxCategories) {
+      const writes: unknown[] = [];
+      const ctx = {
+        runMutation: async (_reference: unknown, args: unknown) => {
+          writes.push(args);
+          return { remaining: 14 };
+        },
+      } as unknown as ActionCtx;
+      const args = {
+        sessionToken: "test-session",
+        listingId: "test-listing" as NonNullable<FunctionArgs<typeof api.ai.analyzeMaterial>["listingId"]>,
+        clientOnnxAnalysis: {
+          modelVersion: materialModelVersion,
+          status: "completed" as const,
+          predictedCategory,
+          confidence: 0.95,
+          provider: "wasm" as const,
+          inferenceMs: 30,
+          analyzedAt: 1000,
+        },
+      };
+      const result = await registeredAnalysis._handler(ctx, args);
+      assert.equal(result.aiStatus, "selesai");
+      assert.equal(result.result.kategori_material, expected);
+      assert.equal(result.result.provider, "onnx_client");
+      assert.equal(result.result.modelName, materialModelVersion);
+      assert.equal(result.result.confidenceScore, 0.95);
+      assert.equal(result.result.kondisi, "tidak_jelas");
+      assert.equal(result.result.kebersihan, "tidak_jelas");
+      assert.equal(result.remainingQuota, 14);
+      assert.deepEqual(writes, [
+        { sessionToken: args.sessionToken },
+        {
+          listingId: args.listingId,
+          aiStatus: "selesai",
+          aiResult: result.result,
+          clientOnnxAnalysis: args.clientOnnxAnalysis,
+        },
+      ]);
+    }
+  } finally {
+    if (previousMode === undefined) delete process.env.AI_MODE;
+    else process.env.AI_MODE = previousMode;
+  }
+});
 
 test("SABER supports all 5 categories including kardus and plastik with proper TTL defaults", () => {
   assert.deepEqual(Object.keys(CATEGORY_RULES).sort(), [

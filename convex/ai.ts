@@ -1,4 +1,4 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { action, query } from "./_generated/server";
@@ -181,12 +181,7 @@ function buildFallbackClassifier(input: {
   sellerTitle?: string;
   sellerDescription?: string;
   sellerHintCategory?: SaberCategory;
-  clientOnnx?: {
-    modelVersion: string;
-    status: "completed" | "needs_review" | "error";
-    predictedCategory?: "organic" | "plastic" | "textile" | "wood";
-    confidence?: number;
-  };
+  clientOnnx?: Infer<typeof clientOnnxAnalysis>;
   now: number;
 }) {
   const combinedText = `${input.sellerTitle ?? ""} ${input.sellerDescription ?? ""}`;

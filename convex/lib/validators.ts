@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { materialCategories } from "../../src/lib/materials";
 
 export const userRole = v.union(
   v.literal("buyer"),
@@ -156,12 +157,7 @@ export const clientOnnxAnalysis = v.object({
   modelVersion: v.string(),
   status: v.union(v.literal("completed"), v.literal("needs_review"), v.literal("error")),
   predictedCategory: v.optional(
-    v.union(
-      v.literal("organic"),
-      v.literal("plastic"),
-      v.literal("textile"),
-      v.literal("wood"),
-    ),
+    v.union(...materialCategories.map((category) => v.literal(category))),
   ),
   confidence: v.optional(v.number()),
   provider: v.optional(v.union(v.literal("wasm"), v.literal("webgpu"))),

@@ -471,7 +471,7 @@ export function toKilograms(quantity: number, unit: string): number | null {
 }
 
 export function mapLegacyCategoryToSaber(
-  legacy?: "organic" | "plastic" | "textile" | "wood",
+  legacy?: LegacyCategory,
 ): AiDetectedCategory {
   switch (legacy) {
     case "organic":
@@ -482,6 +482,8 @@ export function mapLegacyCategoryToSaber(
       return "kain";
     case "wood":
       return "kayu";
+    case "paper":
+      return "kardus";
     default:
       return "tidak_dikenali";
   }
