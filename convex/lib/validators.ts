@@ -160,6 +160,10 @@ export const clientOnnxAnalysis = v.object({
     v.union(...materialCategories.map((category) => v.literal(category))),
   ),
   confidence: v.optional(v.number()),
+  scores: v.optional(v.array(v.object({
+    category: v.union(...materialCategories.map((category) => v.literal(category))),
+    confidence: v.number(),
+  }))),
   provider: v.optional(v.union(v.literal("wasm"), v.literal("webgpu"))),
   inferenceMs: v.optional(v.number()),
   analyzedAt: v.number(),

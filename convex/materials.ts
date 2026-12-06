@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { materialFields, sellerCategory } from "./materialFields";
 import { materialModelCategories, maxMaterialPhotoBytes, type MaterialCategory } from "../src/lib/materials";
 import { recommendUpcycling } from "../src/lib/ai";
+import { assessClassification } from "../src/lib/ai/classification-policy";
 import { canPublish, listingGuard, listingMaterial, materialReport, policyActive, validateListingEvidence } from "./materialIntelligence";
 
 async function identity(ctx: QueryCtx | MutationCtx) {
@@ -48,7 +49,7 @@ function validatedAnalysis(analysis: Doc<"materials">["analysis"]) {
       !Number.isFinite(inferenceMs) || inferenceMs < 0 || inferenceMs > 120_000) {
     throw invalid();
   }
-  return analysis;
+  return { ...analysis, status: assessClassification(analysis).status };
 }
 
 function photoType(buffer: ArrayBuffer) {

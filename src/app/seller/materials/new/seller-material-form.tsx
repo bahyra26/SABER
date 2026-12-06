@@ -371,6 +371,7 @@ function MaterialForm({
     const intel = assessMaterialIntelligence({
       material: mat,
       quantity: { value: Number(quantity) > 0 ? Number(quantity) : 1, unit: unit.trim() || "kg" },
+      classification: "analyzedAt" in analysis ? analysis : undefined,
     });
     return evaluateRevisedPolicyOverlay({
       category: (category || "unknown") as SellerCategory,
@@ -383,6 +384,7 @@ function MaterialForm({
       intelligence: intel,
     });
   }, [
+    analysis,
     blacklistChecklist,
     category,
     chemicalTreatment,
@@ -445,7 +447,7 @@ function MaterialForm({
       );
       if (!signal.aborted) {
         setAnalysis(result);
-        if (result.status === "completed" && !categoryLocked && revision === categoryRevision.current) {
+        if (result.status === "completed" && policyPreview.status !== "blocked" && !categoryLocked && revision === categoryRevision.current) {
           setCategory(result.predictedCategory);
           setDirty(true);
         }
@@ -586,6 +588,10 @@ function MaterialForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSave || (!file && !preview) || !photoReady || !category || sending.current) return;
+    if (policyPreview.status === "blocked") {
+      setSubmitError("Pengajuan ditahan karena ada risiko atau bahan terlarang. Simpan draf untuk diperiksa bersama admin.");
+      return;
+    }
 
     if (canSubmitMock) {
       const parsedGen = fromDateTimeLocalString(generatedAtStr);
@@ -793,6 +799,8 @@ function MaterialForm({
             {aiEnabled && (
               <MaterialAnalysisCard
                 state={analysis}
+                safetyStatus={policyPreview.status}
+                categoryLocked={categoryLocked}
                 onConfirm={(predicted) => {
                   if (!categoryLocked) {
                     categoryRevision.current++;
@@ -1527,7 +1535,7 @@ function MaterialForm({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            disabled={!canSave || saving || !photoReady || !category}
+            disabled={!canSave || saving || !photoReady || !category || policyPreview.status === "blocked"}
             className="rounded-full bg-foreground px-5 py-3 text-sm font-medium text-background disabled:opacity-50"
           >
             {saving ? "Mengirim listing…" : "Kirim untuk ditinjau"}

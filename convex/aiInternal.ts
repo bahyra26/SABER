@@ -112,6 +112,7 @@ export const saveAiResultOnListing = internalMutation({
       declaredFreeOfProhibited: listing.declaredFreeOfProhibited,
       blacklistChecklist: listing.blacklistChecklist,
       aiResult: args.aiResult ?? listing.aiResult ?? null,
+      clientOnnxAnalysis: args.clientOnnxAnalysis ?? listing.clientOnnxAnalysis,
     });
 
     await ctx.db.patch("listings", listing._id, {

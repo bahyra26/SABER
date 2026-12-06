@@ -183,6 +183,7 @@ export const getReviewDetail = query({
       declaredFreeOfProhibited: listing.declaredFreeOfProhibited,
       blacklistChecklist: listing.blacklistChecklist,
       aiResult: listing.aiResult ?? null,
+      clientOnnxAnalysis: listing.clientOnnxAnalysis,
     });
 
     return {
@@ -230,6 +231,7 @@ export const approveMaterial = mutation({
       declaredFreeOfProhibited: listing.declaredFreeOfProhibited,
       blacklistChecklist: effectiveChecklist,
       aiResult: listing.aiResult ?? null,
+      clientOnnxAnalysis: listing.clientOnnxAnalysis,
     });
 
     if (safety.decision === "diblokir") {
@@ -238,16 +240,12 @@ export const approveMaterial = mutation({
       );
     }
 
-    const aiFlaggedRisk =
-      listing.aiResult !== undefined &&
-      (listing.aiResult.bukan_bahan_sisa ||
-        listing.aiResult.keyakinan === "rendah" ||
-        listing.aiResult.tanda_bahaya.some((h) => h !== "tidak_ada"));
+    const aiFlaggedRisk = safety.flags.some((flag) => flag.startsWith("ai_") || flag === "onnx_perlu_pemeriksaan");
 
     const reason = cleanOptionalText(args.reason, 400);
-    if (aiFlaggedRisk && !reason) {
+    if ((aiFlaggedRisk || safety.decision === "tinjau_prioritas") && !reason) {
       throw new ConvexError(
-        "AI menandai potensi bahaya atau keyakinan rendah. Wajib isi alasan persetujuan admin.",
+        "Bahan memerlukan pemeriksaan manual. Wajib isi alasan persetujuan admin.",
       );
     }
 

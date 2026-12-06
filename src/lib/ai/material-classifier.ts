@@ -1,8 +1,9 @@
 import type { InferenceSession } from "onnxruntime-web";
 import { preprocessMaterialImage } from "./material-preprocessing";
 import {
-  experimentalConfidenceThreshold, materialCategories, materialModelVersion, type MaterialCategory, type MaterialModelVersion,
+  materialCategories, materialModelVersion, type MaterialCategory, type MaterialModelVersion,
 } from "../materials";
+import { assessClassification } from "./classification-policy";
 
 const modelUrl = `/models/${materialModelVersion}`;
 type Provider = "webgpu" | "wasm";
@@ -174,10 +175,11 @@ export async function analyzeMaterial(
     const { predictions, provider, inferenceMs } = await classify(file, onModelReady, signal);
     signal.throwIfAborted();
     const { label: predictedCategory, confidence } = predictions[0];
+    const scores = predictions.map(({ label, confidence }) => ({ category: label, confidence }));
     return {
-      status: confidence < experimentalConfidenceThreshold ? "needs_review" : "completed",
+      status: assessClassification({ modelVersion: materialModelVersion, predictedCategory, confidence, scores }).status,
       predictedCategory, confidence, provider, inferenceMs,
-      scores: predictions.map(({ label, confidence }) => ({ category: label, confidence })),
+      scores,
       modelVersion: materialModelVersion, analyzedAt: Date.now(),
     };
   } catch (error) {
