@@ -12,6 +12,7 @@ import type * as admin from "../admin.js";
 import type * as ai from "../ai.js";
 import type * as aiInternal from "../aiInternal.js";
 import type * as auth from "../auth.js";
+import type * as email from "../email.js";
 import type * as favorites from "../favorites.js";
 import type * as files from "../files.js";
 import type * as health from "../health.js";
@@ -37,6 +38,7 @@ declare const fullApi: ApiFromModules<{
   ai: typeof ai;
   aiInternal: typeof aiInternal;
   auth: typeof auth;
+  email: typeof email;
   favorites: typeof favorites;
   files: typeof files;
   health: typeof health;

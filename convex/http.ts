@@ -208,6 +208,78 @@ http.route({
   }),
 });
 
+http.route({
+  path: "/api/auth/verification-status",
+  method: "GET",
+  handler: httpAction(async (ctx, req) => {
+    try {
+      const sessionToken = getBearerToken(req);
+      if (!sessionToken) return fail("Token sesi diperlukan.", 401);
+      return ok(
+        await ctx.runQuery(api.auth.getVerificationStatus, { sessionToken }),
+      );
+    } catch (e) {
+      return handleError(e);
+    }
+  }),
+});
+
+http.route({
+  path: "/api/auth/resend-verification",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    try {
+      const sessionToken = getBearerToken(req);
+      const body = await readJsonBody<{ email?: string }>(req).catch(() => ({
+        email: undefined,
+      }));
+      return ok(
+        await ctx.runMutation(api.auth.resendVerification, {
+          sessionToken,
+          email: body.email,
+        }),
+      );
+    } catch (e) {
+      return handleError(e);
+    }
+  }),
+});
+
+http.route({
+  path: "/api/auth/verify-email",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    try {
+      const sessionToken = getBearerToken(req);
+      const body = await readJsonBody<{
+        code?: string;
+        email?: string;
+        token?: string;
+      }>(req);
+
+      if (body.token) {
+        return ok(
+          await ctx.runMutation(api.auth.verifyEmailByToken, {
+            token: body.token,
+          }),
+        );
+      }
+      if (body.code) {
+        return ok(
+          await ctx.runMutation(api.auth.verifyEmailByCode, {
+            sessionToken,
+            email: body.email,
+            code: body.code,
+          }),
+        );
+      }
+      return fail("Sertakan 'code' (6 digit OTP) atau 'token' verifikasi.", 400);
+    } catch (e) {
+      return handleError(e);
+    }
+  }),
+});
+
 // ---------------------------------------------------------------------------
 // PUBLIC CATALOG & LISTINGS
 // ---------------------------------------------------------------------------

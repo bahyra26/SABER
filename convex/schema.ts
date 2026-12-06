@@ -72,6 +72,8 @@ export default defineSchema({
     whatsapp: v.string(),
     avatarUrl: v.optional(v.string()),
     onboarded: v.boolean(),
+    emailVerified: v.optional(v.boolean()),
+    emailVerifiedAt: v.optional(v.number()),
     buyerInterests: v.optional(v.array(saberCategory)),
     isDemoAccount: v.optional(v.boolean()),
     demoKey: v.optional(v.string()),
@@ -91,6 +93,21 @@ export default defineSchema({
   })
     .index("by_tokenHash", ["tokenHash"])
     .index("by_user", ["userId"])
+    .index("by_expiresAt", ["expiresAt"]),
+
+  emailVerifications: defineTable({
+    userId: v.id("users"),
+    email: v.string(),
+    codeHash: v.string(),
+    tokenHash: v.string(),
+    expiresAt: v.number(),
+    attempts: v.number(),
+    usedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_email", ["email"])
+    .index("by_tokenHash", ["tokenHash"])
     .index("by_expiresAt", ["expiresAt"]),
 
   sellerProfiles: defineTable({

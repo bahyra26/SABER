@@ -25,6 +25,9 @@ pnpm exec convex run health:check
 | `AI_MODE` | Opsional | `live` (default jika key ada), `cache`, atau `off`. |
 | `GEMINI_API_KEY` | Opsional | Kunci API Google AI Studio (disimpan di env Convex, **jangan commit ke Git**). Jika kosong, AI otomatis memakai fallback ONNX/rule engine. |
 | `GEMINI_MODEL` | Opsional | Default `gemini-2.5-flash`. |
+| `RESEND_API_KEY` | Opsional | API key Resend untuk kirim email verifikasi sungguhan. Jika kosong, otomatis memakai **Mode Demo** (kode OTP & token muncul di respons & log server). |
+| `EMAIL_FROM` | Opsional | Default `SABER <no-reply@saber.id>`. |
+| `APP_BASE_URL` | Opsional | Base URL web untuk tautan verifikasi (`/verifikasi-email?token=...`). |
 
 ---
 
@@ -52,8 +55,12 @@ Kata sandi semua akun demo: **`SaberDemo123!`**
 - `api.health.check` (`query`) — cek status server & versi kebijakan.
 - `api.health.getPlatformRules` (`query`) — aturan 5 kategori, masa tayang, pengiriman, 6 daftar bahan terlarang, teks deklarasi wajib, dan keterangan mode demo (untuk halaman `/aturan`).
 
-### B. Autentikasi & Sesi (`convex/auth.ts`)
-- `api.auth.register` (`mutation`) — daftar `buyer` / `seller` (password di-hash `PBKDF2-SHA256`, mengembalikan `sessionToken`).
+### B. Autentikasi, Sesi & Verifikasi Email (`convex/auth.ts`, `convex/email.ts`)
+- `api.auth.register` (`mutation`) — daftar `buyer` / `seller` (password di-hash `PBKDF2-SHA256`, mengembalikan `sessionToken`, otomatis membuat kode OTP 6 digit + token verifikasi berlaku 15 menit dan menjadwalkan kirim email).
+- `api.auth.resendVerification` (`mutation`) — kirim ulang kode OTP & tautan verifikasi (cooldown 60 detik, menonaktifkan kode lama).
+- `api.auth.verifyEmailByCode` (`mutation`) — verifikasi email dengan kode OTP 6 digit (maks. 5x salah, perbandingan hash constant-time).
+- `api.auth.verifyEmailByToken` (`mutation`) — verifikasi email lewat token tautan (`/verifikasi-email?token=...`).
+- `api.auth.getVerificationStatus` (`query`) — cek status `emailVerified`, sisa waktu kode aktif, dan waktu boleh kirim ulang (`canResendAt`).
 - `api.auth.login` (`mutation`) — masuk dengan email + password.
 - `api.auth.loginDemo` (`mutation`) — masuk cepat dengan `demoKey` (untuk demo/juri).
 - `api.auth.logout` (`mutation`) — mencabut sesi aktif.
@@ -144,6 +151,9 @@ Content-Type: application/json
 | `GET` | `/api/auth/me` | Auth | Profil & sesi saat ini |
 | `POST` | `/api/auth/logout` | Auth | Keluar |
 | `POST` | `/api/auth/onboarding` | Auth | Lengkapi profil buyer/seller |
+| `GET` | `/api/auth/verification-status` | Auth | Cek status verifikasi email & cooldown resend |
+| `POST` | `/api/auth/resend-verification` | Auth / Publik | Kirim ulang kode OTP & tautan verifikasi email |
+| `POST` | `/api/auth/verify-email` | Publik / Auth | Verifikasi email via `{ code, email? }` (OTP 6 digit) atau `{ token }` (link) |
 | `GET` | `/api/listings` | Publik | Katalog bahan (`?category=kayu&province=Jawa%20Tengah&search=jati&sort=expiry_asc&page=1&limit=12`) |
 | `GET` | `/api/listings/expired` | Publik | Ringkasan bahan kedaluwarsa |
 | `GET` | `/api/listings/detail?id=<id>` | Publik | Detail bahan + opsi pengiriman + upcycling |

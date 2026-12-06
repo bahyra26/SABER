@@ -1,0 +1,66 @@
+import { v } from "convex/values";
+import { internalAction } from "./_generated/server";
+
+export const sendVerificationEmail = internalAction({
+  args: {
+    to: v.string(),
+    name: v.string(),
+    code: v.string(),
+    token: v.string(),
+    expiresInMinutes: v.number(),
+  },
+  handler: async (_ctx, args): Promise<{ delivered: boolean; provider: "resend" | "demo_log" }> => {
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.EMAIL_FROM || "SABER <no-reply@saber.id>";
+    const appBaseUrl = (process.env.APP_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const verifyLink = `${appBaseUrl}/verifikasi-email?token=${encodeURIComponent(args.token)}`;
+
+    if (!apiKey) {
+      // Demo / development mode without external SMTP/Resend key
+      console.info(
+        `[SABER Email Verification - MODE DEMO] To: ${args.to} | OTP: ${args.code} | Link: ${verifyLink}`,
+      );
+      return { delivered: false, provider: "demo_log" };
+    }
+
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #24231d;">
+        <h2 style="color: #807d4a;">Verifikasi Email Akun SABER</h2>
+        <p>Halo ${args.name},</p>
+        <p>Gunakan kode OTP berikut untuk memverifikasi alamat email akun SABER Anda:</p>
+        <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; padding: 16px 24px; background: #fbf7e8; border-radius: 12px; display: inline-block; color: #24231d;">
+          ${args.code}
+        </div>
+        <p style="margin-top: 16px;">Atau klik tautan berikut:</p>
+        <p><a href="${verifyLink}" style="color: #807d4a; font-weight: bold;">Verifikasi Email Sekarang</a></p>
+        <p style="font-size: 12px; color: #89877f;">Kode dan tautan ini berlaku selama ${args.expiresInMinutes} menit. Abaikan email ini jika Anda tidak mendaftar di SABER.</p>
+      </div>
+    `;
+
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from,
+          to: [args.to],
+          subject: `[SABER] Kode Verifikasi Email: ${args.code}`,
+          html,
+        }),
+      });
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        console.error(`[SABER Email] Resend gagal (${response.status}): ${text}`);
+        return { delivered: false, provider: "resend" };
+      }
+      return { delivered: true, provider: "resend" };
+    } catch (error) {
+      console.error("[SABER Email] Gagal menghubungi Resend:", error);
+      return { delivered: false, provider: "resend" };
+    }
+  },
+});

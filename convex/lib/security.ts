@@ -4,6 +4,9 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 const PBKDF2_ITERATIONS = 100_000;
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 hari
+export const EMAIL_VERIFICATION_TTL_MS = 15 * 60 * 1000; // 15 menit
+export const EMAIL_RESEND_COOLDOWN_MS = 60 * 1000; // 60 detik
+export const EMAIL_MAX_ATTEMPTS = 5;
 
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)
@@ -95,6 +98,16 @@ export function generateRawToken(): string {
   return bytesToHex(bytes);
 }
 
+export function generateOtpCode(): string {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(arr[0] % 1_000_000).padStart(6, "0");
+}
+
+export function constantTimeEqualHex(a: string, b: string): boolean {
+  return constantTimeEqual(a, b);
+}
+
 export function getSessionExpiry(now = Date.now()): number {
   return now + SESSION_DURATION_MS;
 }
@@ -149,6 +162,8 @@ export function sanitizeUserPublic(user: Doc<"users">) {
     whatsapp: user.whatsapp,
     avatarUrl: user.avatarUrl,
     onboarded: user.onboarded,
+    emailVerified: Boolean(user.emailVerified),
+    emailVerifiedAt: user.emailVerifiedAt ?? null,
     buyerInterests: user.buyerInterests ?? [],
     isDemoAccount: Boolean(user.isDemoAccount),
     createdAt: user.createdAt,

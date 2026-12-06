@@ -15,7 +15,13 @@ import {
   shouldRevealSellerContact,
   toKilograms,
 } from "../convex/lib/rules";
-import { hashPassword, verifyPassword } from "../convex/lib/security";
+import {
+  constantTimeEqualHex,
+  generateOtpCode,
+  hashPassword,
+  sha256Hex,
+  verifyPassword,
+} from "../convex/lib/security";
 
 test("SABER supports all 5 categories including kardus and plastik with proper TTL defaults", () => {
   assert.deepEqual(Object.keys(CATEGORY_RULES).sort(), [
@@ -177,4 +183,16 @@ test("PBKDF2-SHA256 password hashing verifies matching password and rejects wron
   assert.ok(hash.startsWith("pbkdf2_sha256$100000$"));
   assert.equal(await verifyPassword("SaberDemo123!", hash), true);
   assert.equal(await verifyPassword("WrongPassword!", hash), false);
+});
+
+test("Email verification OTP code is 6 numeric digits and SHA-256 hash matches constant-time", async () => {
+  for (let i = 0; i < 20; i++) {
+    const code = generateOtpCode();
+    assert.match(code, /^\d{6}$/);
+  }
+  const h1 = await sha256Hex("482913");
+  const h2 = await sha256Hex("482913");
+  const h3 = await sha256Hex("482914");
+  assert.equal(constantTimeEqualHex(h1, h2), true);
+  assert.equal(constantTimeEqualHex(h1, h3), false);
 });
