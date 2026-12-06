@@ -1,6 +1,6 @@
 # SisaJadi AI workspace
 
-Use this workspace to run local material classification experiments. Phase 1 checks that a pretrained YOLO classifier loads and can accept a local image. The planned SisaJadi classes are textile, wood, plastic, and organic.
+Use this workspace to run local material classification experiments. The current application taxonomy has five classes: textile, wood, plastic, paper/cardboard, and organic. The active development model is v2, with [771 additions across all categories and paired evaluation](docs/MATERIAL_DATA_EXPANSION_V2.md). See the [five-class local integration](docs/FIVE_CLASS_CLASSIFIER.md). Earlier phases below document the original four-class experiments.
 
 Phase 7 prepares a separate human-review workflow and training pipeline for visual conditions. See the [condition taxonomy, pilot and readiness audit](docs/PHASE7_VISUAL_CONDITION_CLASSIFIER.md).
 

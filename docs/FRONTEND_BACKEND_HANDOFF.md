@@ -25,7 +25,7 @@ pnpm build         # Production build (asset model dev-only & /ai-test tetap ter
   - `AppProvider` (`src/providers/app-provider.tsx`) mengaktifkan mode **Mock Demo** secara default (`sessionStorage` key `sisajadi.dev.mock.v2` tanpa menyimpan kredensial) dengan bilah kontrol `DEMO / MOCK DATA`, tombol `Pindah ke Mode Real`, dan `Reset Data Demo`.
   - Kebijakan revisi simulasi terpusat pada `src/lib/policy/mock-revised-policy.ts` (`sisajadi-revisi-mock-v2-provisional`: cepat rusak 24 jam, kering 7 hari, radius usulan 15 km, kota demo `Surabaya`).
 - **Produksi (`NODE_ENV !== "development"`)**:
-  - Tombol fixture demo, banner demo, `MockAdapter`, `/ai-test`, dan `/models/material-classifier-phase210-v1/...` tidak aktif (`404`).
+  - Tombol fixture demo, banner demo, `MockAdapter`, `/ai-test`, dan aset `/models/material-classifier-phase210-v1/...`, `/models/material-classifier-five-v1/...`, maupun `/models/material-classifier-five-v2/...` tidak aktif (`404`).
   - `RealAdapter` gagal secara eksplisit (`UNAUTHENTICATED` / `UNAVAILABLE`) untuk operasi backend yang belum tersedia tanpa fallback ke data mock.
 
 ## 3. Daftar Rute Terimplementasi
@@ -81,7 +81,7 @@ pnpm build         # Production build (asset model dev-only & /ai-test tetap ter
    - **Bekas kemasan bahan kimia (`previousPlasticUse: "chemical"`):** Phase 8 menandai `needs_review`, sedangkan daftar hitam revisi memblokir bekas kemasan bahan berbahaya.
 2. **Kapabilitas AI Visual yang Belum Tersedia (`unavailable`)**:
    - Belum ada model visual andal untuk mendeteksi limbah B3/kimia, limbah medis, benda tajam/logam berbahaya, maupun tingkat pembusukan/jamur; seluruhnya wajib bertumpu pada deklarasi penjual + pemeriksaan manual moderator.
-   - Model klasifikasi kategori (`YOLO26n-cls`, 4 kelas) bersifat saran dev-only tanpa jaminan di data lapangan UMKM nyata (kedua sampel produksi lokal dan foto OOD seperti botol kaca dapat salah dengan confidence tinggi). Tidak ada ambang confidence resmi yang disetujui dokumen revisi.
+   - Model klasifikasi kategori (`YOLO26n-cls`, 5 kelas termasuk Kardus & Kertas) mengisi kategori otomatis saat upload di development jika hasil melewati ambang eksperimen; seller dapat mengoreksi. Koreksi saat inferensi berjalan tidak ditimpa. Tidak ada ambang confidence resmi yang disetujui dokumen revisi atau jaminan akurasi lapangan UMKM. Kegagalan confidence tinggi pada sampel produksi dan foto OOD di model empat kelas terdahulu tetap menjadi alasan untuk meminta tinjauan seller. [Dataset dan integrasi lima kelas](../ai/docs/FIVE_CLASS_CLASSIFIER.md).
 
 ## 6. Keputusan Tertunda & Catatan UI/UX
 

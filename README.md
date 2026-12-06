@@ -42,7 +42,7 @@ Pada mode pengembangan (`pnpm dev`), kerangka frontend memakai adapter **Mock De
 
 | Modul | Teknologi / Sifat | Fungsi di Aplikasi |
 |---|---|---|
-| Klasifikasi Kategori Foto (`src/lib/ai/material-classifier.ts`) | ML `YOLO26n-cls` ONNX WebGPU/WASM di browser (dev-only) | Menyarankan 4 kategori (`organic`, `plastic`, `textile`, `wood`) dari foto. Hanya saran; seller dapat mengoreksi ke `unknown` meski confidence tinggi. |
+| Klasifikasi Kategori Foto (`src/lib/ai/material-classifier.ts`) | ML `YOLO26n-cls` ONNX WebGPU/WASM di browser (dev-only) | Mengklasifikasi 5 kategori (`textile`, `wood`, `plastic`, `paper`, `organic`) saat upload foto. Hasil yang cukup yakin mengisi kategori otomatis; seller tetap dapat mengoreksi, termasuk ke `unknown`. [Dataset dan model 5 kelas](ai/docs/FIVE_CLASS_CLASSIFIER.md). |
 | Deteksi Kondisi Visual (`src/lib/ai/material-condition.ts`) | ML nonaktif (`unavailable`) | Model riset Phase 7 belum lulus ambang uji; deteksi visual B3, limbah medis, benda tajam, atau jamur belum tersedia di AI dan bertumpu pada bukti penjual & reviewer. |
 | Guardrail Keselamatan & Overlay Revisi (`src/lib/ai/material-safety.ts`, `src/lib/policy/mock-revised-policy.ts`) | Rule engine `sisa-safety-v1` + overlay demo `sisajadi-revisi-mock-v2-provisional` | Menilai 7 indikator risiko Phase 8 + 6 daftar hitam revisi, masa tayang otomatis 24j/7h, dan batasan pengiriman lokal. |
 | Skor Kecocokan Tujuan (`src/lib/ai/material-suitability.ts`) | Rule engine `sisa-suitability-v1` | Menghitung skor `0–100` spesifik per tujuan pakai (bobot 40/25/20/15); mengembalikan `null` (`Belum cukup informasi`) bila bukti wajib kosong. |
