@@ -11,10 +11,11 @@ export const categoryNames: Record<SellerCategory, string> = {
   unknown: "Lainnya / belum diketahui",
 };
 
-export const materialModelVersion = "material-classifier-five-v1";
+export const materialModelVersion = "material-classifier-five-v2";
 export const materialModelCategories = {
   "material-classifier-phase210-v1": ["organic", "plastic", "textile", "wood"],
   "material-classifier-five-v1": ["organic", "paper", "plastic", "textile", "wood"],
+  "material-classifier-five-v2": ["organic", "paper", "plastic", "textile", "wood"],
 } as const;
 export type MaterialModelVersion = keyof typeof materialModelCategories;
 export const experimentalConfidenceThreshold = 0.7;

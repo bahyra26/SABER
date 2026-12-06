@@ -16,6 +16,7 @@ const eslintConfig = defineConfig([
     "ai/**",
     "public/models/material-classifier-phase210-v1/**",
     "public/models/material-classifier-five-v1/**",
+    "public/models/material-classifier-five-v2/**",
   ]),
 ]);
 
