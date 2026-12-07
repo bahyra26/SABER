@@ -123,7 +123,7 @@ function BuyerOrderDetailContent() {
         <Badge tone={order.paymentStatus === "paid" ? "success" : "warning"}>
           Pembayaran: {paymentStatusLabels[order.paymentStatus]}
         </Badge>
-        <Badge tone="warning">SIMULASI — tidak ada transfer uang</Badge>
+        <Badge tone="warning">SIMULASI: tidak ada transfer uang</Badge>
       </div>
 
       {error && <ErrorState error={error} />}

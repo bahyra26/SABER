@@ -16,7 +16,7 @@ export async function GET() {
   );
   const demoModeEnabled =
     process.env.NODE_ENV === "development" ||
-    process.env.NEXT_PUBLIC_ALLOW_DEMO_MODE === "true";
+    (!convexConfigured && process.env.NEXT_PUBLIC_ALLOW_DEMO_MODE === "true");
 
   return Response.json(
     {

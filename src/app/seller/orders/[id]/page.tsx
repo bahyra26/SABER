@@ -96,7 +96,7 @@ function SellerOrderDetailContent() {
         <Badge tone={order.paymentStatus === "paid" ? "success" : "warning"}>
           Pembayaran (Server): {paymentStatusLabels[order.paymentStatus]}
         </Badge>
-        <Badge tone="warning">SIMULASI — tidak ada transfer uang</Badge>
+        <Badge tone="warning">SIMULASI: tidak ada transfer uang</Badge>
       </div>
 
       <section className="flex flex-wrap gap-2 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">

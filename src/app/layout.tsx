@@ -20,10 +20,10 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const hasConvexBackend = Boolean(process.env.NEXT_PUBLIC_CONVEX_URL?.trim());
   const canUseMock =
     process.env.NODE_ENV === "development" ||
-    process.env.NEXT_PUBLIC_ALLOW_DEMO_MODE === "true";
-  const hasConvexBackend = Boolean(process.env.NEXT_PUBLIC_CONVEX_URL?.trim());
+    (!hasConvexBackend && process.env.NEXT_PUBLIC_ALLOW_DEMO_MODE === "true");
   return (
     <html
       lang="id"

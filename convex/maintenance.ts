@@ -100,9 +100,83 @@ export const cleanupExpiredSessions = internalMutation({
       await ctx.db.delete("emailVerifications", row._id);
     }
 
+    const oldResets = await ctx.db
+      .query("passwordResets")
+      .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
+      .take(200);
+    for (const row of oldResets) {
+      await ctx.db.delete("passwordResets", row._id);
+    }
+
     return {
       deletedSessions: oldSessions.length,
       deletedVerifications: oldVerifications.length,
+      deletedPasswordResets: oldResets.length,
+    };
+  },
+});
+
+export const cleanupE2eTestAccounts = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const users = await ctx.db.query("users").collect();
+    const e2eUsers = users.filter(
+      (u) => u.email.startsWith("e2e.saber.") && u.email.endsWith("@example.com"),
+    );
+
+    let deletedUsers = 0;
+    let deletedOrders = 0;
+    let deletedSessions = 0;
+    let deletedVerifications = 0;
+    const now = Date.now();
+
+    for (const user of e2eUsers) {
+      const orders = await ctx.db
+        .query("orders")
+        .withIndex("by_buyer", (q) => q.eq("buyerId", user._id))
+        .collect();
+      for (const order of orders) {
+        if (!["dibatalkan", "kedaluwarsa_bayar"].includes(order.status)) {
+          const listing = await ctx.db.get("listings", order.listingId);
+          if (listing) {
+            await ctx.db.patch("listings", listing._id, {
+              stock: listing.stock + order.qty,
+              status: listing.status === "habis" ? "terbit" : listing.status,
+              updatedAt: now,
+            });
+          }
+        }
+        await ctx.db.delete("orders", order._id);
+        deletedOrders += 1;
+      }
+
+      const sessions = await ctx.db
+        .query("sessions")
+        .withIndex("by_user", (q) => q.eq("userId", user._id))
+        .collect();
+      for (const s of sessions) {
+        await ctx.db.delete("sessions", s._id);
+        deletedSessions += 1;
+      }
+
+      const verifs = await ctx.db
+        .query("emailVerifications")
+        .withIndex("by_user", (q) => q.eq("userId", user._id))
+        .collect();
+      for (const v of verifs) {
+        await ctx.db.delete("emailVerifications", v._id);
+        deletedVerifications += 1;
+      }
+
+      await ctx.db.delete("users", user._id);
+      deletedUsers += 1;
+    }
+
+    return {
+      deletedUsers,
+      deletedOrders,
+      deletedSessions,
+      deletedVerifications,
     };
   },
 });
