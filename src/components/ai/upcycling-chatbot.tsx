@@ -24,13 +24,20 @@ import {
 import type { MaterialVM, PublicSellerVM } from "@/types/domain";
 
 function renderInlineBold(text: string): ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
         <strong key={idx} className="font-semibold">
           {part.slice(2, -2)}
         </strong>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return (
+        <em key={idx} className="italic">
+          {part.slice(1, -1)}
+        </em>
       );
     }
     return <span key={idx}>{part}</span>;
@@ -384,6 +391,57 @@ export function UpcyclingChatbot({
       let activeModel: string | undefined;
       let streamErr: string | null = null;
 
+      const processClientLine = (rawLine: string) => {
+        const line = rawLine.trim();
+        if (!line.startsWith("data:")) return;
+        const jsonStr = line.slice(5).trim();
+        if (!jsonStr) return;
+        try {
+          const event = JSON.parse(jsonStr) as
+            | { type: "reset"; model?: string }
+            | { type: "meta"; model?: string }
+            | { type: "delta"; text?: string }
+            | { type: "done"; model?: string }
+            | { type: "error"; message?: string };
+
+          if (event.type === "reset") {
+            accumulated = "";
+            if (event.model) activeModel = event.model;
+            const snapshotModel = activeModel;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === placeholder.id
+                  ? { ...m, content: "", model: snapshotModel }
+                  : m,
+              ),
+            );
+          } else if (event.type === "meta" && event.model) {
+            activeModel = event.model;
+          } else if (event.type === "delta" && event.text) {
+            accumulated += event.text;
+            const snapshotText = accumulated;
+            const snapshotModel = activeModel;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === placeholder.id
+                  ? { ...m, content: snapshotText, model: snapshotModel }
+                  : m,
+              ),
+            );
+          } else if (event.type === "done" && event.model) {
+            activeModel = event.model;
+            const snapshotModel = activeModel;
+            setMessages((prev) =>
+              prev.map((m) => (m.id === placeholder.id ? { ...m, model: snapshotModel } : m)),
+            );
+          } else if (event.type === "error") {
+            streamErr = event.message || "Streaming jawaban AI terhenti.";
+          }
+        } catch {
+          // Ignore malformed SSE fragment.
+        }
+      };
+
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -391,42 +449,13 @@ export function UpcyclingChatbot({
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
         for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line.startsWith("data:")) continue;
-          const jsonStr = line.slice(5).trim();
-          if (!jsonStr) continue;
-          try {
-            const event = JSON.parse(jsonStr) as
-              | { type: "meta"; model?: string }
-              | { type: "delta"; text?: string }
-              | { type: "done"; model?: string }
-              | { type: "error"; message?: string };
-
-            if (event.type === "meta" && event.model) {
-              activeModel = event.model;
-            } else if (event.type === "delta" && event.text) {
-              accumulated += event.text;
-              const snapshotText = accumulated;
-              const snapshotModel = activeModel;
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === placeholder.id
-                    ? { ...m, content: snapshotText, model: snapshotModel }
-                    : m,
-                ),
-              );
-            } else if (event.type === "done" && event.model) {
-              activeModel = event.model;
-              const snapshotModel = activeModel;
-              setMessages((prev) =>
-                prev.map((m) => (m.id === placeholder.id ? { ...m, model: snapshotModel } : m)),
-              );
-            } else if (event.type === "error") {
-              streamErr = event.message || "Streaming jawaban AI terhenti.";
-            }
-          } catch {
-            // Ignore malformed SSE fragment.
-          }
+          processClientLine(rawLine);
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        for (const rawLine of buffer.split("\n")) {
+          processClientLine(rawLine);
         }
       }
 
@@ -776,24 +805,31 @@ export function UpcyclingChatbot({
               </div>
             </div>
           ) : (
-            <details className="text-xs">
-              <summary className="font-medium text-zinc-700 dark:text-zinc-300">
-                Lihat saran pertanyaan lanjutan
-              </summary>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {starterPrompts.map((prompt) => (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Lanjut diskusi cepat (atau ketik bebas di bawah):
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(materialContext.recommendationMode === "blocked"
+                  ? starterPrompts
+                  : [
+                      "Buatkan 3 ide usaha + estimasi HPP dan harga jualnya",
+                      "Saya pemula dengan alat sederhana, mulai dari produk apa?",
+                      "Bagaimana strategi jualan dan target pasar yang cocok?",
+                    ]
+                ).map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
                     disabled={sending}
                     onClick={() => void handleSendText(prompt)}
-                    className="min-h-11 rounded-lg border border-zinc-400 px-3 py-1.5 text-left text-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-600 dark:hover:bg-zinc-800"
+                    className="min-h-11 rounded-lg border border-zinc-400 px-3 py-1.5 text-left text-xs font-medium hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-600 dark:hover:bg-zinc-800"
                   >
                     {prompt}
                   </button>
                 ))}
               </div>
-            </details>
+            </div>
           )}
         </div>
 

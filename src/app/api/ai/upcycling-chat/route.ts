@@ -14,7 +14,17 @@ import { createDemoMaterials } from "@/mocks/fixtures";
 import { categoryLabels, deliveryMethodLabels, materialCharacteristicsLabels } from "@/lib/utils/format";
 import type { Category, DeliveryMethod, MaterialCharacteristics } from "@/types/domain";
 
-const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"] as const;
+export const maxDuration = 60;
+
+const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"] as const;
+
+function buildGenerationConfig(model: string) {
+  return {
+    temperature: 0.6,
+    maxOutputTokens: 2048,
+    ...(model.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+  };
+}
 
 function resolveGeminiModels(): string[] {
   const configured = process.env.GEMINI_MODEL?.trim();
@@ -323,10 +333,7 @@ async function openGeminiStream(
             parts: [{ text: systemPrompt }],
           },
           contents,
-          generationConfig: {
-            temperature: 0.6,
-            maxOutputTokens: 1400,
-          },
+          generationConfig: buildGenerationConfig(model),
         }),
       },
     );
@@ -375,10 +382,7 @@ async function callGeminiNonStreaming(
             parts: [{ text: systemPrompt }],
           },
           contents,
-          generationConfig: {
-            temperature: 0.6,
-            maxOutputTokens: 1400,
-          },
+          generationConfig: buildGenerationConfig(model),
         }),
       },
     );
@@ -515,56 +519,9 @@ export async function POST(request: Request) {
     );
   }
 
-  // Streaming SSE mode (default)
-  const upstreamController = new AbortController();
-  const timeoutId = setTimeout(() => upstreamController.abort(), 45_000);
-  const onClientAbort = () => upstreamController.abort();
-  request.signal.addEventListener("abort", onClientAbort, { once: true });
-
-  let selectedModel: string | null = null;
-  let upstreamResponse: Response | null = null;
-  let lastStatus = 502;
-  let lastError = "Gagal menghubungi layanan AI.";
-
-  for (const model of resolveGeminiModels()) {
-    const attempt = await openGeminiStream(
-      model,
-      apiKey,
-      systemPrompt,
-      contents,
-      upstreamController.signal,
-    );
-    if (attempt.ok) {
-      selectedModel = model;
-      upstreamResponse = attempt.response;
-      break;
-    }
-    lastStatus = attempt.status;
-    lastError = attempt.message;
-    if (attempt.status === 429 || attempt.status >= 500) continue;
-    break;
-  }
-
-  if (!upstreamResponse || !upstreamResponse.body || !selectedModel) {
-    clearTimeout(timeoutId);
-    request.signal.removeEventListener("abort", onClientAbort);
-    return Response.json(
-      {
-        ok: false,
-        code: lastStatus === 429 ? "RATE_LIMITED" : "UNAVAILABLE",
-        message: lastError,
-      },
-      {
-        status: lastStatus >= 400 && lastStatus < 600 ? lastStatus : 502,
-        headers: { "Cache-Control": "no-store" },
-      },
-    );
-  }
-
+  // Streaming SSE mode (default) with transparent mid-stream 503/drop fallback
+  const modelsToTry = resolveGeminiModels();
   const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-  const reader = upstreamResponse.body.getReader();
-  const modelName = selectedModel;
   const contextSource = resolved.source;
   const imagesAnalyzed = images.length;
 
@@ -574,33 +531,79 @@ export async function POST(request: Request) {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
       };
 
-      emit({
-        type: "meta",
-        model: modelName,
-        contextSource,
-        imagesAnalyzed,
-      });
+      let lastError = "Gagal menghubungi layanan AI.";
+      let succeeded = false;
 
-      let buffer = "";
-      let emittedAnyText = false;
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-          for (const rawLine of lines) {
+      for (let idx = 0; idx < modelsToTry.length; idx += 1) {
+        if (request.signal.aborted) break;
+        const modelName = modelsToTry[idx];
+        const attemptController = new AbortController();
+        const timeoutId = setTimeout(() => attemptController.abort(), 45_000);
+        const onClientAbort = () => attemptController.abort();
+        request.signal.addEventListener("abort", onClientAbort, { once: true });
+
+        try {
+          const attempt = await openGeminiStream(
+            modelName,
+            apiKey,
+            systemPrompt,
+            contents,
+            attemptController.signal,
+          );
+          if (!attempt.ok) {
+            lastError = attempt.message;
+            if (attempt.status === 429 || attempt.status >= 500) {
+              continue;
+            }
+            break;
+          }
+
+          if (idx > 0) {
+            emit({ type: "reset", model: modelName });
+          }
+          emit({
+            type: "meta",
+            model: modelName,
+            contextSource,
+            imagesAnalyzed,
+          });
+
+          const reader = attempt.response.body!.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let emittedAnyText = false;
+          let streamErrorCode: number | null = null;
+          let streamErrorMsg: string | null = null;
+          let finishReason: string | null = null;
+
+          const processLine = (rawLine: string) => {
             const line = rawLine.trim();
-            if (!line.startsWith("data:")) continue;
+            if (!line.startsWith("data:")) return;
             const jsonStr = line.slice(5).trim();
-            if (!jsonStr || jsonStr === "[DONE]") continue;
+            if (!jsonStr || jsonStr === "[DONE]") return;
             try {
               const parsed = JSON.parse(jsonStr) as {
-                candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+                error?: { code?: number; message?: string };
+                candidates?: Array<{
+                  finishReason?: string;
+                  content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+                }>;
               };
-              const chunk = parsed.candidates?.[0]?.content?.parts
-                ?.map((p) => p.text ?? "")
+              if (parsed.error) {
+                streamErrorCode = parsed.error.code ?? 503;
+                streamErrorMsg =
+                  streamErrorCode === 429 || streamErrorCode === 503
+                    ? "Model utama sedang padat, mencoba model cadangan..."
+                    : parsed.error.message || "Terjadi gangguan pada layanan AI.";
+                return;
+              }
+              const cand = parsed.candidates?.[0];
+              if (cand?.finishReason) {
+                finishReason = cand.finishReason;
+              }
+              const chunk = cand?.content?.parts
+                ?.filter((p) => !p.thought)
+                .map((p) => p.text ?? "")
                 .join("");
               if (chunk) {
                 emittedAnyText = true;
@@ -609,39 +612,79 @@ export async function POST(request: Request) {
             } catch {
               // Ignore malformed intermediate SSE line.
             }
+          };
+
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split("\n");
+              buffer = lines.pop() ?? "";
+              for (const rawLine of lines) {
+                processLine(rawLine);
+              }
+              if (streamErrorCode !== null) break;
+            }
+            if (streamErrorCode === null) {
+              buffer += decoder.decode();
+              if (buffer.trim()) {
+                for (const rawLine of buffer.split("\n")) {
+                  processLine(rawLine);
+                }
+              }
+            }
+          } finally {
+            try {
+              reader.releaseLock();
+            } catch {}
           }
+
+          if (streamErrorCode !== null) {
+            lastError =
+              streamErrorCode === 503 || streamErrorCode === 429
+                ? "Layanan AI sedang padat. Coba kirim ulang sebentar lagi."
+                : streamErrorMsg || lastError;
+            if ((streamErrorCode === 503 || streamErrorCode === 429 || streamErrorCode >= 500) && idx + 1 < modelsToTry.length) {
+              continue;
+            }
+            break;
+          }
+
+          const completedCleanly =
+            emittedAnyText && (finishReason === "STOP" || finishReason === "MAX_TOKENS");
+          if (completedCleanly) {
+            emit({ type: "done", model: modelName });
+            succeeded = true;
+            break;
+          }
+
+          // Stream dropped mid-sentence without finishReason: retry on next model if available.
+          lastError = "Respons AI terputus di tengah jalan. Coba kirim ulang.";
+          if (idx + 1 < modelsToTry.length) {
+            continue;
+          }
+          break;
+        } catch (err) {
+          if (request.signal.aborted) break;
+          lastError =
+            err instanceof Error
+              ? err.message
+              : "Streaming jawaban AI terputus. Coba kirim ulang.";
+          if (idx + 1 < modelsToTry.length) {
+            continue;
+          }
+          break;
+        } finally {
+          clearTimeout(timeoutId);
+          request.signal.removeEventListener("abort", onClientAbort);
         }
-        if (!emittedAnyText) {
-          emit({
-            type: "error",
-            message: "AI tidak mengembalikan jawaban. Coba ulangi pertanyaan Anda.",
-          });
-        } else {
-          emit({ type: "done", model: modelName });
-        }
-      } catch (err) {
-        if (!request.signal.aborted) {
-          emit({
-            type: "error",
-            message:
-              err instanceof Error
-                ? err.message
-                : "Streaming jawaban AI terputus. Coba kirim ulang.",
-          });
-        }
-      } finally {
-        clearTimeout(timeoutId);
-        request.signal.removeEventListener("abort", onClientAbort);
-        try {
-          reader.releaseLock();
-        } catch {}
-        controller.close();
       }
-    },
-    cancel() {
-      upstreamController.abort();
-      clearTimeout(timeoutId);
-      request.signal.removeEventListener("abort", onClientAbort);
+
+      if (!succeeded && !request.signal.aborted) {
+        emit({ type: "error", message: lastError });
+      }
+      controller.close();
     },
   });
 

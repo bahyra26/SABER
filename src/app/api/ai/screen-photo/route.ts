@@ -1,6 +1,8 @@
 import type { MaterialCategory } from "@/lib/materials";
 import type { PhotoVisualSafety, VisualHazardKey, VisualSafetyVerdict } from "@/lib/ai/classification-policy";
 
+export const maxDuration = 30;
+
 const ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"] as const;
