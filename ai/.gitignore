@@ -27,3 +27,4 @@ __pycache__/
 !/models/.gitkeep
 /experiments/*
 !/experiments/.gitkeep
+/cleanup/

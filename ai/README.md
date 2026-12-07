@@ -1,4 +1,9 @@
-# SisaJadi AI workspace
+# SABER (Sisa Bermanfaat) AI workspace
+
+Current handoff: [Phase 18 final validation](docs/PHASE18_FINAL_VALIDATION_REPORT.md),
+[team handoff](docs/SABER_AI_FINAL_HANDOFF.md), and [local quickstart](docs/SABER_AI_QUICKSTART.md).
+The existing SISAJADI directory, package identifiers and historical reports remain unchanged for compatibility.
+Local model testing is separate from public release, which remains blocked by backend, rights and human-validation requirements.
 
 Use this workspace to run local material classification experiments. The current application taxonomy has five classes: textile, wood, plastic, paper/cardboard, and organic. The active development model is v2, with [771 additions across all categories and paired evaluation](docs/MATERIAL_DATA_EXPANSION_V2.md). See the [five-class local integration](docs/FIVE_CLASS_CLASSIFIER.md). Earlier phases below document the original four-class experiments.
 

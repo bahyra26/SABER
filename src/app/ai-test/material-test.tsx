@@ -82,6 +82,7 @@ export function MaterialTest() {
           <p className="mt-1 text-sm">
             {(result.confidence * 100).toFixed(2)}% confidence
           </p>
+          <p className="mt-1 text-sm">Raw model confidence; not a calibrated probability of correctness.</p>
           <dl aria-label="Category probabilities" className="my-4 space-y-2 text-sm">
             {result.scores.map(({ category: label, confidence }) => (
               <div key={label} className="flex items-center justify-between gap-4">

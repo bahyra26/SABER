@@ -41,7 +41,9 @@ def browser_tensor_error(page, module, image, expected):
       try {
         const { preprocessMaterialImage } = await import(code);
         const bytes = (value) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
-        const actual = await preprocessMaterialImage(new Blob([bytes(image)]), 224);
+        const actual = await preprocessMaterialImage(new Blob([bytes(image)], {
+          type: image.startsWith("iVBORw0") ? "image/png" : "image/jpeg",
+        }), 224);
         const target = new Float32Array(bytes(expected).buffer);
         if (actual.length !== target.length) throw new Error("Tensor lengths differ");
         let max = 0, total = 0;
@@ -115,6 +117,12 @@ def validate(url, model_dir, output, dataset=DATASET):
          "module:t.ModuleKind.ES2022}}).outputText)", source],
         cwd=ROOT, text=True,
     )
+    constants = subprocess.check_output(
+        ["node", "-e", "const t=require('typescript');const f=require('fs');console.log(t.transpileModule("
+         "f.readFileSync('src/lib/materials.ts','utf8'),{compilerOptions:{target:t.ScriptTarget.ES2022,"
+         "module:t.ModuleKind.ES2022}}).outputText)"], cwd=ROOT, text=True,
+    )
+    module = constants + "\n" + module.replace('import { materialPhotoTypes, maxMaterialPhotoBytes } from "../materials";', '')
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="msedge")
         runs = {}

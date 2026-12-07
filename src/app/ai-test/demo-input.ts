@@ -3,6 +3,7 @@ import { conditionLabels, materialFromReports, riskIndicators,
 import type { SellerCategory } from "../../lib/materials";
 
 export const demos = {
+  paper: { name: "Paper and cardboard leftovers", use: "paper_reuse", recipe: null, tools: [] },
   textile: { name: "Fabric offcuts", use: "textile_craft", recipe: "fabric-ties", tools: ["gunting kain"] },
   wood: { name: "Wood offcuts", use: "wood_furniture", recipe: "wood-mosaic", tools: ["amplas"] },
   plastic: { name: "Crushed PET", use: "plastic_shredding", recipe: "recycle-pet", tools: [] },
@@ -48,8 +49,8 @@ export function demoInput(options: {
     ]),
     quantity: { value: 2, unit: scenario === "wood" ? "pcs" : "kg" },
     buyer: { tools, skill: "intermediate" },
-    recipeEvidence: { [recipe]: [{ state: "known", value: true, provenance }] },
-    ...(showEconomics && { materialPriceIdr: amount(10_000), economics: { [recipe]: {
+    ...(recipe && { recipeEvidence: { [recipe]: [{ state: "known", value: true, provenance }] } }),
+    ...(showEconomics && recipe && { materialPriceIdr: amount(10_000), economics: { [recipe]: {
       additionalMaterialsIdr: amount(2_000), processingIdr: amount(3_000, 4_000), packagingIdr: amount(0),
       laborIdr: amount(5_000), saleableYield: amount(1, 2), sellingPriceIdrPerUnit: amount(15_000, 25_000),
     } } }),
