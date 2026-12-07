@@ -1,4 +1,4 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { action, query } from "./_generated/server";
@@ -9,6 +9,7 @@ import {
   type ConsultationRequest,
 } from "../src/lib/ai";
 import { clientOnnxAnalysis, saberCategory } from "./lib/validators";
+import { assessClassification } from "../src/lib/ai/classification-policy";
 import {
   CATEGORY_RULES,
   buildRuleBasedUpcyclingIdeas,
@@ -181,12 +182,7 @@ function buildFallbackClassifier(input: {
   sellerTitle?: string;
   sellerDescription?: string;
   sellerHintCategory?: SaberCategory;
-  clientOnnx?: {
-    modelVersion: string;
-    status: "completed" | "needs_review" | "error";
-    predictedCategory?: "organic" | "plastic" | "textile" | "wood";
-    confidence?: number;
-  };
+  clientOnnx?: Infer<typeof clientOnnxAnalysis>;
   now: number;
 }) {
   const combinedText = `${input.sellerTitle ?? ""} ${input.sellerDescription ?? ""}`;
@@ -194,8 +190,8 @@ function buildFallbackClassifier(input: {
 
   if (
     input.clientOnnx &&
-    input.clientOnnx.status !== "error" &&
-    input.clientOnnx.predictedCategory
+    input.clientOnnx.predictedCategory &&
+    assessClassification(input.clientOnnx).status === "completed"
   ) {
     const mapped = mapLegacyCategoryToSaber(input.clientOnnx.predictedCategory);
     const conf = input.clientOnnx.confidence ?? 0.65;
@@ -227,8 +223,9 @@ function buildFallbackClassifier(input: {
     };
   }
 
-  const category: AiDetectedCategory =
-    inferred.category !== "tidak_dikenali"
+  const category: AiDetectedCategory = input.clientOnnx
+    ? "tidak_dikenali"
+    : inferred.category !== "tidak_dikenali"
       ? inferred.category
       : input.sellerHintCategory ?? "tidak_dikenali";
 
@@ -244,7 +241,9 @@ function buildFallbackClassifier(input: {
     keyakinan: category === "tidak_dikenali" ? ("rendah" as const) : ("sedang" as const),
     confidenceScore: category === "tidak_dikenali" ? 0.35 : 0.68,
     alasan:
-      "Analisis menggunakan penyaring cadangan (fallback). Penjual dapat mengoreksi kategori dan admin tetap melakukan verifikasi akhir.",
+      input.clientOnnx
+        ? "Hasil model belum cukup pasti. Kategori ditahan untuk pemeriksaan manual; unggah foto yang lebih jelas atau jelaskan jenis bahan."
+        : "Analisis menggunakan penyaring cadangan (fallback). Penjual dapat mengoreksi kategori dan admin tetap melakukan verifikasi akhir.",
     pertanyaan_lanjutan: [
       "Apakah bahan ini bebas dari residu kimia/B3 dan benda tajam?",
       "Kapan tepatnya bahan sisa ini dihasilkan?",
@@ -390,7 +389,7 @@ export const analyzeMaterial = action({
     });
 
     const aiStatus =
-      args.clientOnnxAnalysis?.status === "completed" || mode === "cache"
+      fallback.provider === "onnx_client"
         ? ("selesai" as const)
         : ("tertunda" as const);
 

@@ -1,5 +1,6 @@
 import type { MaterialIntelligenceResult, MaterialReport } from "../ai";
 import type { SellerCategory } from "../materials";
+import { assessClassification } from "../ai/classification-policy";
 import type {
   BlacklistKey,
   BlacklistSignalState,
@@ -237,6 +238,9 @@ export function evaluateRevisedPolicyOverlay(input: {
   const signals = deriveChecklistSignals(input);
   const blockedReasons: string[] = [];
   const reviewReasons: string[] = [];
+  if (input.intelligence.classification && assessClassification(input.intelligence.classification).status === "needs_review") {
+    reviewReasons.push("Hasil klasifikasi belum pasti; kategori dan kesesuaian bahan perlu diperiksa admin.");
+  }
   const rulesetDiffNotes: string[] = [];
 
   for (const item of REVISED_BLACKLIST_ITEMS) {

@@ -1,0 +1,12 @@
+{
+  "18e0117f5f511fdeeb8a0561d5df892b1136c923ccc992a9c6e83f728d06a0e1": {
+    "source_path": "extracted/archive/original/paper/paper_68.jpg",
+    "reason": "A red object dominates the frame; paper category is ambiguous.",
+    "review_type": "agent_visual_sample"
+  },
+  "f80e0490d7274c8bf4618de88a098b187681623ccf6b3b63a3c69256c7c9eea9": {
+    "source_path": "extracted/realwaste/realwaste-main/RealWaste/Paper/Paper_175.jpg",
+    "reason": "Tube-shaped packaging; paper composition is not established visually.",
+    "review_type": "agent_visual_sample"
+  }
+}

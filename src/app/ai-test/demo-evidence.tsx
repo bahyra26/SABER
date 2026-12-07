@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { assessMaterialIntelligence, recommendUpcycling, type MaterialAnalysis } from "@/lib/ai";
+import { createAiAnalysis, type MaterialAnalysis } from "@/lib/ai";
 import { categoryNames, type SellerCategory } from "@/lib/materials";
 import { demoInput, demos, type DemoRisk, type DemoScenario } from "./demo-input";
 
@@ -21,9 +21,12 @@ export function DemoEvidence({ classification }: { classification?: MaterialAnal
   const [missingStorage, setMissingStorage] = useState(false);
   const [missingOrigin, setMissingOrigin] = useState(false);
   const [showEconomics, setShowEconomics] = useState(false);
+  const [showPayload, setShowPayload] = useState(false);
   const input = demoInput({ scenario, category, damage, risk, missingStorage, missingOrigin, showEconomics });
-  const assessed = assessMaterialIntelligence({ ...input, classification, intendedUse: demos[scenario].use });
-  const recommendations = recommendUpcycling(input);
+  const payload = createAiAnalysis({ analysisId: "synthetic-local-demo", materialInput: input,
+    classification, intendedUse: demos[scenario].use });
+  const assessed = payload.legacy;
+  const recommendations = payload.upcycling;
 
   return (
     <section aria-labelledby="evidence-title" className="mt-8 space-y-4 border-t border-zinc-500 pt-6 text-sm">
@@ -72,6 +75,11 @@ export function DemoEvidence({ classification }: { classification?: MaterialAnal
         <div><dt className="inline font-medium">Recommendation mode </dt><dd className="inline">{recommendations.recommendationMode}</dd></div>
       </dl>
       {recommendations.nextAction && <p>{recommendations.nextAction}</p>}
+      {payload.coverage.suitability === "unavailable" && <p>Suitability and upcycling coverage unavailable for this category.</p>}
+      <details onToggle={(event) => setShowPayload(event.currentTarget.open)}>
+        <summary className="cursor-pointer font-medium">Complete AI result payload</summary>
+        {showPayload && <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all p-2" data-testid="ai-result-payload">{JSON.stringify(payload, null, 2)}</pre>}
+      </details>
       {[...recommendations.safetyConcerns, ...recommendations.requiredInformation].length > 0 && (
         <details>
           <summary className="cursor-pointer font-medium">Safety reasons and missing evidence</summary>

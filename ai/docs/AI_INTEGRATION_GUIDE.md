@@ -1,5 +1,7 @@
 # SisaJadi AI integration guide
 
+For the current five-class model (including paper/cardboard), automatic category filling and its browser asset setup, use the [five-class integration guide](FIVE_CLASS_CLASSIFIER.md). Phase-specific commands below describe the original four-class artifacts.
+
 ## Local setup
 
 Use Node.js, the repository's pinned pnpm version, and an installed browser with WASM. Edge or Chrome can also try WebGPU. From the project root in PowerShell:

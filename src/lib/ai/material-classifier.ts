@@ -1,17 +1,13 @@
 import type { InferenceSession } from "onnxruntime-web";
 import { preprocessMaterialImage } from "./material-preprocessing";
 import {
-  experimentalConfidenceThreshold, materialCategories, materialModelVersion, type MaterialCategory,
+  materialModelCategories, materialModelVersion, type MaterialCategory, type MaterialModelVersion,
 } from "../materials";
+import { assessClassification } from "./classification-policy";
+import { validateMaterialModelMetadata, verifyMaterialModelBytes, type MaterialModelAsset } from "./material-model";
 
 const modelUrl = `/models/${materialModelVersion}`;
 type Provider = "webgpu" | "wasm";
-type ModelAsset = {
-  version: string;
-  input: { name: string; shape: [number, number, number, number]; dtype: string };
-  output: { name: string; shape: number[]; kind: string };
-  preprocessing: { short_edge: number };
-};
 type Runtime = typeof import("onnxruntime-web/webgpu");
 type Loaded = {
   runtime: Runtime;
@@ -19,14 +15,14 @@ type Loaded = {
   bytes: ArrayBuffer;
   provider: Provider;
   labels: MaterialCategory[];
-  spec: ModelAsset;
+  spec: MaterialModelAsset;
 };
 
 let loaded: Promise<Loaded> | undefined;
 let inferenceQueue: Promise<unknown> = Promise.resolve();
 
 export type MaterialAnalysis = {
-  modelVersion: typeof materialModelVersion;
+  modelVersion: MaterialModelVersion;
   analyzedAt: number;
 } & ({
   status: "completed" | "needs_review";
@@ -56,16 +52,10 @@ async function loadModel(): Promise<Loaded> {
     import("onnxruntime-web/webgpu"),
     fetchAsset("best.onnx").then((response) => response.arrayBuffer()),
     fetchAsset("labels.json").then((response) => response.json()) as Promise<MaterialCategory[]>,
-    fetchAsset("model_metadata.json").then((response) => response.json()) as Promise<ModelAsset>,
+    fetchAsset("model_metadata.json").then((response) => response.json()) as Promise<unknown>,
   ]);
-  if (
-    !Array.isArray(labels) || labels.length !== 4 || new Set(labels).size !== 4 ||
-    labels.some((label) => !materialCategories.includes(label)) ||
-    spec.version !== materialModelVersion ||
-    spec.input.shape.join(",") !== `1,3,${spec.preprocessing.short_edge},${spec.preprocessing.short_edge}` ||
-    spec.input.dtype !== "float32" || spec.output.kind !== "probabilities" ||
-    spec.output.shape.join(",") !== "1,4"
-  ) throw new Error("The local classifier metadata or labels are incompatible.");
+  validateMaterialModelMetadata(labels, spec);
+  await verifyMaterialModelBytes(model);
 
   runtime.env.wasm.numThreads = 1;
   const wasmBase = `${window.location.origin}${modelUrl}/ort/`;
@@ -87,7 +77,7 @@ async function loadModel(): Promise<Loaded> {
     }
   }
   session ??= await runtime.InferenceSession.create(model, { executionProviders: ["wasm"] });
-  return { runtime, session, bytes: model, provider, labels, spec };
+  return { runtime, session, bytes: model, provider, labels: [...materialModelCategories[materialModelVersion]], spec };
 }
 
 function cacheSession(promise: Promise<Loaded>) {
@@ -135,19 +125,23 @@ async function classify(
 ) {
   signal?.throwIfAborted();
   if (!experimentalModelEnabled) throw new ClassificationError("model_unavailable", "Local development only");
+  const start = performance.now();
   const model = await (loaded ?? cacheSession(loadModel()))
     .catch((error: unknown) => { throw new ClassificationError("model_unavailable", error); });
   signal?.throwIfAborted();
+  const modelWaitMs = performance.now() - start;
   onModelReady?.();
   const inference = inferenceQueue.then(async () => {
     signal?.throwIfAborted();
     // A previous request can switch providers while this request waits its turn.
     let active = await (loaded ?? cacheSession(loadModel()));
+    const preprocessingStart = performance.now();
     const input = await preprocessMaterialImage(file, model.spec.preprocessing.short_edge)
       .catch((error: unknown) => { throw new ClassificationError("invalid_image", error); });
+    const preprocessingMs = performance.now() - preprocessingStart;
     signal?.throwIfAborted();
     try {
-      return await run(active, input);
+      return { ...await run(active, input), timings: { modelWaitMs, preprocessingMs, totalMs: performance.now() - start } };
     } catch (error) {
       if (active.provider === "wasm") throw error;
       const gpu = active;
@@ -156,7 +150,7 @@ async function classify(
         .then((session): Loaded => ({ ...gpu, session, provider: "wasm" }))
         .finally(() => gpu.session.release().catch(() => undefined)));
       signal?.throwIfAborted();
-      return await run(active, input);
+      return { ...await run(active, input), timings: { modelWaitMs, preprocessingMs, totalMs: performance.now() - start } };
     }
   });
   inferenceQueue = inference.catch(() => undefined);
@@ -169,15 +163,18 @@ export function classifyMaterial(file: File, onModelReady?: () => void) {
 
 export async function analyzeMaterial(
   file: File, onModelReady: () => void, signal: AbortSignal,
+  onTimings?: (timings: { modelWaitMs: number; preprocessingMs: number; totalMs: number }) => void,
 ): Promise<MaterialAnalysis> {
   try {
-    const { predictions, provider, inferenceMs } = await classify(file, onModelReady, signal);
+    const { predictions, provider, inferenceMs, timings } = await classify(file, onModelReady, signal);
     signal.throwIfAborted();
+    onTimings?.(timings);
     const { label: predictedCategory, confidence } = predictions[0];
+    const scores = predictions.map(({ label, confidence }) => ({ category: label, confidence }));
     return {
-      status: confidence < experimentalConfidenceThreshold ? "needs_review" : "completed",
+      status: assessClassification({ modelVersion: materialModelVersion, predictedCategory, confidence, scores }).status,
       predictedCategory, confidence, provider, inferenceMs,
-      scores: predictions.map(({ label, confidence }) => ({ category: label, confidence })),
+      scores,
       modelVersion: materialModelVersion, analyzedAt: Date.now(),
     };
   } catch (error) {

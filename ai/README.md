@@ -1,8 +1,15 @@
-# SisaJadi AI workspace
+# SABER (Sisa Bermanfaat) AI workspace
 
-Use this workspace to run local material classification experiments. Phase 1 checks that a pretrained YOLO classifier loads and can accept a local image. The planned SisaJadi classes are textile, wood, plastic, and organic.
+Current handoff: [Phase 18 final validation](docs/PHASE18_FINAL_VALIDATION_REPORT.md),
+[team handoff](docs/SABER_AI_FINAL_HANDOFF.md), and [local quickstart](docs/SABER_AI_QUICKSTART.md).
+The existing SISAJADI directory, package identifiers and historical reports remain unchanged for compatibility.
+Local model testing is separate from public release, which remains blocked by backend, rights and human-validation requirements.
+
+Use this workspace to run local material classification experiments. The current application taxonomy has five classes: textile, wood, plastic, paper/cardboard, and organic. The active development model is v2, with [771 additions across all categories and paired evaluation](docs/MATERIAL_DATA_EXPANSION_V2.md). See the [five-class local integration](docs/FIVE_CLASS_CLASSIFIER.md). Earlier phases below document the original four-class experiments.
 
 Phase 7 prepares a separate human-review workflow and training pipeline for visual conditions. See the [condition taxonomy, pilot and readiness audit](docs/PHASE7_VISUAL_CONDITION_CLASSIFIER.md).
+
+A separate visual review model has been trained on 2,819 screening images and audited for battery, medical-item and unsupported-object examples. It remains **unpromoted** and does not detect chemical contamination. See the [6 December 2026 audit and results](docs/AI_AUDIT_2026-12-06.md) and [reproducible protocol](docs/SAFETY_SCREENING_PROTOCOL.md).
 
 Phase 7.1 expands agent review and provides a prioritized human queue and grouped local benchmark configuration. [Dataset expansion and review workflow](docs/PHASE71_CONDITION_DATASET_EXPANSION.md)
 

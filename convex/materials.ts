@@ -2,8 +2,9 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { materialFields, sellerCategory } from "./materialFields";
-import { maxMaterialPhotoBytes } from "../src/lib/materials";
+import { materialModelCategories, maxMaterialPhotoBytes, type MaterialCategory } from "../src/lib/materials";
 import { recommendUpcycling } from "../src/lib/ai";
+import { assessClassification } from "../src/lib/ai/classification-policy";
 import { canPublish, listingGuard, listingMaterial, materialReport, policyActive, validateListingEvidence } from "./materialIntelligence";
 
 async function identity(ctx: QueryCtx | MutationCtx) {
@@ -38,7 +39,9 @@ function validatedAnalysis(analysis: Doc<"materials">["analysis"]) {
   if (!Number.isSafeInteger(analysis.analyzedAt) || analysis.analyzedAt <= 0) throw invalid();
   if (analysis.status === "error") return analysis;
   const { scores, confidence, inferenceMs, predictedCategory } = analysis;
-  if (scores.length !== 4 || new Set(scores.map((score) => score.category)).size !== 4 ||
+  const expected: readonly MaterialCategory[] = materialModelCategories[analysis.modelVersion];
+  if (scores.length !== expected.length || new Set(scores.map((score) => score.category)).size !== expected.length ||
+      scores.some((score) => !expected.includes(score.category)) ||
       scores.some((score) => !Number.isFinite(score.confidence) || score.confidence < 0 || score.confidence > 1) ||
       Math.abs(scores.reduce((sum, score) => sum + score.confidence, 0) - 1) > 1e-4 ||
       scores.find((score) => score.category === predictedCategory)?.confidence !== confidence ||
@@ -46,7 +49,7 @@ function validatedAnalysis(analysis: Doc<"materials">["analysis"]) {
       !Number.isFinite(inferenceMs) || inferenceMs < 0 || inferenceMs > 120_000) {
     throw invalid();
   }
-  return analysis;
+  return { ...analysis, status: assessClassification(analysis).status };
 }
 
 function photoType(buffer: ArrayBuffer) {

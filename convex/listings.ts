@@ -259,6 +259,7 @@ export const saveDraft = mutation({
       declaredFreeOfProhibited: args.declaredFreeOfProhibited,
       blacklistChecklist: args.blacklistChecklist,
       aiResult: args.aiResult ?? null,
+      clientOnnxAnalysis: args.clientOnnxAnalysis,
     });
 
     const payload = {
@@ -364,6 +365,7 @@ export const createAndSubmit = mutation({
       declaredFreeOfProhibited: true,
       blacklistChecklist: args.blacklistChecklist,
       aiResult: args.aiResult ?? null,
+      clientOnnxAnalysis: args.clientOnnxAnalysis,
     });
 
     const listingId = await ctx.db.insert("listings", {
@@ -454,6 +456,7 @@ export const submitDraft = mutation({
       declaredFreeOfProhibited: declared,
       blacklistChecklist: listing.blacklistChecklist,
       aiResult: listing.aiResult ?? null,
+      clientOnnxAnalysis: listing.clientOnnxAnalysis,
     });
 
     await ctx.db.patch("listings", listing._id, {
@@ -538,6 +541,7 @@ export const updateMine = mutation({
       declaredFreeOfProhibited: declared,
       blacklistChecklist: checklist,
       aiResult: listing.aiResult ?? null,
+      clientOnnxAnalysis: listing.clientOnnxAnalysis,
     });
 
     let nextStatus = listing.status;

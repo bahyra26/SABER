@@ -1,6 +1,7 @@
 import argparse
 import csv
 import json
+import math
 import os
 import shutil
 import sys
@@ -46,7 +47,9 @@ def verify_dataset_report(data, counts, image_count):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Fine-tune pretrained YOLO26n on a verified four-class snapshot.")
+    parser = argparse.ArgumentParser(description="Fine-tune pretrained YOLO26n on a verified material snapshot.")
+    parser.add_argument("--classes", nargs="+", default=list(CLASSES),
+                        choices=(*CLASSES, "paper", "battery_review", "medical_review", "unsupported_review", "material_candidate"))
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--weights", type=Path, default=AI / "models" / "yolo26n-cls.pt")
@@ -57,6 +60,7 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--patience", type=int, default=10)
     parser.add_argument("--optimizer", default="auto")
+    parser.add_argument("--lr0", type=float, help="Initial learning rate; use an explicit optimizer to apply it")
     parser.add_argument("--workers", type=int, default=0)
     args = parser.parse_args()
     out, data, weights = (path.resolve() for path in (args.output, args.dataset, args.weights))
@@ -69,13 +73,17 @@ def main():
 
     if args.workers < 0:
         parser.error("Workers must be non-negative.")
+    if args.lr0 is not None and (not math.isfinite(args.lr0) or args.lr0 <= 0 or args.optimizer == "auto"):
+        parser.error("--lr0 must be finite and positive, with an explicit --optimizer.")
     try:
-        images, counts = verified_images(data, set(CLASSES))
+        if len(args.classes) != len(set(args.classes)) or len(args.classes) < 2:
+            raise ValueError("Provide at least two distinct classes.")
+        images, counts = verified_images(data, set(args.classes))
         verify_dataset_report(data, counts, len(images))
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
     print(f"Verified {len(images)} readable, unique images: {counts}", flush=True)
-    if any(sum(row[label] for row in counts.values()) < 30 for label in CLASSES):
+    if any(sum(row[label] for row in counts.values()) < 30 for label in args.classes):
         print("Small class detected. Treat this run as a local benchmark only.", flush=True)
 
     os.environ["YOLO_AUTOINSTALL"] = "false"
@@ -108,9 +116,12 @@ def main():
     params = dict(epochs=args.epochs, batch=args.batch, imgsz=args.imgsz, seed=args.seed,
                   patience=args.patience, optimizer=args.optimizer, device=device, workers=args.workers,
                   amp=False, deterministic=True, cache=False, plots=True)
+    if args.lr0 is not None:
+        params["lr0"] = args.lr0
+        params["warmup_bias_lr"] = args.lr0
     record = {"dataset": str(data), "manifest_sha256": sha256(data / "manifest.json"),
               "initial_weights": str(weights), "initial_weights_sha256": sha256(weights),
-              "counts": counts, "runtime": runtime, "parameters": params}
+              "counts": counts, "classes": args.classes, "runtime": runtime, "parameters": params}
     config = out / "training_config.json"
     config.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     dependencies = {name: version(name) for name in

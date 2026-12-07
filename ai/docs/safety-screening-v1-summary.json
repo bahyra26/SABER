@@ -1,0 +1,292 @@
+{
+  "baseline_review_policy": {
+    "battery_review": {
+      "images": 95,
+      "missed_review": 89,
+      "review_rate": 0.06315789473684211,
+      "review_rate_wilson95": [
+        0.029264888354847644,
+        0.1310065100006901
+      ],
+      "reviewed": 6
+    },
+    "material_candidate": {
+      "false_review_rate": 0.008522727272727272,
+      "images": 352,
+      "review_rate": 0.008522727272727272,
+      "review_rate_wilson95": [
+        0.002902646119072398,
+        0.024754217848689593
+      ],
+      "reviewed": 3
+    },
+    "medical_review": {
+      "images": 138,
+      "missed_review": 130,
+      "review_rate": 0.057971014492753624,
+      "review_rate_wilson95": [
+        0.029664427433011658,
+        0.11022033535539212
+      ],
+      "reviewed": 8
+    },
+    "unsupported_review": {
+      "images": 90,
+      "missed_review": 82,
+      "review_rate": 0.08888888888888889,
+      "review_rate_wilson95": [
+        0.04573049253679531,
+        0.16570546626053825
+      ],
+      "reviewed": 8
+    }
+  },
+  "candidate_review_policy": {
+    "battery_review": {
+      "images": 95,
+      "missed_review": 0,
+      "review_rate": 1.0,
+      "review_rate_wilson95": [
+        0.9611351464605291,
+        1.0
+      ],
+      "reviewed": 95
+    },
+    "material_candidate": {
+      "false_review_rate": 0.14488636363636365,
+      "images": 352,
+      "review_rate": 0.14488636363636365,
+      "review_rate_wilson95": [
+        0.11194785837712994,
+        0.18549207223541483
+      ],
+      "reviewed": 51
+    },
+    "medical_review": {
+      "images": 138,
+      "missed_review": 0,
+      "review_rate": 1.0,
+      "review_rate_wilson95": [
+        0.9729172355344285,
+        1.0
+      ],
+      "reviewed": 138
+    },
+    "unsupported_review": {
+      "images": 90,
+      "missed_review": 2,
+      "review_rate": 0.9777777777777777,
+      "review_rate_wilson95": [
+        0.9225547331137485,
+        0.9938845580136745
+      ],
+      "reviewed": 88
+    }
+  },
+  "checkpoint_sha256": "36df5ba5de69d363fdac34c28f1969d2aec331f5e5c4e4537ad7b850192db8a2",
+  "counts_by_split": {
+    "test": {
+      "battery_review": 95,
+      "material_candidate": 352,
+      "medical_review": 138,
+      "unsupported_review": 90
+    },
+    "train": {
+      "battery_review": 440,
+      "material_candidate": 598,
+      "medical_review": 192,
+      "unsupported_review": 410
+    },
+    "val": {
+      "battery_review": 94,
+      "material_candidate": 118,
+      "medical_review": 202,
+      "unsupported_review": 90
+    }
+  },
+  "cross_split_near_groups": 0,
+  "cudnn_allow_tf32": false,
+  "dataset_images": 2819,
+  "limits": [
+    "Medical source/background is confounded with its label; different-day B is still the same collection setup.",
+    "Battery object/producer identities are unavailable; perceptual deduplication cannot prove object independence.",
+    "No chemical contamination ground truth, severity labels, or independent UMKM field validation.",
+    "Unknown objects cover only selected glass, metal and shoes, not every out-of-scope object.",
+    "New visual labels are agent-reviewed, not human or hazardous-material expert verified.",
+    "Image rights are not cleared for commercial reuse; raw images and model weights remain private local files."
+  ],
+  "manifest_sha256": "358a0c83ca768a516544b3e8cf5e061734e0626f895bb6af371900526924dffe",
+  "medical_days": {
+    "medical-day:2022-12-14": [
+      "train"
+    ],
+    "medical-day:2022-12-15": [
+      "train"
+    ],
+    "medical-day:2022-12-16": [
+      "train"
+    ],
+    "medical-day:2023-02-17": [
+      "val"
+    ],
+    "medical-day:2023-02-28": [
+      "val"
+    ],
+    "medical-day:2023-03-01": [
+      "test"
+    ]
+  },
+  "near_union_links_recheck": 0,
+  "original_material_checkpoint_unchanged": true,
+  "production_enabled": false,
+  "promoted": false,
+  "promotion_checks": {
+    "battery_review_recall": true,
+    "battery_review_wilson_lower": true,
+    "independent_UMKM_validation": false,
+    "material_false_review": true,
+    "medical_review_recall": true,
+    "medical_review_wilson_lower": true,
+    "unsupported_recall": true,
+    "verified_image_rights": false
+  },
+  "sources": {
+    "mostafaabla/garbage-classification": 1479,
+    "sumn2u/garbage-classification-v2": 397,
+    "techsash/waste-classification-data": 9,
+    "uci:908": 213,
+    "zenodo:17447590": 63,
+    "zenodo:20674124": 126,
+    "zenodo:7709001": 532
+  },
+  "strict_fp32": true,
+  "classification_test": {
+    "images": 675,
+    "correct": 646,
+    "top1": 0.957037037037037,
+    "per_class": {
+      "battery_review": {
+        "support": 95,
+        "correct": 93,
+        "predicted": 97,
+        "precision": 0.9587628865979382,
+        "recall": 0.9789473684210527,
+        "f1": 0.96875
+      },
+      "material_candidate": {
+        "support": 352,
+        "correct": 327,
+        "predicted": 329,
+        "precision": 0.993920972644377,
+        "recall": 0.9289772727272727,
+        "f1": 0.960352422907489
+      },
+      "medical_review": {
+        "support": 138,
+        "correct": 138,
+        "predicted": 138,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "unsupported_review": {
+        "support": 90,
+        "correct": 88,
+        "predicted": 111,
+        "precision": 0.7927927927927928,
+        "recall": 0.9777777777777777,
+        "f1": 0.8756218905472637
+      }
+    },
+    "macro_f1": 0.9511810783636881,
+    "weighted_f1": 0.9583426266854665,
+    "class_order": [
+      "battery_review",
+      "material_candidate",
+      "medical_review",
+      "unsupported_review"
+    ],
+    "confusion_actual_rows_predicted_columns": [
+      [
+        93,
+        0,
+        0,
+        2
+      ],
+      [
+        4,
+        327,
+        0,
+        21
+      ],
+      [
+        0,
+        0,
+        138,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        88
+      ]
+    ]
+  },
+  "initial_default_gpu_correct": 647,
+  "runtime_comparison": {
+    "evaluation": {
+      "images": 675,
+      "cpu_top1_agreement": 674,
+      "different_top1_images": [
+        "test/material_candidate/2a85b7179f7f84903cb05d17c808a56d4bc659bf33124596bb1677d92ec52d4b.jpg"
+      ],
+      "review_decision_disagreements": [],
+      "maximum_probability_difference": 0.009900659322738647
+    },
+    "evaluation-strict": {
+      "images": 675,
+      "cpu_top1_agreement": 675,
+      "different_top1_images": [],
+      "review_decision_disagreements": [],
+      "maximum_probability_difference": 2.6226043701171875e-06
+    }
+  },
+  "onnx_validation": {
+    "images": 675,
+    "top1_agreement": {
+      "count": 675,
+      "fraction": 1.0
+    },
+    "ground_truth_accuracy": {
+      "pytorch": {
+        "correct": 646,
+        "fraction": 0.957037037037037
+      },
+      "onnx": {
+        "correct": 646,
+        "fraction": 0.957037037037037
+      }
+    },
+    "raw_output_and_probability_absolute_error": {
+      "max": 2.562999725341797e-06,
+      "mean": 4.373720940975545e-08
+    },
+    "method": "CPU, one thread per runtime, five warmups, model forward only, exact shared RGB NCHW FP32 tensor.",
+    "manifest_sha256": "358a0c83ca768a516544b3e8cf5e061734e0626f895bb6af371900526924dffe",
+    "model_sha256": "f066976fb4a03e148d6d4b977c874d51270964662abc303370153d2027a36e6c",
+    "class_order": [
+      "battery_review",
+      "material_candidate",
+      "medical_review",
+      "unsupported_review"
+    ],
+    "checks_passed": true
+  },
+  "training": {
+    "epochs_completed": 13,
+    "training_seconds": 387.187,
+    "best_sha256": "36df5ba5de69d363fdac34c28f1969d2aec331f5e5c4e4537ad7b850192db8a2",
+    "last_sha256": "2067221070b71f3f3891d5185cd7d3df194f45d592b02b3ee25bd7d52c9dd1b9"
+  }
+}

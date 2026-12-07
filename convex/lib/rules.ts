@@ -3,6 +3,7 @@ import {
   recommendUpcycling,
 } from "../../src/lib/ai";
 import type { MaterialCategory as LegacyCategory } from "../../src/lib/materials";
+import { assessClassification, type ClassificationEvidence } from "../../src/lib/ai/classification-policy";
 
 export const SABER_POLICY_VERSION = "saber-policy-v1";
 export const HOUR_MS = 3_600_000;
@@ -329,10 +330,12 @@ export function evaluateListingSafety(input: {
   declaredFreeOfProhibited: boolean;
   blacklistChecklist?: BlacklistChecklist;
   aiResult?: {
+    kategori_material?: AiDetectedCategory;
     tanda_bahaya: readonly HazardFlag[];
     bukan_bahan_sisa: boolean;
     keyakinan: AiConfidenceLevel;
   } | null;
+  clientOnnxAnalysis?: ClassificationEvidence;
 }): SafetyEvaluation {
   const now = input.now ?? Date.now();
   const flags = new Set<string>();
@@ -377,7 +380,7 @@ export function evaluateListingSafety(input: {
       flags.add(item.key);
       reasons.push(`Terdeteksi daftar terlarang: ${item.title}.`);
       blocked = true;
-    } else if (signal === "diduga_atau_belum_jelas") {
+    } else if (signal === "diduga_atau_belum_jelas" || signal === undefined) {
       flags.add(`perlu_cek_${item.key}`);
       reasons.push(`Status ${item.title.toLowerCase()} belum jelas dan perlu diverifikasi admin.`);
       priorityReview = true;
@@ -385,6 +388,11 @@ export function evaluateListingSafety(input: {
   }
 
   if (input.aiResult) {
+    if (input.aiResult.kategori_material === "tidak_dikenali") {
+      flags.add("ai_kategori_tidak_dikenali");
+      reasons.push("Kategori belum dikenali; admin perlu memeriksa apakah bahan termasuk kriteria platform.");
+      priorityReview = true;
+    }
     const activeHazards = input.aiResult.tanda_bahaya.filter((h) => h !== "tidak_ada");
     for (const h of activeHazards) {
       flags.add(`ai_${h}`);
@@ -401,6 +409,12 @@ export function evaluateListingSafety(input: {
       reasons.push("Tingkat keyakinan AI rendah; wajib tinjau prioritas oleh admin.");
       priorityReview = true;
     }
+  }
+
+  if (input.clientOnnxAnalysis && assessClassification(input.clientOnnxAnalysis).status === "needs_review") {
+    flags.add("onnx_perlu_pemeriksaan");
+    reasons.push("Hasil model lokal belum cukup pasti atau datanya tidak lengkap; perlu pemeriksaan manual.");
+    priorityReview = true;
   }
 
   const decision: SafetyDecision = blocked
@@ -471,7 +485,7 @@ export function toKilograms(quantity: number, unit: string): number | null {
 }
 
 export function mapLegacyCategoryToSaber(
-  legacy?: "organic" | "plastic" | "textile" | "wood",
+  legacy?: LegacyCategory,
 ): AiDetectedCategory {
   switch (legacy) {
     case "organic":
@@ -482,6 +496,8 @@ export function mapLegacyCategoryToSaber(
       return "kain";
     case "wood":
       return "kayu";
+    case "paper":
+      return "kardus";
     default:
       return "tidak_dikenali";
   }

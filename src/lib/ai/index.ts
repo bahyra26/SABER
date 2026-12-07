@@ -1,4 +1,5 @@
 export type { MaterialAnalysis } from "./material-classifier";
+export { createAiAnalysis, toClientOnnxAnalysis, aiSchemaVersion, type AiAnalysis } from "./analysis-contract";
 export type { MaterialClassificationResult } from "./browser";
 export * from "./material-condition";
 export { assessMaterialSafety, materialSafetyPolicy, riskIndicators,

@@ -1,3 +1,5 @@
+import { materialPhotoTypes, maxMaterialPhotoBytes } from "../materials";
+
 function halfEvenOffset(gap: number) {
   const half = Math.floor(gap / 2);
   return half + ((gap % 2 && half % 2) ? 1 : 0);
@@ -59,6 +61,15 @@ export function resizeRgbToNchw(
 }
 
 export async function preprocessMaterialImage(file: Blob, size: number) {
+  if (!materialPhotoTypes.includes(file.type as typeof materialPhotoTypes[number]) ||
+      file.size === 0 || file.size > maxMaterialPhotoBytes) {
+    throw new Error("Choose a JPEG, PNG, or WebP image up to 5 MiB.");
+  }
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const matches = file.type === "image/jpeg" ? header[0] === 255 && header[1] === 216 && header[2] === 255 :
+    file.type === "image/png" ? [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value) :
+    String.fromCharCode(...header.slice(0, 4)) === "RIFF" && String.fromCharCode(...header.slice(8, 12)) === "WEBP";
+  if (!matches) throw new Error("Image contents do not match the selected format.");
   if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
     throw new Error("This browser cannot decode images for classification.");
   }
