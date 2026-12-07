@@ -11,6 +11,7 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState("");
+  const [demoCode, setDemoCode] = useState<string | null>(null);
   const [error, setError] = useState<ServiceError | null>(null);
 
   async function handleSubmit(event: FormEvent) {
@@ -19,9 +20,11 @@ export default function ForgotPasswordPage() {
     setSubmitting(true);
     setError(null);
     setNotice("");
+    setDemoCode(null);
     try {
       const res = await api.auth.requestPasswordReset(email);
       setNotice(res.message);
+      if (res.demoCode) setDemoCode(res.demoCode);
     } catch (err) {
       setError(toServiceError(err));
     } finally {
@@ -61,9 +64,20 @@ export default function ForgotPasswordPage() {
           </label>
           {error && <ErrorState error={error} />}
           {notice && (
-            <p role="status" className="rounded-lg border border-zinc-300 bg-zinc-50 p-3 text-sm dark:border-zinc-700 dark:bg-zinc-900">
-              {notice}
-            </p>
+            <div role="status" className="space-y-2 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+              <p>{notice}</p>
+              {demoCode && (
+                <p className="font-mono text-xs font-semibold">Kode OTP Pratinjau: {demoCode}</p>
+              )}
+              {!isMock && (
+                <Link
+                  href={`/reset-password?email=${encodeURIComponent(email.trim())}`}
+                  className="inline-flex text-xs font-semibold underline underline-offset-4"
+                >
+                  Masukkan kode OTP dan buat kata sandi baru
+                </Link>
+              )}
+            </div>
           )}
           <div className="flex flex-col gap-2">
             <button

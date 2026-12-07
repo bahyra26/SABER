@@ -527,6 +527,17 @@ export const completeOnboarding = mutation({
     province: v.string(),
     city: v.string(),
     whatsapp: v.string(),
+    avatarUrl: v.optional(v.string()),
+    address: v.optional(v.string()),
+    buyerType: v.optional(
+      v.union(
+        v.literal("individu"),
+        v.literal("umkm"),
+        v.literal("perajin"),
+        v.literal("industri"),
+        v.literal("komunitas"),
+      ),
+    ),
     // Seller-specific fields
     businessName: v.optional(v.string()),
     businessType: v.optional(v.string()),
@@ -547,25 +558,25 @@ export const completeOnboarding = mutation({
       : user.name;
     const now = Date.now();
 
-    if (user.role === "seller") {
+    if (user.role === "seller" && args.businessName) {
       const businessName = cleanRequiredText(
-        args.businessName ?? "",
+        args.businessName,
         "Nama usaha UMKM",
         120,
       );
       const businessType = cleanRequiredText(
-        args.businessType ?? "",
+        args.businessType ?? "UMKM",
         "Jenis usaha",
         80,
       );
       const picName = cleanOptionalText(args.picName, 100) ?? name;
       const pickupAddress = cleanRequiredText(
-        args.pickupAddress ?? "",
+        args.pickupAddress ?? args.address ?? city,
         "Alamat titik ambil (pickup)",
         240,
       );
       const operationalHours =
-        cleanOptionalText(args.operationalHours, 120) ?? "Senin–Sabtu, 08.00–17.00 WIB";
+        cleanOptionalText(args.operationalHours, 120) ?? "Senin-Sabtu, 08.00-17.00 WIB";
       const description = cleanOptionalText(args.description, 500);
 
       const existingProfile = await ctx.db
@@ -608,6 +619,19 @@ export const completeOnboarding = mutation({
       province,
       city,
       whatsapp,
+      avatarUrl:
+        args.avatarUrl !== undefined
+          ? cleanOptionalText(args.avatarUrl, 500_000)
+          : user.avatarUrl,
+      address:
+        args.address !== undefined
+          ? cleanOptionalText(args.address, 300)
+          : user.address,
+      buyerType: args.buyerType ?? user.buyerType,
+      businessName:
+        user.role !== "seller" && args.businessName !== undefined
+          ? cleanOptionalText(args.businessName, 120)
+          : user.businessName,
       buyerInterests: args.buyerInterests ?? user.buyerInterests ?? [],
       onboarded: true,
       updatedAt: now,
@@ -626,6 +650,318 @@ export const completeOnboarding = mutation({
       user: sanitizeUserPublic(updatedUser),
       sellerProfile,
     };
+  },
+});
+
+export const activateSeller = mutation({
+  args: {
+    sessionToken: v.string(),
+    email: v.string(),
+    password: v.string(),
+    businessName: v.string(),
+    businessType: v.string(),
+    picName: v.string(),
+    whatsapp: v.string(),
+    province: v.string(),
+    city: v.string(),
+    address: v.string(),
+    pickupAddress: v.string(),
+    operationalHours: v.optional(v.string()),
+    description: v.optional(v.string()),
+    avatarUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireAuth(ctx, args.sessionToken);
+    if (user.role === "admin") {
+      throw new ConvexError("Akun admin tidak dapat diaktifkan sebagai penjual.");
+    }
+    const email = normalizeEmail(args.email);
+    if (email !== user.email) {
+      throw new ConvexError("Email verifikasi harus sama dengan akun pembeli yang sedang masuk.");
+    }
+    const valid = await verifyPassword(args.password, user.passwordHash);
+    if (!valid) {
+      throw new ConvexError("Kata sandi akun tidak sesuai.");
+    }
+
+    const now = Date.now();
+    const businessName = cleanRequiredText(args.businessName, "Nama usaha UMKM", 120);
+    const businessType = cleanRequiredText(args.businessType, "Jenis usaha", 80);
+    const picName = cleanRequiredText(args.picName, "Nama penanggung jawab", 100);
+    const whatsapp = cleanRequiredText(args.whatsapp, "Nomor WhatsApp", 30);
+    const province = cleanRequiredText(args.province, "Provinsi", 80);
+    const city = cleanRequiredText(args.city, "Kota/Kabupaten", 80);
+    const address = cleanRequiredText(args.address, "Alamat toko", 300);
+    const pickupAddress = cleanRequiredText(args.pickupAddress, "Lokasi pickup", 240);
+    const operationalHours =
+      cleanOptionalText(args.operationalHours, 120) ?? "Senin-Sabtu, 08.00-17.00 WIB";
+    const description = cleanOptionalText(args.description, 500);
+
+    await ctx.db.patch("users", user._id, {
+      role: "seller",
+      province,
+      city,
+      whatsapp,
+      address,
+      avatarUrl:
+        args.avatarUrl !== undefined
+          ? cleanOptionalText(args.avatarUrl, 500_000)
+          : user.avatarUrl,
+      onboarded: true,
+      updatedAt: now,
+    });
+
+    const existingProfile = await ctx.db
+      .query("sellerProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
+
+    if (existingProfile) {
+      await ctx.db.patch("sellerProfiles", existingProfile._id, {
+        businessName,
+        businessType,
+        picName,
+        province,
+        city,
+        pickupAddress,
+        operationalHours,
+        description,
+        updatedAt: now,
+      });
+    } else {
+      await ctx.db.insert("sellerProfiles", {
+        userId: user._id,
+        businessName,
+        businessType,
+        picName,
+        province,
+        city,
+        pickupAddress,
+        operationalHours,
+        description,
+        verifiedBadge: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    const updatedUser = (await ctx.db.get("users", user._id))!;
+    const sellerProfile = await ctx.db
+      .query("sellerProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
+
+    return {
+      user: sanitizeUserPublic(updatedUser),
+      sellerProfile,
+    };
+  },
+});
+
+export const verifySellerCredentials = mutation({
+  args: {
+    sessionToken: v.string(),
+    email: v.string(),
+    password: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireAuth(ctx, args.sessionToken);
+    if (user.role !== "seller") {
+      throw new ConvexError("Akun Anda belum terdaftar sebagai penjual.");
+    }
+    const email = normalizeEmail(args.email);
+    if (email !== user.email) {
+      throw new ConvexError("Email verifikasi tidak cocok dengan akun yang sedang masuk.");
+    }
+    const valid = await verifyPassword(args.password, user.passwordHash);
+    if (!valid) {
+      throw new ConvexError("Kata sandi akun tidak sesuai.");
+    }
+    const sellerProfile = await ctx.db
+      .query("sellerProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
+    return {
+      verified: true,
+      user: sanitizeUserPublic(user),
+      sellerProfile,
+    };
+  },
+});
+
+export const requestPasswordReset = mutation({
+  args: {
+    email: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const email = normalizeEmail(args.email);
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .unique();
+
+    const liveProviderConfigured = Boolean(process.env.RESEND_API_KEY);
+    const genericMessage =
+      "Jika email terdaftar, kode OTP dan tautan pengaturan ulang kata sandi telah dikirim ke email Anda.";
+
+    if (!user || user.status !== "active") {
+      return {
+        sent: true,
+        message: genericMessage,
+        deliveryMode: liveProviderConfigured ? ("resend" as const) : ("demo" as const),
+        demoResetPreview: undefined,
+      };
+    }
+
+    const now = Date.now();
+    const recent = await ctx.db
+      .query("passwordResets")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .order("desc")
+      .first();
+
+    if (recent && now - recent.createdAt < EMAIL_RESEND_COOLDOWN_MS) {
+      const waitSec = Math.ceil(
+        (EMAIL_RESEND_COOLDOWN_MS - (now - recent.createdAt)) / 1000,
+      );
+      throw new ConvexError(
+        `Tunggu ${waitSec} detik sebelum meminta kode reset kata sandi baru.`,
+      );
+    }
+
+    const existing = await ctx.db
+      .query("passwordResets")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    for (const row of existing) {
+      if (!row.usedAt && row.expiresAt > now) {
+        await ctx.db.patch("passwordResets", row._id, { usedAt: now });
+      }
+    }
+
+    const code = generateOtpCode();
+    const token = generateRawToken();
+    const [codeHash, tokenHash] = await Promise.all([
+      sha256Hex(code),
+      sha256Hex(token),
+    ]);
+    const expiresAt = now + EMAIL_VERIFICATION_TTL_MS;
+
+    await ctx.db.insert("passwordResets", {
+      userId: user._id,
+      email: user.email,
+      codeHash,
+      tokenHash,
+      expiresAt,
+      attempts: 0,
+      createdAt: now,
+    });
+
+    await ctx.scheduler.runAfter(0, internal.email.sendPasswordResetEmail, {
+      to: user.email,
+      name: user.name,
+      code,
+      token,
+      expiresInMinutes: Math.round(EMAIL_VERIFICATION_TTL_MS / 60_000),
+    });
+
+    return {
+      sent: true,
+      message: genericMessage,
+      deliveryMode: liveProviderConfigured ? ("resend" as const) : ("demo" as const),
+      demoResetPreview: liveProviderConfigured
+        ? undefined
+        : {
+            code,
+            token,
+            notice:
+              "Mode Demo (RESEND_API_KEY belum diset): gunakan kode OTP ini untuk mengatur ulang kata sandi.",
+          },
+    };
+  },
+});
+
+export const confirmPasswordReset = mutation({
+  args: {
+    token: v.optional(v.string()),
+    email: v.optional(v.string()),
+    code: v.optional(v.string()),
+    newPassword: v.string(),
+  },
+  handler: async (ctx, args) => {
+    validatePassword(args.newPassword);
+    const now = Date.now();
+    let record = null;
+
+    if (args.token && args.token.trim().length >= 16) {
+      const tokenHash = await sha256Hex(args.token.trim());
+      record = await ctx.db
+        .query("passwordResets")
+        .withIndex("by_tokenHash", (q) => q.eq("tokenHash", tokenHash))
+        .unique();
+    } else if (args.email && args.code) {
+      const email = normalizeEmail(args.email);
+      const cleanedCode = args.code.trim();
+      if (!/^\d{6}$/.test(cleanedCode)) {
+        throw new ConvexError("Kode OTP reset harus berupa 6 digit angka.");
+      }
+      const user = await ctx.db
+        .query("users")
+        .withIndex("by_email", (q) => q.eq("email", email))
+        .unique();
+      if (!user) {
+        throw new ConvexError("Kode reset tidak valid atau sudah kedaluwarsa.");
+      }
+      const latest = await ctx.db
+        .query("passwordResets")
+        .withIndex("by_user", (q) => q.eq("userId", user._id))
+        .order("desc")
+        .first();
+      if (!latest || latest.usedAt || latest.expiresAt <= now) {
+        throw new ConvexError("Kode reset tidak valid atau sudah kedaluwarsa.");
+      }
+      if (latest.attempts >= EMAIL_MAX_ATTEMPTS) {
+        throw new ConvexError("Batas percobaan kode reset tercapai (5x). Minta kode baru.");
+      }
+      const inputHash = await sha256Hex(cleanedCode);
+      if (!constantTimeEqualHex(inputHash, latest.codeHash)) {
+        await ctx.db.patch("passwordResets", latest._id, {
+          attempts: latest.attempts + 1,
+        });
+        throw new ConvexError("Kode OTP reset kata sandi salah.");
+      }
+      record = latest;
+    } else {
+      throw new ConvexError("Sertakan tautan token atau email beserta kode OTP 6 digit.");
+    }
+
+    if (!record || record.usedAt || record.expiresAt <= now) {
+      throw new ConvexError("Tautan atau kode reset kata sandi sudah kedaluwarsa.");
+    }
+
+    const user = await ctx.db.get("users", record.userId);
+    if (!user || user.status !== "active") {
+      throw new ConvexError("Akun tidak ditemukan atau sedang ditangguhkan.");
+    }
+
+    const nextHash = await hashPassword(args.newPassword);
+    await ctx.db.patch("passwordResets", record._id, { usedAt: now });
+    await ctx.db.patch("users", user._id, {
+      passwordHash: nextHash,
+      updatedAt: now,
+    });
+
+    const allSessions = await ctx.db
+      .query("sessions")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    for (const s of allSessions) {
+      if (!s.revokedAt) {
+        await ctx.db.patch("sessions", s._id, { revokedAt: now });
+      }
+    }
+
+    return { ok: true };
   },
 });
 

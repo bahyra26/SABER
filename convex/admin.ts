@@ -463,6 +463,29 @@ export const listUsers = query({
   },
 });
 
+export const getUserDetail = query({
+  args: {
+    sessionToken: v.string(),
+    userId: v.id("users"),
+  },
+  handler: async (ctx, args) => {
+    await requireRole(ctx, args.sessionToken, ["admin"]);
+    const target = await ctx.db.get("users", args.userId);
+    if (!target) return null;
+    const sellerProfile =
+      target.role === "seller"
+        ? await ctx.db
+            .query("sellerProfiles")
+            .withIndex("by_user", (q) => q.eq("userId", target._id))
+            .unique()
+        : null;
+    return {
+      user: sanitizeUserPublic(target),
+      sellerProfile,
+    };
+  },
+});
+
 export const updateUserStatus = mutation({
   args: {
     sessionToken: v.string(),

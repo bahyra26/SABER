@@ -90,7 +90,7 @@ async function enrichOrder(
       whatsapp: revealContact ? seller?.whatsapp ?? null : null,
     },
     contactUnlocked: revealContact,
-    paymentLabel: "MODE DEMO — simulasi pembayaran tanpa transfer uang sungguhan",
+    paymentLabel: "MODE DEMO: simulasi pembayaran tanpa transfer uang sungguhan",
   };
 }
 
@@ -176,7 +176,7 @@ export const createOrder = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "admin"]);
+    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "seller", "admin"]);
     const requestId = cleanRequiredText(args.requestId, "Request ID", 80);
 
     // Idempotency check so double-click never double-deducts stock
@@ -320,7 +320,7 @@ export const simulatePay = mutation({
     orderId: v.id("orders"),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "admin"]);
+    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "seller", "admin"]);
     const order = await ctx.db.get("orders", args.orderId);
     if (!order || (order.buyerId !== user._id && user.role !== "admin")) {
       throw new ConvexError("Pesanan tidak ditemukan.");
@@ -419,7 +419,7 @@ export const confirmComplete = mutation({
     orderId: v.id("orders"),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "admin"]);
+    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "seller", "admin"]);
     const order = await ctx.db.get("orders", args.orderId);
     if (!order || (order.buyerId !== user._id && user.role !== "admin")) {
       throw new ConvexError("Pesanan tidak ditemukan.");
@@ -483,7 +483,7 @@ export const listBuyerOrders = query({
     status: v.optional(orderStatus),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "admin"]);
+    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "seller", "admin"]);
     const rows = await ctx.db
       .query("orders")
       .withIndex("by_buyer", (q) => q.eq("buyerId", user._id))

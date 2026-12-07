@@ -38,10 +38,21 @@ export const updateBuyerProfile = mutation({
     city: v.optional(v.string()),
     whatsapp: v.optional(v.string()),
     avatarUrl: v.optional(v.string()),
+    buyerType: v.optional(
+      v.union(
+        v.literal("individu"),
+        v.literal("umkm"),
+        v.literal("perajin"),
+        v.literal("industri"),
+        v.literal("komunitas"),
+      ),
+    ),
+    address: v.optional(v.string()),
+    businessName: v.optional(v.string()),
     buyerInterests: v.optional(v.array(saberCategory)),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "admin"]);
+    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "seller", "admin"]);
     const now = Date.now();
     await ctx.db.patch("users", user._id, {
       name: args.name ? cleanRequiredText(args.name, "Nama", 100) : user.name,
@@ -59,8 +70,17 @@ export const updateBuyerProfile = mutation({
           : user.whatsapp,
       avatarUrl:
         args.avatarUrl !== undefined
-          ? cleanOptionalText(args.avatarUrl, 500)
+          ? cleanOptionalText(args.avatarUrl, 500_000)
           : user.avatarUrl,
+      buyerType: args.buyerType ?? user.buyerType,
+      address:
+        args.address !== undefined
+          ? cleanOptionalText(args.address, 300)
+          : user.address,
+      businessName:
+        args.businessName !== undefined
+          ? cleanOptionalText(args.businessName, 120)
+          : user.businessName,
       buyerInterests: args.buyerInterests ?? user.buyerInterests ?? [],
       onboarded: true,
       updatedAt: now,

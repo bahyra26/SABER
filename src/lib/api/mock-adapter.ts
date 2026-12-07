@@ -763,7 +763,65 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         return {
           message:
             "Simulasi demo: tautan atur ulang kata sandi dicatat sebagai permintaan (tidak ada email nyata yang dikirim).",
+          deliveryMode: "demo",
         };
+      },
+      async confirmPasswordReset(input) {
+        if (!input.newPassword || input.newPassword.length < 6) {
+          throw new AppServiceError("VALIDATION", "Kata sandi baru minimal 6 karakter.");
+        }
+        return { ok: true };
+      },
+      async changePassword(currentPassword, newPassword) {
+        const user = requireUser();
+        const normalized = user.email.toLowerCase();
+        if (store.credentials[normalized] !== currentPassword) {
+          throw new AppServiceError("VALIDATION", "Kata sandi saat ini tidak sesuai.");
+        }
+        if (newPassword.length < 6) {
+          throw new AppServiceError("VALIDATION", "Kata sandi baru minimal 6 karakter.");
+        }
+        store.credentials[normalized] = newPassword;
+        commit();
+        return { ok: true };
+      },
+      async getEmailVerificationStatus() {
+        const user = currentUser();
+        if (!user) return null;
+        return {
+          email: user.email,
+          emailVerified: user.emailVerified ?? true,
+          emailVerifiedAt: user.emailVerifiedAt ?? now(),
+          hasPendingCode: false,
+          pendingExpiresAt: null,
+          canResendAt: now(),
+        };
+      },
+      async verifyEmailByCode() {
+        const user = requireUser();
+        user.emailVerified = true;
+        user.emailVerifiedAt = now();
+        commit();
+        return { verified: true, user };
+      },
+      async verifyEmailByToken() {
+        const user = requireUser();
+        user.emailVerified = true;
+        user.emailVerifiedAt = now();
+        commit();
+        return { verified: true, user };
+      },
+      async resendVerificationEmail() {
+        return {
+          sent: true,
+          expiresAt: now() + 15 * 60 * 1000,
+          cooldownSeconds: 60,
+          deliveryMode: "demo",
+          notice: "Mode Demo: akun fixture sudah berstatus terverifikasi.",
+        };
+      },
+      getLastAuthNotice() {
+        return null;
       },
     },
     profiles: {

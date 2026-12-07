@@ -37,7 +37,7 @@ export default function RegisterBuyerPage() {
     setError(null);
     try {
       await api.auth.signUpBuyer({ name, email, phone, password });
-      router.push("/buyer/onboarding");
+      router.push(isMock ? "/buyer/onboarding" : "/verifikasi-email?from=register");
     } catch (err) {
       const normalized =
         err instanceof AppServiceError ? err : toServiceError(err);

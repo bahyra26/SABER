@@ -411,7 +411,22 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 sm:p-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 sm:p-6">
+        {!isMock && sessionUser.emailVerified === false && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <span>
+              Alamat email <strong>{sessionUser.email}</strong> belum diverifikasi. Masukkan kode OTP 6 digit dari kotak masuk Anda.
+            </span>
+            <Link
+              href="/verifikasi-email"
+              className="inline-flex min-h-9 items-center rounded-md bg-amber-900 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 dark:bg-amber-300 dark:text-zinc-950"
+            >
+              Verifikasi Email
+            </Link>
+          </div>
+        )}
+        {children}
+      </main>
     </div>
   );
 }

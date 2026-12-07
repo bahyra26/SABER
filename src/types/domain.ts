@@ -77,6 +77,8 @@ export type UserVM = {
   role: Role;
   name: string;
   email: string;
+  emailVerified?: boolean;
+  emailVerifiedAt?: number | null;
   phone?: string;
   avatarUrl?: string;
   profileCompleted: boolean;
@@ -94,6 +96,33 @@ export type UserVM = {
   description?: string;
   materialInterests?: MaterialCategory[];
   suspensionReason?: string;
+};
+
+export type EmailVerificationStatusVM = {
+  email: string;
+  emailVerified: boolean;
+  emailVerifiedAt: number | null;
+  hasPendingCode: boolean;
+  pendingExpiresAt: number | null;
+  canResendAt: number;
+};
+
+export type EmailVerificationDeliveryVM = {
+  sent: boolean;
+  expiresAt: number;
+  cooldownSeconds: number;
+  deliveryMode: "resend" | "demo";
+  demoCode?: string;
+  demoToken?: string;
+  notice?: string;
+};
+
+export type AuthDeliveryNotice = {
+  email?: string;
+  deliveryMode?: "resend" | "demo";
+  demoCode?: string;
+  demoToken?: string;
+  notice?: string;
 };
 
 export type PublicSellerVM = {
@@ -389,12 +418,28 @@ export class AppServiceError extends Error implements ServiceError {
   }
 }
 
+export function cleanBackendErrorMessage(raw: string): string {
+  const convexIdx = raw.lastIndexOf("Uncaught ConvexError:");
+  if (convexIdx !== -1) {
+    const after = raw.slice(convexIdx + "Uncaught ConvexError:".length).trim();
+    const firstLine = after.split(/\r?\n/)[0]?.trim() ?? after;
+    return firstLine.replace(/^["']|["']$/g, "") || raw;
+  }
+  const errIdx = raw.lastIndexOf("Uncaught Error:");
+  if (errIdx !== -1) {
+    const after = raw.slice(errIdx + "Uncaught Error:".length).trim();
+    const firstLine = after.split(/\r?\n/)[0]?.trim() ?? after;
+    return firstLine || raw;
+  }
+  return raw;
+}
+
 export function toServiceError(error: unknown): ServiceError {
   if (error instanceof AppServiceError) {
     return { code: error.code, message: error.message, fieldErrors: error.fieldErrors };
   }
   if (error instanceof Error) {
-    return { code: "UNKNOWN", message: error.message };
+    return { code: "UNKNOWN", message: cleanBackendErrorMessage(error.message) };
   }
   return { code: "UNKNOWN", message: "Terjadi kesalahan yang tidak diketahui." };
 }

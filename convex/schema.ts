@@ -74,6 +74,17 @@ export default defineSchema({
     onboarded: v.boolean(),
     emailVerified: v.optional(v.boolean()),
     emailVerifiedAt: v.optional(v.number()),
+    buyerType: v.optional(
+      v.union(
+        v.literal("individu"),
+        v.literal("umkm"),
+        v.literal("perajin"),
+        v.literal("industri"),
+        v.literal("komunitas"),
+      ),
+    ),
+    address: v.optional(v.string()),
+    businessName: v.optional(v.string()),
     buyerInterests: v.optional(v.array(saberCategory)),
     isDemoAccount: v.optional(v.boolean()),
     demoKey: v.optional(v.string()),
@@ -96,6 +107,21 @@ export default defineSchema({
     .index("by_expiresAt", ["expiresAt"]),
 
   emailVerifications: defineTable({
+    userId: v.id("users"),
+    email: v.string(),
+    codeHash: v.string(),
+    tokenHash: v.string(),
+    expiresAt: v.number(),
+    attempts: v.number(),
+    usedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_email", ["email"])
+    .index("by_tokenHash", ["tokenHash"])
+    .index("by_expiresAt", ["expiresAt"]),
+
+  passwordResets: defineTable({
     userId: v.id("users"),
     email: v.string(),
     codeHash: v.string(),

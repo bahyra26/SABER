@@ -13,7 +13,10 @@ import {
 } from "react";
 import type { AppApi, DataMode } from "@/lib/api/contracts";
 import { createMockApi } from "@/lib/api/mock-adapter";
-import { createRealApi } from "@/lib/api/real-adapter";
+import {
+  createRealApi,
+  getStoredRealSellerVerifiedUserId,
+} from "@/lib/api/real-adapter";
 import { roleLabels } from "@/lib/utils/format";
 import {
   createInitialMockStore,
@@ -46,14 +49,26 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({
   children,
   canUseMock,
+  hasConvexBackend = false,
 }: {
   children: ReactNode;
   canUseMock: boolean;
+  hasConvexBackend?: boolean;
 }) {
+  const defaultMode: DataMode = hasConvexBackend
+    ? "real"
+    : canUseMock
+      ? "mock"
+      : "real";
+
   const [store, setStore] = useState<MockStoreState>(() => createInitialMockStore());
-  const [mode, setModeState] = useState<DataMode>(canUseMock ? "mock" : "real");
-  const [hydrated, setHydrated] = useState(!canUseMock);
+  const [mode, setModeState] = useState<DataMode>(defaultMode);
+  const [mockHydrated, setMockHydrated] = useState(!canUseMock);
+  const [realHydrated, setRealHydrated] = useState(!hasConvexBackend);
+  const [realSessionUser, setRealSessionUser] = useState<UserVM | null>(null);
+  const [realSellerVerifiedUserId, setRealSellerVerifiedUserId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [realRefreshTick, setRealRefreshTick] = useState(0);
 
   const persistSnapshot = useCallback(
     (targetStore: MockStoreState) => {
@@ -71,6 +86,7 @@ export function AppProvider({
   const bumpRevision = useCallback(() => {
     persistSnapshot(store);
     setRevision((n) => n + 1);
+    setRealRefreshTick((n) => n + 1);
   }, [persistSnapshot, store]);
 
   useEffect(() => {
@@ -96,7 +112,7 @@ export function AppProvider({
         setStore(createInitialMockStore());
       }
       setRevision((n) => n + 1);
-      setHydrated(true);
+      setMockHydrated(true);
     });
     return () => {
       cancelled = true;
@@ -113,6 +129,9 @@ export function AppProvider({
         // Ignore storage write failures.
       }
       setRevision((n) => n + 1);
+      if (next === "real") {
+        setRealRefreshTick((n) => n + 1);
+      }
     },
     [canUseMock],
   );
@@ -141,24 +160,63 @@ export function AppProvider({
     });
   }, [canUseMock, store, persistSnapshot]);
 
-  const realApi = useMemo(() => createRealApi(), []);
+  const realApi = useMemo(
+    () =>
+      createRealApi({
+        onUserChange: (user) => {
+          setRealSessionUser(user);
+          setRealSellerVerifiedUserId(getStoredRealSellerVerifiedUserId());
+          setRealHydrated(true);
+        },
+        onMutate: () => {
+          setRealSellerVerifiedUserId(getStoredRealSellerVerifiedUserId());
+          setRealRefreshTick((n) => n + 1);
+          setRevision((n) => n + 1);
+        },
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    if (isMock) return;
+    let active = true;
+    void (async () => {
+      try {
+        const user = await realApi.auth.me();
+        if (!active) return;
+        setRealSessionUser(user);
+        setRealSellerVerifiedUserId(getStoredRealSellerVerifiedUserId());
+      } catch {
+        if (!active) return;
+        setRealSessionUser(null);
+      } finally {
+        if (active) setRealHydrated(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isMock, realApi, realRefreshTick]);
+
   const activeApi = isMock && mockApi ? mockApi : realApi;
+  const hydrated = isMock ? mockHydrated : realHydrated && mockHydrated;
 
   const sessionUser = useMemo(() => {
     void revision;
-    if (!isMock || !hydrated) return null;
+    if (!hydrated) return null;
+    if (!isMock) return realSessionUser;
     if (!store.currentUserId) return null;
     return store.users.find((u) => u.id === store.currentUserId) ?? null;
-  }, [isMock, hydrated, revision, store]);
+  }, [isMock, hydrated, revision, store, realSessionUser]);
 
   const sellerSessionVerified = useMemo(() => {
     void revision;
-    if (!isMock || !hydrated || !sessionUser) return false;
-    return (
-      sessionUser.role === "seller" &&
-      store.sellerSessionVerifiedForUserId === sessionUser.id
-    );
-  }, [isMock, hydrated, revision, sessionUser, store]);
+    if (!hydrated || !sessionUser || sessionUser.role !== "seller") return false;
+    if (!isMock) {
+      return realSellerVerifiedUserId === sessionUser.id;
+    }
+    return store.sellerSessionVerifiedForUserId === sessionUser.id;
+  }, [isMock, hydrated, revision, sessionUser, store, realSellerVerifiedUserId]);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -213,7 +271,7 @@ function DevModeBar() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded border border-zinc-400 bg-white px-1.5 py-0.5 font-mono font-semibold dark:border-zinc-600 dark:bg-zinc-800">
-            {ctx.isMock ? "DEMO / MOCK DATA" : "REAL / CONVEX MODE"}
+            {ctx.isMock ? "DEMO / MOCK DATA" : "REAL / CONVEX LIVE"}
           </span>
           <span className="text-zinc-700 dark:text-zinc-300">
             {ctx.sessionUser
@@ -227,7 +285,7 @@ function DevModeBar() {
             onClick={() => ctx.setMode(ctx.isMock ? "real" : "mock")}
             className="rounded border border-zinc-400 bg-white px-2 py-0.5 hover:bg-zinc-200 dark:border-zinc-600 dark:bg-zinc-800 dark:hover:bg-zinc-700"
           >
-            {ctx.isMock ? "Pindah ke Mode Real" : "Kembali ke Mock Demo"}
+            {ctx.isMock ? "Pindah ke Mode Real (Convex)" : "Coba Mode Mock Demo"}
           </button>
           {ctx.isMock && (
             <button

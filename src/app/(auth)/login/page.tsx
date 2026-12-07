@@ -75,7 +75,11 @@ export default function LoginPage() {
             >
               Beranda SABER
             </Link>
-            {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
+            {isMock ? (
+              <Badge tone="warning">DEMO / MOCK DATA</Badge>
+            ) : (
+              <Badge tone="success">Convex Cloud Aktif</Badge>
+            )}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">Login Pembeli (Buyer)</h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
@@ -123,8 +127,12 @@ export default function LoginPage() {
         )}
 
         {!isMock && (
-          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            Mode Real aktif: autentikasi produksi memerlukan penyedia identitas Convex yang terhubung.
+          <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            Autentikasi akun dan database Convex Cloud aktif. Masuk dengan email terdaftar atau{" "}
+            <Link href="/register/buyer" className="font-semibold underline underline-offset-2">
+              daftar akun baru dengan verifikasi email
+            </Link>
+            .
           </div>
         )}
 

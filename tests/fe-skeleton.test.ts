@@ -22,7 +22,7 @@ import {
   evaluateAdminSafetyVerdict,
 } from "../src/lib/policy/mock-revised-policy";
 import { createInitialMockStore } from "../src/mocks/store";
-import { AppServiceError } from "../src/types/domain";
+import { AppServiceError, cleanBackendErrorMessage } from "../src/types/domain";
 
 const HOUR_MS = 3_600_000;
 
@@ -1245,4 +1245,14 @@ test("AI Upcycling chatbot context builder, payload validator, and safety guardr
   assert(visionPrompt.includes("Tersedia 1 foto asli barang"));
   assert(visionPrompt.includes("Biaya bahan baku nyata"));
   assert.equal(sanitizeNoEmDash("Cepat — praktis"), "Cepat  -  praktis");
+});
+
+test("cleanBackendErrorMessage extracts clean Indonesian ConvexError text", () => {
+  const raw =
+    "[CONVEX M(auth:login)] [Request ID: 1234abcd] Server Error\nUncaught ConvexError: Email atau kata sandi salah.\n    at handler (convex/auth.ts:397)";
+  assert.equal(cleanBackendErrorMessage(raw), "Email atau kata sandi salah.");
+  assert.equal(
+    cleanBackendErrorMessage("Pesan biasa tanpa prefix"),
+    "Pesan biasa tanpa prefix",
+  );
 });

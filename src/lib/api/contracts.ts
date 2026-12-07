@@ -14,12 +14,15 @@ import type { MaterialCategory } from "../materials";
 import type {
   AdminDashboardVM,
   AuditLogVM,
+  AuthDeliveryNotice,
   BuyerType,
   CartVM,
   Category,
   CheckoutDraftVM,
   DeliveryMethod,
   DeliveryOptionVM,
+  EmailVerificationDeliveryVM,
+  EmailVerificationStatusVM,
   ImpactPeriod,
   ImpactSummary,
   ListingStatus,
@@ -185,7 +188,19 @@ export interface AppApi {
     verifySellerSession(email: string, password: string): Promise<UserVM>;
     signInAdmin(email: string, password: string): Promise<UserVM>;
     signOut(): Promise<void>;
-    requestPasswordReset(email: string): Promise<{ message: string }>;
+    requestPasswordReset(email: string): Promise<{ message: string; deliveryMode?: "resend" | "demo"; demoCode?: string }>;
+    confirmPasswordReset(input: {
+      token?: string;
+      email?: string;
+      code?: string;
+      newPassword: string;
+    }): Promise<{ ok: boolean }>;
+    changePassword(currentPassword: string, newPassword: string): Promise<{ ok: boolean }>;
+    getEmailVerificationStatus(): Promise<EmailVerificationStatusVM | null>;
+    verifyEmailByCode(code: string, email?: string): Promise<{ verified: boolean; user: UserVM }>;
+    verifyEmailByToken(token: string): Promise<{ verified: boolean; user: UserVM }>;
+    resendVerificationEmail(email?: string): Promise<EmailVerificationDeliveryVM>;
+    getLastAuthNotice(): AuthDeliveryNotice | null;
   };
   profiles: {
     completeSellerProfile(input: SellerOnboardingInput): Promise<UserVM>;
