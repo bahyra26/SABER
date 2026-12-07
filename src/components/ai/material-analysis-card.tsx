@@ -78,7 +78,9 @@ export function MaterialAnalysisCard({
       ? state.progressText
       : isRed
         ? "Terindikasi bahan berbahaya / B3. Pengajuan ditahan dan tidak boleh dipublikasikan."
-        : messages[decision?.status ?? state.status];
+        : isVisualUnsupported && !result
+          ? "Objek pada foto tidak terdeteksi pasti dalam 5 kategori SABER. Wajib evaluasi manual oleh admin."
+          : messages[decision?.status ?? state.status];
 
   const mergedBlockedReasons = Array.from(
     new Set([
@@ -168,7 +170,7 @@ export function MaterialAnalysisCard({
         </div>
       )}
 
-      {!isRed && !inconsistent && (uncertainPhoto || isVisualUnsupported) && result && (
+      {!isRed && !inconsistent && (uncertainPhoto || isVisualUnsupported) && (
         <div
           role="alert"
           className="space-y-1 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
@@ -184,8 +186,8 @@ export function MaterialAnalysisCard({
             </ul>
           ) : (
             <p className="text-xs">
-              {(result.uncertainPhotoIndices ?? []).length > 0
-                ? `${(result.uncertainPhotoIndices ?? []).map((idx) => `Foto ${idx + 1}`).join(", ")} memiliki skor rendah atau meragukan (bisa jadi benda di luar 5 kategori atau foto kurang jelas).`
+              {(result?.uncertainPhotoIndices ?? []).length > 0
+                ? `${(result?.uncertainPhotoIndices ?? []).map((idx) => `Foto ${idx + 1}`).join(", ")} memiliki skor rendah atau meragukan (bisa jadi benda di luar 5 kategori atau foto kurang jelas).`
                 : "Foto memiliki skor rendah atau meragukan."}{" "}
               Kategori tidak diisi otomatis dan wajib diperiksa manual oleh admin.
             </p>
@@ -193,7 +195,7 @@ export function MaterialAnalysisCard({
         </div>
       )}
 
-      {!isRed && partialError && (
+      {!isRed && partialError && !isVisualUnsupported && (
         <p
           role="alert"
           className="rounded-lg border border-amber-400 bg-amber-50 p-2.5 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
@@ -208,6 +210,57 @@ export function MaterialAnalysisCard({
             ? "Semua foto terdeteksi konsisten dan lolos skrining B3 visual maupun teks. Indikator admin akan tampil Aman jika bukti tetap lengkap."
             : "Foto terdeteksi konsisten dan tidak ada tanda B3 visual. Lengkapi deklarasi risiko, waktu produksi, dan detail kondisi agar indikator admin berstatus Aman."}
         </p>
+      )}
+
+      {showPerPhotoList && (
+        <details open={isRed || inconsistent || uncertainPhoto || isVisualUnsupported || partialError}>
+          <summary className="text-sm font-medium">
+            Lihat hasil AI & skrining visual per foto ({photoEntries.length} foto)
+          </summary>
+          <ul className="mt-2 space-y-1.5 text-xs">
+            {photoEntries.map((entry) => {
+              const visualVerdict = entry.visualSafety?.verdict;
+              const entryHazard = visualVerdict === "hazardous_b3";
+              const entryUnsupported = visualVerdict === "uncertain_or_unsupported";
+              const differs =
+                result !== null &&
+                entry.status !== "error" &&
+                entry.predictedCategory !== result.predictedCategory;
+              const entryUncertain = entry.status === "needs_review";
+              const flaggedYellow =
+                !entryHazard && (entry.status === "error" || differs || entryUncertain || entryUnsupported);
+              const detectedObj = entry.visualSafety?.detectedObject;
+              return (
+                <li
+                  key={`${entry.photoIndex}-${entry.photoLabel}`}
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 ${
+                    entryHazard
+                      ? "border-red-400 bg-red-50 text-red-900 dark:border-red-700 dark:bg-red-950/50 dark:text-red-100"
+                      : flaggedYellow
+                        ? "border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+                        : "border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100"
+                  }`}
+                >
+                  <span className="font-medium">
+                    {entry.photoLabel}
+                    {detectedObj ? ` (${detectedObj})` : ""}
+                  </span>
+                  <span>
+                    {entryHazard
+                      ? "Merah: Terindikasi B3 / Berbahaya"
+                      : entryUnsupported
+                        ? "Kuning: Di luar 5 kategori / tidak pasti · Wajib evaluasi manual"
+                        : entry.status === "error"
+                          ? `Tidak terdeteksi (${entry.code}) · Wajib evaluasi manual`
+                          : entryUncertain
+                            ? `Tidak terdeteksi pasti (${categoryNames[entry.predictedCategory]} ${(entry.confidence * 100).toFixed(1)}%) · Wajib evaluasi manual`
+                            : `${categoryNames[entry.predictedCategory]} (${(entry.confidence * 100).toFixed(1)}%)${differs ? " · Berbeda dari foto lain" : " · Terdeteksi"}`}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
       )}
 
       {result && (
@@ -233,56 +286,6 @@ export function MaterialAnalysisCard({
             </>
           )}
 
-          {showPerPhotoList && (
-            <details open={isRed || inconsistent || uncertainPhoto || isVisualUnsupported || partialError}>
-              <summary className="font-medium">
-                Lihat hasil AI & skrining visual per foto ({photoEntries.length} foto)
-              </summary>
-              <ul className="mt-2 space-y-1.5 text-xs">
-                {photoEntries.map((entry) => {
-                  const visualVerdict = entry.visualSafety?.verdict;
-                  const entryHazard = visualVerdict === "hazardous_b3";
-                  const entryUnsupported = visualVerdict === "uncertain_or_unsupported";
-                  const differs =
-                    entry.status !== "error" &&
-                    entry.predictedCategory !== result.predictedCategory;
-                  const entryUncertain = entry.status === "needs_review";
-                  const flaggedYellow =
-                    !entryHazard && (entry.status === "error" || differs || entryUncertain || entryUnsupported);
-                  const detectedObj = entry.visualSafety?.detectedObject;
-                  return (
-                    <li
-                      key={`${entry.photoIndex}-${entry.photoLabel}`}
-                      className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 ${
-                        entryHazard
-                          ? "border-red-400 bg-red-50 text-red-900 dark:border-red-700 dark:bg-red-950/50 dark:text-red-100"
-                          : flaggedYellow
-                            ? "border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
-                            : "border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100"
-                      }`}
-                    >
-                      <span className="font-medium">
-                        {entry.photoLabel}
-                        {detectedObj ? ` (${detectedObj})` : ""}
-                      </span>
-                      <span>
-                        {entryHazard
-                          ? "Merah: Terindikasi B3 / Berbahaya"
-                          : entry.status === "error"
-                            ? `Tidak terdeteksi (${entry.code}) · Wajib evaluasi manual`
-                            : entryUnsupported
-                              ? "Kuning: Di luar 5 kategori / tidak pasti · Wajib evaluasi manual"
-                              : entryUncertain
-                                ? `Tidak terdeteksi pasti (${categoryNames[entry.predictedCategory]} ${(entry.confidence * 100).toFixed(1)}%) · Wajib evaluasi manual`
-                                : `${categoryNames[entry.predictedCategory]} (${(entry.confidence * 100).toFixed(1)}%)${differs ? " · Berbeda dari foto lain" : " · Terdeteksi"}`}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </details>
-          )}
-
           {!isRed && (
             <details>
               <summary>Lihat skor rata-rata per kategori</summary>
@@ -298,8 +301,12 @@ export function MaterialAnalysisCard({
           )}
 
           <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            ONNX ({result.provider.toUpperCase()}, {result.inferenceMs.toFixed(0)} ms)
-            {visualSafetySummary?.sources.includes("gemini_vision") ? " + Gemini Vision" : ""}
+            {result.provider === "gemini"
+              ? `Gemini Vision (${result.inferenceMs.toFixed(0)} ms)`
+              : `ONNX (${result.provider.toUpperCase()}, ${result.inferenceMs.toFixed(0)} ms)`}
+            {result.provider !== "gemini" && visualSafetySummary?.sources.includes("gemini_vision")
+              ? " + Gemini Vision"
+              : ""}
             {visualSafetySummary?.sources.includes("onnx_safety_v1") ? " + ONNX Safety Screening" : ""}
           </p>
 

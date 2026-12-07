@@ -5,6 +5,7 @@ import { createRealApi } from "../src/lib/api/real-adapter";
 import {
   aggregatePhotoAnalyses,
   assessClassification,
+  buildGeminiFallbackScores,
   mergeVisualSafety,
 } from "../src/lib/ai/classification-policy";
 import {
@@ -1098,4 +1099,59 @@ test("visual B3 screening (ONNX safety-screening-v1 + Gemini Vision) blocks haza
     () => api.admin.approveMaterial({ materialId: submittedB3Photo.id }),
     (err: unknown) => err instanceof AppServiceError && err.code === "POLICY_BLOCKED",
   );
+});
+
+test("Gemini-only production fallback produces valid normalized scores and preserves B3/unsupported verdicts", () => {
+  const scores = buildGeminiFallbackScores("paper", 0.92);
+  assert.equal(scores.length, 5);
+  assert.equal(scores[0].category, "paper");
+  assert.equal(scores[0].confidence, 0.92);
+  const sum = scores.reduce((acc, item) => acc + item.confidence, 0);
+  assert(Math.abs(sum - 1) <= 1e-4);
+
+  const safeResult = aggregatePhotoAnalyses([
+    {
+      photoIndex: 0,
+      photoLabel: "Foto utama",
+      status: "completed",
+      predictedCategory: "paper",
+      confidence: scores[0].confidence,
+      scores,
+      provider: "gemini",
+      inferenceMs: 650,
+      visualSafety: {
+        verdict: "safe_candidate",
+        hazardKeys: [],
+        detectedObject: "Potongan kardus bersih",
+        reason: "Kardus bersih layak olah.",
+        sources: ["gemini_vision"],
+        suggestedCategory: "paper",
+        confidence: 0.92,
+      },
+    },
+  ]);
+  assert.equal(safeResult.status, "completed");
+  assert.equal(safeResult.provider, "gemini");
+  assert.equal(assessClassification(safeResult).status, "completed");
+
+  const hazardOnlyResult = aggregatePhotoAnalyses([
+    {
+      photoIndex: 0,
+      photoLabel: "Foto utama",
+      status: "error",
+      code: "model_unavailable",
+      visualSafety: {
+        verdict: "hazardous_b3",
+        hazardKeys: ["hazardous_chemical_b3"],
+        detectedObject: "Baterai bekas",
+        reason: "Terindikasi baterai B3.",
+        sources: ["gemini_vision"],
+        suggestedCategory: "unknown",
+        confidence: 0.97,
+      },
+    },
+  ]);
+  assert.equal(hazardOnlyResult.consistency, "hazardous_photo");
+  assert.equal(hazardOnlyResult.visualSafetySummary?.verdict, "hazardous_b3");
+  assert.equal(assessClassification(hazardOnlyResult).reason, "hazardous_photo");
 });

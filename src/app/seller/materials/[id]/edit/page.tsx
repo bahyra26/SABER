@@ -59,7 +59,7 @@ function EditMaterialContent() {
         backHref={`/seller/materials/${item.id}`}
         backLabel="Detail Material"
       />
-      <SellerMaterialForm aiEnabled={process.env.NODE_ENV === "development"} existingMaterial={item} />
+      <SellerMaterialForm aiEnabled existingMaterial={item} />
     </div>
   );
 }

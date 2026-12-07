@@ -19,7 +19,7 @@ export const analysis = v.union(
     predictedCategory: category,
     confidence: v.number(),
     scores: v.array(v.object({ category, confidence: v.number() })),
-    provider: v.union(v.literal("wasm"), v.literal("webgpu")),
+    provider: v.union(v.literal("wasm"), v.literal("webgpu"), v.literal("gemini")),
     inferenceMs: v.number(),
     analyzedAt: v.number(),
   }),

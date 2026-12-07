@@ -59,7 +59,7 @@ export type PhotoAnalysisEntry = {
   predictedCategory: MaterialCategory;
   confidence: number;
   scores: { category: MaterialCategory; confidence: number }[];
-  provider: "webgpu" | "wasm";
+  provider: "webgpu" | "wasm" | "gemini";
   inferenceMs: number;
 } | {
   status: "error";
@@ -279,7 +279,7 @@ export type AggregatedMaterialAnalysis = {
   predictedCategory: MaterialCategory;
   confidence: number;
   scores: { category: MaterialCategory; confidence: number }[];
-  provider: "webgpu" | "wasm";
+  provider: "webgpu" | "wasm" | "gemini";
   inferenceMs: number;
   photoCount?: number;
   photoAnalyses?: PhotoAnalysisEntry[];
@@ -293,6 +293,32 @@ export type AggregatedMaterialAnalysis = {
   photoAnalyses?: PhotoAnalysisEntry[];
   consistency?: MultiPhotoConsistency;
 });
+
+export function buildGeminiFallbackScores(
+  predictedCategory: MaterialCategory,
+  rawConfidence?: number,
+  modelVersion: MaterialModelVersion = materialModelVersion,
+): { category: MaterialCategory; confidence: number }[] {
+  const categories = materialModelCategories[modelVersion];
+  const topConfidence = Number(
+    Math.max(0.5, Math.min(0.98, Number.isFinite(rawConfidence) ? (rawConfidence as number) : 0.85)).toFixed(4),
+  );
+  const others = categories.filter((c) => c !== predictedCategory);
+  const perOther = Number(((1 - topConfidence) / Math.max(1, others.length)).toFixed(4));
+  const scores: { category: MaterialCategory; confidence: number }[] = [
+    { category: predictedCategory, confidence: topConfidence },
+  ];
+  let running = topConfidence;
+  others.forEach((category, idx) => {
+    const val =
+      idx === others.length - 1
+        ? Number(Math.max(0, 1 - running).toFixed(4))
+        : perOther;
+    running += val;
+    scores.push({ category, confidence: val });
+  });
+  return scores.sort((a, b) => b.confidence - a.confidence);
+}
 
 export function aggregatePhotoAnalyses(
   entries: readonly PhotoAnalysisEntry[],
@@ -423,9 +449,11 @@ export function aggregatePhotoAnalyses(
   });
 
   const totalInferenceMs = valid.reduce((acc, item) => acc + item.inferenceMs, 0);
-  const provider: "webgpu" | "wasm" = valid.every((item) => item.provider === "webgpu")
-    ? "webgpu"
-    : "wasm";
+  const provider: "webgpu" | "wasm" | "gemini" = valid.every((item) => item.provider === "gemini")
+    ? "gemini"
+    : valid.every((item) => item.provider === "webgpu")
+      ? "webgpu"
+      : "wasm";
 
   return {
     status: decision.status,

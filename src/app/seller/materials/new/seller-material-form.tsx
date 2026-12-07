@@ -32,6 +32,7 @@ import {
   MANDATORY_SELLER_DECLARATION_TEXT,
   MOCK_REVISED_POLICY_CONFIG,
   REVISED_BLACKLIST_ITEMS,
+  detectProhibitedHazardSignals,
   evaluateRevisedPolicyOverlay,
 } from "@/lib/policy/mock-revised-policy";
 import {
@@ -437,6 +438,15 @@ function MaterialForm({
 
   const anyBlacklistConfirmed = Object.values(blacklistChecklist).some((v) => v === "present");
   const anyRiskConfirmed = Object.values(risks).some((v) => v === "true");
+  const textHazardDetected =
+    detectProhibitedHazardSignals({
+      name: title,
+      subtype: materialName,
+      description,
+      conditionNote: condition,
+      origin: originUnknown ? null : origin,
+    }).length > 0;
+  const nonVisualPolicyBlocked = anyBlacklistConfirmed || anyRiskConfirmed || textHazardDetected;
 
   function jumpToSection(sectionId: string) {
     if (typeof document === "undefined") return;
@@ -492,8 +502,8 @@ function MaterialForm({
       status: "loading_model",
       progressText:
         targets.length > 1
-          ? `Memuat model untuk analisis ${targets.length} foto...`
-          : "Memuat model di perangkat...",
+          ? `Menyiapkan analisis ${targets.length} foto...`
+          : "Menyiapkan analisis foto...",
     });
     const revision = categoryRevision.current;
     try {
@@ -508,8 +518,8 @@ function MaterialForm({
               status: "loading_model",
               progressText:
                 total > 1
-                  ? `Memuat model untuk analisis ${total} foto...`
-                  : "Memuat model di perangkat...",
+                  ? `Menyiapkan analisis ${total} foto...`
+                  : "Menyiapkan analisis foto...",
             });
           } else {
             setAnalysis({
@@ -535,7 +545,7 @@ function MaterialForm({
           result.consistency !== "inconsistent" &&
           result.consistency !== "partial_error" &&
           result.consistency !== "hazardous_photo" &&
-          policyPreview.status !== "blocked" &&
+          !nonVisualPolicyBlocked &&
           !categoryLocked &&
           revision === categoryRevision.current
         ) {
@@ -1666,7 +1676,7 @@ function MaterialForm({
                 <span className="font-semibold">
                   Pratinjau Masa Tayang &amp; Pengiriman Otomatis (Read-Only)
                 </span>
-                <Badge tone="warning">Simulasi Aturan Demo — Otoritas Server</Badge>
+                <Badge tone="warning">Simulasi Aturan Demo (Otoritas Server)</Badge>
               </div>
               <dl className="grid gap-2 sm:grid-cols-2">
                 <div>

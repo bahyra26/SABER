@@ -6,6 +6,7 @@ import {
 import {
   aggregatePhotoAnalyses,
   assessClassification,
+  buildGeminiFallbackScores,
   type AggregatedMaterialAnalysis,
   type PhotoAnalysisEntry,
   type PhotoVisualSafety,
@@ -29,7 +30,8 @@ type Loaded = {
 let loaded: Promise<Loaded> | undefined;
 let inferenceQueue: Promise<unknown> = Promise.resolve();
 type CachedPhotoResult =
-  | Omit<Extract<PhotoAnalysisEntry, { status: "completed" | "needs_review" }>, "photoIndex" | "photoLabel">;
+  | Omit<Extract<PhotoAnalysisEntry, { status: "completed" | "needs_review" }>, "photoIndex" | "photoLabel">
+  | Omit<Extract<PhotoAnalysisEntry, { status: "error" }>, "photoIndex" | "photoLabel">;
 const photoEntryCache = new WeakMap<File, CachedPhotoResult>();
 
 export type { PhotoAnalysisEntry, PhotoVisualSafety, VisualSafetySummary };
@@ -211,32 +213,86 @@ export async function analyzeMaterialPhotos(
         continue;
       }
     }
-    if (i === 0) {
+    if (i === 0 && experimentalModelEnabled) {
       onProgress({ stage: "loading_model", current: 1, total: files.length });
     } else {
       onProgress({ stage: "analyzing", current: i + 1, total: files.length });
     }
-    const [single, visualSafety] = await Promise.all([
-      analyzeMaterial(
-        target.file,
-        () => {
-          if (!signal.aborted) {
-            onProgress({ stage: "analyzing", current: i + 1, total: files.length });
-          }
-        },
-        signal,
-      ),
-      screenPhotoVisualSafety(target.file, signal),
-    ]);
+    const startMs = performance.now();
+    const [single, visualSafety] = experimentalModelEnabled
+      ? await Promise.all([
+          analyzeMaterial(
+            target.file,
+            () => {
+              if (!signal.aborted) {
+                onProgress({ stage: "analyzing", current: i + 1, total: files.length });
+              }
+            },
+            signal,
+          ),
+          screenPhotoVisualSafety(target.file, signal),
+        ])
+      : [
+          {
+            status: "error" as const,
+            code: "model_unavailable" as const,
+            modelVersion: materialModelVersion,
+            analyzedAt: Date.now(),
+          },
+          await screenPhotoVisualSafety(target.file, signal),
+        ];
+    const elapsedMs = Math.max(1, performance.now() - startMs);
     signal.throwIfAborted();
     if (single.status === "error") {
-      entries.push({
-        photoIndex: target.photoIndex,
-        photoLabel: target.photoLabel,
-        status: "error",
-        code: single.code,
-        ...(visualSafety ? { visualSafety } : {}),
-      });
+      const geminiCategory = visualSafety?.suggestedCategory;
+      if (
+        visualSafety &&
+        visualSafety.verdict === "safe_candidate" &&
+        geminiCategory &&
+        geminiCategory !== "unknown"
+      ) {
+        const scores = buildGeminiFallbackScores(
+          geminiCategory,
+          visualSafety.confidence,
+          materialModelVersion,
+        );
+        const topConfidence = scores[0]?.confidence ?? 0.85;
+        const decision = assessClassification({
+          modelVersion: materialModelVersion,
+          predictedCategory: geminiCategory,
+          confidence: topConfidence,
+          scores,
+        });
+        const entryCore: CachedPhotoResult = {
+          status: decision.status,
+          predictedCategory: geminiCategory,
+          confidence: topConfidence,
+          scores,
+          provider: "gemini",
+          inferenceMs: elapsedMs,
+          visualSafety,
+        };
+        photoEntryCache.set(target.file, entryCore);
+        entries.push({
+          ...entryCore,
+          photoIndex: target.photoIndex,
+          photoLabel: target.photoLabel,
+        });
+      } else {
+        const entryCore: CachedPhotoResult = {
+          status: "error",
+          code: single.code,
+          ...(visualSafety ? { visualSafety } : {}),
+        };
+        if (visualSafety) {
+          photoEntryCache.set(target.file, entryCore);
+        }
+        entries.push({
+          ...entryCore,
+          photoIndex: target.photoIndex,
+          photoLabel: target.photoLabel,
+        });
+      }
     } else {
       const entryCore: CachedPhotoResult = {
         status: single.status,
