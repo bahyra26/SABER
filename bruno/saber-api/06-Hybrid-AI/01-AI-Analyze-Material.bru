@@ -1,0 +1,23 @@
+meta {
+  name: AI Analyze Material (Hybrid Gemini / ONNX / Fallback)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/ai/analyze
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{sellerToken}}
+}
+
+body:json {
+  {
+    "sellerTitle": "Lembaran Kardus Kraft 2-Ply Bersih Sisa Potong",
+    "sellerDescription": "Kardus kering hasil sisa potong percetakan UMKM, bebas bahan kimia dan bebas jamur.",
+    "sellerHintCategory": "kardus"
+  }
+}

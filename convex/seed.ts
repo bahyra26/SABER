@@ -746,6 +746,8 @@ async function runSeed(ctx: MutationCtx) {
         city: item.city,
         whatsapp: item.whatsapp,
         onboarded: true,
+        emailVerified: true,
+        emailVerifiedAt: now - 14 * DAY_MS,
         buyerInterests: item.buyerInterests ?? [],
         isDemoAccount: true,
         demoKey: item.demoKey,

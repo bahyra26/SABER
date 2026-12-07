@@ -1,0 +1,23 @@
+meta {
+  name: Admin Reject Listing
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/admin/moderate
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "listingId": "{{pendingListingId}}",
+    "decision": "reject",
+    "reason": "Ditolak karena terindikasi kontaminasi bahan berbahaya (B3) sesuai daftar terlarang."
+  }
+}

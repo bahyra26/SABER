@@ -1,9 +1,16 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import { saberCategory } from "./lib/validators";
 import {
+  EMAIL_MAX_ATTEMPTS,
+  EMAIL_RESEND_COOLDOWN_MS,
+  EMAIL_VERIFICATION_TTL_MS,
   cleanOptionalText,
   cleanRequiredText,
+  constantTimeEqualHex,
+  generateOtpCode,
   generateRawToken,
   getSessionExpiry,
   hashPassword,
@@ -15,6 +22,65 @@ import {
   validatePassword,
   verifyPassword,
 } from "./lib/security";
+
+async function issueEmailVerification(
+  ctx: MutationCtx,
+  input: { userId: Id<"users">; email: string; name: string },
+) {
+  const now = Date.now();
+  // Invalidate any previous unused verification codes for this user
+  const existing = await ctx.db
+    .query("emailVerifications")
+    .withIndex("by_user", (q) => q.eq("userId", input.userId))
+    .collect();
+  for (const row of existing) {
+    if (!row.usedAt && row.expiresAt > now) {
+      await ctx.db.patch("emailVerifications", row._id, { usedAt: now });
+    }
+  }
+
+  const code = generateOtpCode();
+  const token = generateRawToken();
+  const [codeHash, tokenHash] = await Promise.all([
+    sha256Hex(code),
+    sha256Hex(token),
+  ]);
+  const expiresAt = now + EMAIL_VERIFICATION_TTL_MS;
+
+  await ctx.db.insert("emailVerifications", {
+    userId: input.userId,
+    email: input.email,
+    codeHash,
+    tokenHash,
+    expiresAt,
+    attempts: 0,
+    createdAt: now,
+  });
+
+  await ctx.scheduler.runAfter(0, internal.email.sendVerificationEmail, {
+    to: input.email,
+    name: input.name,
+    code,
+    token,
+    expiresInMinutes: Math.round(EMAIL_VERIFICATION_TTL_MS / 60_000),
+  });
+
+  const liveProviderConfigured = Boolean(process.env.RESEND_API_KEY);
+  return {
+    expiresAt,
+    cooldownSeconds: Math.round(EMAIL_RESEND_COOLDOWN_MS / 1000),
+    deliveryMode: liveProviderConfigured ? ("resend" as const) : ("demo" as const),
+    // Only expose code/token preview when no real email provider (Resend) is configured
+    demoVerificationPreview: liveProviderConfigured
+      ? undefined
+      : {
+          code,
+          token,
+          notice:
+            "Mode Demo (RESEND_API_KEY belum diset): gunakan kode OTP atau token ini untuk menguji verifikasi email.",
+        },
+  };
+}
 
 export const register = mutation({
   args: {
@@ -55,6 +121,7 @@ export const register = mutation({
       city,
       whatsapp,
       onboarded: false,
+      emailVerified: false,
       buyerInterests: [],
       isDemoAccount: false,
       createdAt: now,
@@ -72,11 +139,244 @@ export const register = mutation({
       createdAt: now,
     });
 
+    const verification = await issueEmailVerification(ctx, {
+      userId,
+      email,
+      name,
+    });
+
     const user = (await ctx.db.get("users", userId))!;
     return {
       sessionToken: rawToken,
       expiresAt,
       user: sanitizeUserPublic(user),
+      emailVerification: verification,
+    };
+  },
+});
+
+export const resendVerification = mutation({
+  args: {
+    sessionToken: v.optional(v.string()),
+    email: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    let user = null;
+    if (args.sessionToken) {
+      const resolved = await requireAuth(ctx, args.sessionToken);
+      user = resolved.user;
+    } else if (args.email) {
+      const email = normalizeEmail(args.email);
+      user = await ctx.db
+        .query("users")
+        .withIndex("by_email", (q) => q.eq("email", email))
+        .unique();
+      if (!user) {
+        // Return generic success to avoid email enumeration
+        return {
+          sent: true,
+          expiresAt: Date.now() + EMAIL_VERIFICATION_TTL_MS,
+          cooldownSeconds: Math.round(EMAIL_RESEND_COOLDOWN_MS / 1000),
+          deliveryMode: process.env.RESEND_API_KEY ? ("resend" as const) : ("demo" as const),
+          demoVerificationPreview: undefined,
+        };
+      }
+    } else {
+      throw new ConvexError("Diperlukan sessionToken atau email untuk mengirim verifikasi.");
+    }
+
+    if (user.emailVerified) {
+      throw new ConvexError("Email akun ini sudah terverifikasi.");
+    }
+
+    const now = Date.now();
+    const recent = await ctx.db
+      .query("emailVerifications")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .order("desc")
+      .first();
+
+    if (recent && now - recent.createdAt < EMAIL_RESEND_COOLDOWN_MS) {
+      const waitSec = Math.ceil(
+        (EMAIL_RESEND_COOLDOWN_MS - (now - recent.createdAt)) / 1000,
+      );
+      throw new ConvexError(
+        `Tunggu ${waitSec} detik sebelum meminta kode verifikasi baru.`,
+      );
+    }
+
+    const verification = await issueEmailVerification(ctx, {
+      userId: user._id,
+      email: user.email,
+      name: user.name,
+    });
+
+    return {
+      sent: true,
+      ...verification,
+    };
+  },
+});
+
+export const verifyEmailByCode = mutation({
+  args: {
+    sessionToken: v.optional(v.string()),
+    email: v.optional(v.string()),
+    code: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const cleanedCode = args.code.trim();
+    if (!/^\d{6}$/.test(cleanedCode)) {
+      throw new ConvexError("Kode verifikasi harus berupa 6 digit angka.");
+    }
+
+    let user = null;
+    if (args.sessionToken) {
+      const resolved = await requireAuth(ctx, args.sessionToken);
+      user = resolved.user;
+    } else if (args.email) {
+      const email = normalizeEmail(args.email);
+      user = await ctx.db
+        .query("users")
+        .withIndex("by_email", (q) => q.eq("email", email))
+        .unique();
+    } else {
+      throw new ConvexError("Sertakan sessionToken atau email beserta kode OTP.");
+    }
+
+    if (!user) {
+      throw new ConvexError("Kode verifikasi tidak valid atau sudah kedaluwarsa.");
+    }
+    if (user.emailVerified) {
+      return {
+        verified: true,
+        alreadyVerified: true,
+        user: sanitizeUserPublic(user),
+      };
+    }
+
+    const now = Date.now();
+    const record = await ctx.db
+      .query("emailVerifications")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .order("desc")
+      .first();
+
+    if (!record || record.usedAt || record.expiresAt <= now) {
+      throw new ConvexError(
+        "Kode verifikasi sudah kedaluwarsa atau tidak ditemukan. Silakan kirim ulang kode.",
+      );
+    }
+
+    if (record.attempts >= EMAIL_MAX_ATTEMPTS) {
+      throw new ConvexError(
+        "Batas percobaan kode OTP tercapai (5x). Silakan minta kode verifikasi baru.",
+      );
+    }
+
+    const inputHash = await sha256Hex(cleanedCode);
+    if (!constantTimeEqualHex(inputHash, record.codeHash)) {
+      await ctx.db.patch("emailVerifications", record._id, {
+        attempts: record.attempts + 1,
+      });
+      const remaining = Math.max(0, EMAIL_MAX_ATTEMPTS - (record.attempts + 1));
+      throw new ConvexError(
+        remaining > 0
+          ? `Kode verifikasi salah. Sisa percobaan: ${remaining}.`
+          : "Kode salah dan batas percobaan habis. Silakan kirim ulang kode baru.",
+      );
+    }
+
+    await ctx.db.patch("emailVerifications", record._id, { usedAt: now });
+    await ctx.db.patch("users", user._id, {
+      emailVerified: true,
+      emailVerifiedAt: now,
+      updatedAt: now,
+    });
+
+    const updatedUser = (await ctx.db.get("users", user._id))!;
+    return {
+      verified: true,
+      alreadyVerified: false,
+      verifiedAt: now,
+      user: sanitizeUserPublic(updatedUser),
+    };
+  },
+});
+
+export const verifyEmailByToken = mutation({
+  args: {
+    token: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const trimmed = args.token.trim();
+    if (trimmed.length < 16) {
+      throw new ConvexError("Token verifikasi tidak valid.");
+    }
+
+    const tokenHash = await sha256Hex(trimmed);
+    const record = await ctx.db
+      .query("emailVerifications")
+      .withIndex("by_tokenHash", (q) => q.eq("tokenHash", tokenHash))
+      .unique();
+
+    const now = Date.now();
+    if (!record || record.usedAt || record.expiresAt <= now) {
+      throw new ConvexError(
+        "Tautan verifikasi tidak valid atau sudah kedaluwarsa. Silakan kirim ulang email verifikasi.",
+      );
+    }
+
+    const user = await ctx.db.get("users", record.userId);
+    if (!user) {
+      throw new ConvexError("Akun tidak ditemukan.");
+    }
+
+    await ctx.db.patch("emailVerifications", record._id, { usedAt: now });
+    if (!user.emailVerified) {
+      await ctx.db.patch("users", user._id, {
+        emailVerified: true,
+        emailVerifiedAt: now,
+        updatedAt: now,
+      });
+    }
+
+    const updatedUser = (await ctx.db.get("users", user._id))!;
+    return {
+      verified: true,
+      verifiedAt: updatedUser.emailVerifiedAt ?? now,
+      user: sanitizeUserPublic(updatedUser),
+    };
+  },
+});
+
+export const getVerificationStatus = query({
+  args: {
+    sessionToken: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireAuth(ctx, args.sessionToken);
+    const now = Date.now();
+    const latest = await ctx.db
+      .query("emailVerifications")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .order("desc")
+      .first();
+
+    const hasPendingCode = Boolean(
+      latest && !latest.usedAt && latest.expiresAt > now && latest.attempts < EMAIL_MAX_ATTEMPTS,
+    );
+    const canResendAt = latest
+      ? Math.max(now, latest.createdAt + EMAIL_RESEND_COOLDOWN_MS)
+      : now;
+
+    return {
+      email: user.email,
+      emailVerified: Boolean(user.emailVerified),
+      emailVerifiedAt: user.emailVerifiedAt ?? null,
+      hasPendingCode,
+      pendingExpiresAt: hasPendingCode ? latest!.expiresAt : null,
+      canResendAt,
     };
   },
 });
@@ -376,6 +676,7 @@ export const listDemoAccounts = query({
       role: u.role,
       city: u.city,
       province: u.province,
+      emailVerified: Boolean(u.emailVerified),
     }));
   },
 });

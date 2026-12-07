@@ -1,0 +1,59 @@
+meta {
+  name: Seller Create & Submit Listing
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/seller/listings
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{sellerToken}}
+}
+
+body:json {
+  {
+    "title": "Potongan Kayu Pinus Kering Sisa Meja",
+    "description": "Potongan kayu pinus bersih bebas paku dan bebas cat kimia, cocok untuk rak dinding dan kerajinan.",
+    "category": "kayu",
+    "jenisBahan": "Potongan kayu pinus",
+    "condition": "kering",
+    "cleanliness": "bersih",
+    "quantity": 20,
+    "unit": "kg",
+    "minOrder": 2,
+    "pricePerUnit": 15000,
+    "province": "Jawa Tengah",
+    "city": "Jepara",
+    "pickupAddress": "Jl. Raya Tahunan KM 4, Jepara",
+    "photoUrls": [
+      "https://placehold.co/800x600/e9e8d9/24231d?text=Kayu+Pinus+SABER"
+    ],
+    "deliveryMethods": [
+      "pickup",
+      "kurir_lokal",
+      "ekspedisi_antarkota"
+    ],
+    "localShippingFeeIdr": 12000,
+    "intercityShippingFeeIdr": 25000,
+    "declaredFreeOfProhibited": true,
+    "blacklistChecklist": {
+      "kemasan_b3": "tidak_ada",
+      "limbah_medis": "tidak_ada",
+      "pembusukan_atau_jamur_berat": "tidak_ada",
+      "benda_tajam_atau_logam": "tidak_ada",
+      "bekas_kemasan_berbahaya": "tidak_ada",
+      "barang_ilegal": "tidak_ada"
+    }
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.ok && res.body.data && res.body.data.listingId) {
+    bru.setEnvVar("sellerListingId", res.body.data.listingId);
+    bru.setEnvVar("pendingListingId", res.body.data.listingId);
+  }
+}

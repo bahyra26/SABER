@@ -1,0 +1,19 @@
+meta {
+  name: Admin Audit Logs
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/admin/logs
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~targetId: {{pendingListingId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}

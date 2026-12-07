@@ -1,0 +1,18 @@
+meta {
+  name: AI Generate / Get Upcycling Ideas (Cached)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/ai/upcycling
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "listingId": "{{listingId}}",
+    "forceRefresh": false
+  }
+}

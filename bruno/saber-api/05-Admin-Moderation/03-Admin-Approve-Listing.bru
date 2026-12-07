@@ -1,0 +1,23 @@
+meta {
+  name: Admin Approve Listing
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/admin/moderate
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "listingId": "{{pendingListingId}}",
+    "decision": "approve",
+    "reason": "Foto jelas, kategori sesuai, dan lolos daftar periksa keselamatan SABER."
+  }
+}

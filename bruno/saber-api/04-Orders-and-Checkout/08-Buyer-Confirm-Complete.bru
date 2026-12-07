@@ -1,0 +1,22 @@
+meta {
+  name: Buyer Confirm Complete
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/orders/status
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{buyerToken}}
+}
+
+body:json {
+  {
+    "orderId": "{{orderId}}",
+    "action": "complete"
+  }
+}

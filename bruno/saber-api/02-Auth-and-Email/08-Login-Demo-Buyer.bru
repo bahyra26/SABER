@@ -1,0 +1,23 @@
+meta {
+  name: Login Demo Buyer
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/auth/login-demo
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "demoKey": "demo-buyer-semarang"
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.ok && res.body.data && res.body.data.sessionToken) {
+    bru.setEnvVar("buyerToken", res.body.data.sessionToken);
+  }
+}

@@ -91,6 +91,18 @@ export const cleanupExpiredSessions = internalMutation({
     for (const s of oldSessions) {
       await ctx.db.delete("sessions", s._id);
     }
-    return { deletedCount: oldSessions.length };
+
+    const oldVerifications = await ctx.db
+      .query("emailVerifications")
+      .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
+      .take(200);
+    for (const row of oldVerifications) {
+      await ctx.db.delete("emailVerifications", row._id);
+    }
+
+    return {
+      deletedSessions: oldSessions.length,
+      deletedVerifications: oldVerifications.length,
+    };
   },
 });

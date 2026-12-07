@@ -1,0 +1,15 @@
+meta {
+  name: List My Favorites
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/favorites
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{buyerToken}}
+}

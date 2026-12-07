@@ -1,0 +1,21 @@
+meta {
+  name: Preview Checkout & Shipping
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/orders/preview
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "listingId": "{{listingId}}",
+    "qty": 2,
+    "buyerProvince": "Jawa Tengah",
+    "buyerCity": "Semarang",
+    "selectedMethod": "ekspedisi_antarkota"
+  }
+}
