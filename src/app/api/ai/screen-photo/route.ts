@@ -3,7 +3,15 @@ import type { PhotoVisualSafety, VisualHazardKey, VisualSafetyVerdict } from "@/
 
 const ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"] as const;
+const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"] as const;
+
+function resolveGeminiModels(): string[] {
+  const configured = process.env.GEMINI_MODEL?.trim();
+  if (!configured || !/^[a-zA-Z0-9._-]{3,64}$/.test(configured)) {
+    return [...DEFAULT_GEMINI_MODELS];
+  }
+  return Array.from(new Set([configured, ...DEFAULT_GEMINI_MODELS]));
+}
 
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_WINDOW = 20;
@@ -298,7 +306,7 @@ export async function POST(request: Request) {
   const base64Data = bytes.toString("base64");
 
   let lastError = "Gagal menghubungi Gemini Vision.";
-  for (const model of GEMINI_MODELS) {
+  for (const model of resolveGeminiModels()) {
     const attempt = await callGeminiModel(model, apiKey, photo.type, base64Data);
     if (attempt.ok) {
       const parsed = parseGeminiPayload(attempt.text);

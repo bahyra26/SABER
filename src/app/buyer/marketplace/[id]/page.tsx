@@ -350,9 +350,9 @@ function BuyerMaterialDetailContent() {
 
             <Link
               href={`/buyer/upcycling/${item.id}`}
-              className="block w-full rounded-lg border border-zinc-400 px-4 py-2.5 text-center text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-zinc-500 px-4 py-2.5 text-center text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
             >
-              AI Upcycling & Simulasi Ekonomi
+              Diskusi AI Upcycling & Ide Usaha
             </Link>
           </div>
 

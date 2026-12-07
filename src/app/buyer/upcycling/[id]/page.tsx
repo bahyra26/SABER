@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { UpcyclingChatbot } from "@/components/ai/upcycling-chatbot";
 import {
   Badge,
   EmptyState,
@@ -29,7 +30,7 @@ import {
   suitabilityProfileLabels,
 } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
-import { toServiceError, type MaterialVM, type ServiceError } from "@/types/domain";
+import { toServiceError, type MaterialVM, type PublicSellerVM, type ServiceError } from "@/types/domain";
 
 const inputClass =
   "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
@@ -53,8 +54,10 @@ const processOptions = Object.keys(processLabels) as Process[];
 
 function BuyerUpcyclingContent() {
   const params = useParams<{ id: string }>();
-  const { api, hydrated, isMock } = useApp();
+  const { api, hydrated, isMock, sessionUser } = useApp();
+  const [activeView, setActiveView] = useState<"chat" | "tools">("chat");
   const [material, setMaterial] = useState<MaterialVM | null>(null);
+  const [seller, setSeller] = useState<PublicSellerVM | null>(null);
   const [result, setResult] = useState<RecommendationResult | null>(null);
   const [consultResult, setConsultResult] = useState<ConsultationResult | null>(null);
   const [economicsResult, setEconomicsResult] = useState<EconomicEstimate | null>(null);
@@ -150,8 +153,12 @@ function BuyerUpcyclingContent() {
       setMaterial(mat);
       if (mat) {
         if (mat.intendedUse) setConsultUse(mat.intendedUse);
-        const rec = await api.ai.getRecommendations(mat.id);
+        const [rec, pubSeller] = await Promise.all([
+          api.ai.getRecommendations(mat.id),
+          api.profiles.getPublicSeller(mat.sellerId).catch(() => null),
+        ]);
         setResult(rec);
+        setSeller(pubSeller);
         if (rec.recommendations[0]) {
           setConsultRecipeId(rec.recommendations[0].id);
           setYieldUnit(rec.recommendations[0].economics.yieldUnit);
@@ -254,6 +261,21 @@ function BuyerUpcyclingContent() {
     }
   }
 
+  function handleOpenEconomicCalculator() {
+    if (material && !matMin && !matMax) {
+      const batchCost = String(material.pricePerUnit * material.minimumOrder);
+      setMatMin(batchCost);
+      setMatMax(batchCost);
+    }
+    setActiveView("tools");
+    window.setTimeout(() => {
+      document.getElementById("economic-simulator-section")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 60);
+  }
+
   function fillExampleEconomics() {
     setMatMin(String(material?.pricePerUnit ?? 10000));
     setMatMax(String(material?.pricePerUnit ?? 10000));
@@ -288,21 +310,72 @@ function BuyerUpcyclingContent() {
     <div className="space-y-6">
       <PageHeader
         title={`AI Upcycling: ${material.name}`}
-        description={`${categoryLabels[material.category]} · ${material.quantity} ${material.unit} · Rekomendasi deterministik & guardrail Phase 8/9`}
+        description={`${categoryLabels[material.category]} · ${material.quantity} ${material.unit} · ${formatIdr(material.pricePerUnit)}/${material.unit} · Diskusi ide usaha & analisis olahan bahan`}
         backHref={`/buyer/marketplace/${material.id}`}
-        backLabel="Kembali ke Material"
+        backLabel="Kembali ke Detail Material"
         actions={
           <Link
             href={`/buyer/marketplace/${material.id}`}
-            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+            className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90"
           >
-            Beli Material
+            Lihat Detail & Beli
           </Link>
         }
       />
 
       {error && <ErrorState error={error} />}
 
+      <div
+        role="tablist"
+        aria-label="Mode AI Upcycling"
+        className="flex flex-wrap gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-800"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === "chat"}
+          onClick={() => setActiveView("chat")}
+          className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-medium ${
+            activeView === "chat"
+              ? "border-foreground bg-foreground text-background"
+              : "border-zinc-500 text-foreground hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+          }`}
+        >
+          Diskusi AI (Chatbot)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === "tools"}
+          onClick={() => setActiveView("tools")}
+          className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-medium ${
+            activeView === "tools"
+              ? "border-foreground bg-foreground text-background"
+              : "border-zinc-500 text-foreground hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+          }`}
+        >
+          Rekomendasi Cepat & Simulasi Ekonomi
+        </button>
+      </div>
+
+      {activeView === "chat" ? (
+        <UpcyclingChatbot
+          material={material}
+          seller={seller}
+          recommendation={result}
+          userId={sessionUser?.id}
+          onOpenEconomicCalculator={handleOpenEconomicCalculator}
+          buyer={
+            sessionUser
+              ? {
+                  buyerType: sessionUser.buyerType,
+                  city: sessionUser.city,
+                }
+              : undefined
+          }
+        />
+      ) : (
+        <div className="space-y-6">
       {/* Preferences Form */}
       <form
         onSubmit={handleGenerate}
@@ -697,7 +770,7 @@ function BuyerUpcyclingContent() {
             <p>{consultResult.message}</p>
             {consultResult.status !== "unsupported" && consultResult.focusedRecommendation && (
               <p>
-                Fokus: <strong>{consultResult.focusedRecommendation.productName}</strong> — Alat:{" "}
+                Fokus: <strong>{consultResult.focusedRecommendation.productName}</strong>, Alat:{" "}
                 {consultResult.focusedRecommendation.tools.join(", ") || "tanpa alat khusus"}; Bahan tambahan:{" "}
                 {consultResult.focusedRecommendation.additionalMaterials.join(", ") || "tidak ada"}.
               </p>
@@ -708,6 +781,7 @@ function BuyerUpcyclingContent() {
 
       {/* Economic Simulator */}
       <form
+        id="economic-simulator-section"
         onSubmit={handleEstimateEconomics}
         className="space-y-4 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700"
       >
@@ -800,6 +874,8 @@ function BuyerUpcyclingContent() {
           </div>
         )}
       </form>
+        </div>
+      )}
     </div>
   );
 }

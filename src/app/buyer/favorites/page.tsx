@@ -100,17 +100,25 @@ export default function BuyerFavoritesPage() {
               </div>
               <div className="flex flex-wrap gap-2">
                 {entry.material && (
-                  <Link
-                    href={`/buyer/marketplace/${entry.material.id}`}
-                    className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
-                  >
-                    Lihat Material
-                  </Link>
+                  <>
+                    <Link
+                      href={`/buyer/marketplace/${entry.material.id}`}
+                      className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                    >
+                      Lihat Detail
+                    </Link>
+                    <Link
+                      href={`/buyer/upcycling/${entry.material.id}`}
+                      className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                    >
+                      AI Upcycling
+                    </Link>
+                  </>
                 )}
                 <button
                   type="button"
                   onClick={() => void removeFavorite(entry.materialId)}
-                  className="rounded-lg border border-red-400 px-3 py-1.5 text-xs font-medium text-red-700 dark:text-red-300"
+                  className="inline-flex min-h-11 items-center rounded-lg border border-red-400 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/30"
                 >
                   Hapus Favorit
                 </button>

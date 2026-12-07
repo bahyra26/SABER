@@ -364,7 +364,7 @@ export default function BuyerMarketplacePage() {
                     />
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge tone="danger">Tidak Aktif — Kedaluwarsa</Badge>
+                    <Badge tone="danger">Tidak Aktif (Kedaluwarsa)</Badge>
                     <span className="text-xs text-zinc-600 dark:text-zinc-400">{item.city}</span>
                   </div>
                   <h2 className="text-base font-semibold">{item.name}</h2>
@@ -451,20 +451,20 @@ export default function BuyerMarketplacePage() {
                   <div className="flex flex-wrap gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
                     <Link
                       href={`/buyer/marketplace/${item.id}`}
-                      className="flex-1 rounded-lg bg-foreground px-3 py-2 text-center text-xs font-medium text-background"
+                      className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg bg-foreground px-3 py-2 text-center text-xs font-medium text-background hover:opacity-90"
                     >
-                      Detail
+                      Lihat Detail
                     </Link>
                     <Link
                       href={`/buyer/upcycling/${item.id}`}
-                      className="rounded-lg border border-zinc-400 px-3 py-2 text-xs font-medium"
+                      className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-500 px-3 py-2 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
                     >
                       AI Upcycling
                     </Link>
                     <button
                       type="button"
                       onClick={() => void toggleFavorite(item.id)}
-                      className="rounded-lg border border-zinc-400 px-3 py-2 text-xs font-medium"
+                      className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-500 px-3 py-2 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
                     >
                       {fav ? "Tersimpan" : "Favorit"}
                     </button>

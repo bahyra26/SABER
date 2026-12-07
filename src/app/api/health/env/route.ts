@@ -1,0 +1,35 @@
+import { headers } from "next/headers";
+
+export async function GET() {
+  // Access request headers so Next.js evaluates live runtime environment variables per request.
+  await headers();
+
+  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL?.trim() ?? "";
+  const convexConfigured =
+    Boolean(convexUrl) &&
+    !convexUrl.includes("127.0.0.1") &&
+    !convexUrl.includes("localhost");
+  const upstashConfigured = Boolean(
+    process.env.UPSTASH_REDIS_REST_URL?.trim() &&
+      process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
+  );
+  const demoModeEnabled =
+    process.env.NODE_ENV === "development" ||
+    process.env.NEXT_PUBLIC_ALLOW_DEMO_MODE === "true";
+
+  return Response.json(
+    {
+      ok: true,
+      readyForDeploy: geminiConfigured && (demoModeEnabled || convexConfigured),
+      features: {
+        geminiApi: geminiConfigured,
+        geminiModelOverride: Boolean(process.env.GEMINI_MODEL?.trim()),
+        convexCloud: convexConfigured,
+        upstashRateLimit: upstashConfigured,
+        demoMode: demoModeEnabled,
+      },
+    },
+    { status: 200, headers: { "Cache-Control": "no-store" } },
+  );
+}

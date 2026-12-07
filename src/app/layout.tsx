@@ -20,7 +20,9 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  const canUseMock = process.env.NODE_ENV === "development";
+  const canUseMock =
+    process.env.NODE_ENV === "development" ||
+    process.env.NEXT_PUBLIC_ALLOW_DEMO_MODE === "true";
   return (
     <html
       lang="id"

@@ -9,6 +9,14 @@ import {
   mergeVisualSafety,
 } from "../src/lib/ai/classification-policy";
 import {
+  buildMaterialChatContext,
+  buildMaterialStarterPrompts,
+  buildOpeningAssistantMessage,
+  buildUpcyclingSystemPrompt,
+  sanitizeNoEmDash,
+  validateUpcyclingChatPayload,
+} from "../src/lib/ai/upcycling-chat";
+import {
   MOCK_REVISED_POLICY_CONFIG,
   detectProhibitedHazardSignals,
   evaluateAdminSafetyVerdict,
@@ -1154,4 +1162,87 @@ test("Gemini-only production fallback produces valid normalized scores and prese
   assert.equal(hazardOnlyResult.consistency, "hazardous_photo");
   assert.equal(hazardOnlyResult.visualSafetySummary?.verdict, "hazardous_b3");
   assert.equal(assessClassification(hazardOnlyResult).reason, "hazardous_photo");
+});
+
+test("AI Upcycling chatbot context builder, payload validator, and safety guardrails enforce SABER rules", async () => {
+  const { api } = makeHarness();
+  await api.auth.signInDemo("buyer-1");
+
+  const textile = await api.materials.getMaterialForBuyerView("mat-textile-1");
+  assert(textile !== null);
+  const textileSeller = await api.profiles.getPublicSeller(textile.sellerId);
+  const textileRec = await api.ai.getRecommendations(textile.id);
+
+  const ctx = buildMaterialChatContext(textile, textileSeller, textileRec);
+  assert.equal(ctx.id, textile.id);
+  assert.equal(ctx.pricePerUnit, textile.pricePerUnit);
+  assert.equal(ctx.quantity, textile.quantity);
+
+  const opening = buildOpeningAssistantMessage(ctx);
+  assert.equal(opening.role, "assistant");
+  assert(opening.content.includes(textile.name));
+  assert.equal(opening.content.includes("\u2014"), false);
+
+  const prompts = buildMaterialStarterPrompts(ctx);
+  assert(prompts.length >= 3);
+
+  const prompt = buildUpcyclingSystemPrompt(ctx, { buyerType: "perajin", city: "Surabaya" });
+  assert(prompt.includes("<material_data>"));
+  assert(prompt.includes(textile.name));
+  assert(prompt.includes("Perajin"));
+
+  // Organic material enforces non-food guardrail
+  const organic = await api.materials.getMaterialForBuyerView("mat-organic-1");
+  assert(organic !== null);
+  const organicRec = await api.ai.getRecommendations(organic.id);
+  const organicCtx = buildMaterialChatContext(organic, null, organicRec);
+  const organicPrompt = buildUpcyclingSystemPrompt(organicCtx);
+  assert(organicPrompt.includes("DILARANG menyarankan untuk makanan"));
+
+  // Blocked material enforces fail-closed refusal
+  const blocked = await api.materials.getMaterialForBuyerView("mat-blocked-1");
+  assert(blocked !== null);
+  const blockedRec = await api.ai.getRecommendations(blocked.id);
+  const blockedCtx = buildMaterialChatContext(blocked, null, blockedRec);
+  assert.equal(blockedCtx.recommendationMode, "blocked");
+  const blockedOpening = buildOpeningAssistantMessage(blockedCtx);
+  assert(blockedOpening.content.includes("Diblokir"));
+  const blockedPrompt = buildUpcyclingSystemPrompt(blockedCtx);
+  assert(blockedPrompt.includes("DILARANG memberikan ide usaha"));
+
+  // Validator rejects empty/non-user trailing messages and sanitizes em dashes
+  const invalidEmpty = validateUpcyclingChatPayload({ material: ctx, messages: [] });
+  assert.equal(invalidEmpty.ok, false);
+  const invalidAssistantLast = validateUpcyclingChatPayload({
+    material: ctx,
+    messages: [{ role: "assistant", content: "Halo" }],
+  });
+  assert.equal(invalidAssistantLast.ok, false);
+
+  const valid = validateUpcyclingChatPayload({
+    material: ctx,
+    messages: [
+      { role: "assistant", content: "Halo" },
+      { role: "user", content: "Ide usaha \u2014 modal kecil?" },
+    ],
+    images: [
+      { mimeType: "image/jpeg", data: "AQIDBA==" },
+      { mimeType: "image/svg+xml", data: "PHN2Zz4=" },
+      { mimeType: "image/png", data: "iVBORw0KGgo=" },
+    ],
+    stream: true,
+  });
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.equal(valid.data.messages[1]?.content.includes("\u2014"), false);
+    assert.equal(valid.data.stream, true);
+    // SVG is rejected while both valid raster images (JPEG + PNG) are preserved up to MAX_CHAT_IMAGES (2)
+    assert.equal(valid.data.images?.length, 2);
+    assert.equal(valid.data.images?.[0]?.mimeType, "image/jpeg");
+    assert.equal(valid.data.images?.[1]?.mimeType, "image/png");
+  }
+  const visionPrompt = buildUpcyclingSystemPrompt(ctx, { buyerType: "perajin", city: "Surabaya" }, 1);
+  assert(visionPrompt.includes("Tersedia 1 foto asli barang"));
+  assert(visionPrompt.includes("Biaya bahan baku nyata"));
+  assert.equal(sanitizeNoEmDash("Cepat — praktis"), "Cepat  -  praktis");
 });
