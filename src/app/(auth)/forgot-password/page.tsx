@@ -34,7 +34,12 @@ export default function ForgotPasswordPage() {
       <section className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">SisaJadi</span>
+            <Link
+              href="/"
+              className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
+            >
+              Beranda SABER
+            </Link>
             {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">Lupa Kata Sandi</h1>

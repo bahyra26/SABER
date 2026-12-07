@@ -1,10 +1,18 @@
 import type { InferenceSession } from "onnxruntime-web";
 import { preprocessMaterialImage } from "./material-preprocessing";
 import {
-  materialModelCategories, materialModelVersion, type MaterialCategory, type MaterialModelVersion,
+  materialModelCategories, materialModelVersion, type MaterialCategory,
 } from "../materials";
-import { assessClassification } from "./classification-policy";
+import {
+  aggregatePhotoAnalyses,
+  assessClassification,
+  type AggregatedMaterialAnalysis,
+  type PhotoAnalysisEntry,
+  type PhotoVisualSafety,
+  type VisualSafetySummary,
+} from "./classification-policy";
 import { validateMaterialModelMetadata, verifyMaterialModelBytes, type MaterialModelAsset } from "./material-model";
+import { screenPhotoVisualSafety } from "./safety-screener";
 
 const modelUrl = `/models/${materialModelVersion}`;
 type Provider = "webgpu" | "wasm";
@@ -20,21 +28,13 @@ type Loaded = {
 
 let loaded: Promise<Loaded> | undefined;
 let inferenceQueue: Promise<unknown> = Promise.resolve();
+type CachedPhotoResult =
+  | Omit<Extract<PhotoAnalysisEntry, { status: "completed" | "needs_review" }>, "photoIndex" | "photoLabel">;
+const photoEntryCache = new WeakMap<File, CachedPhotoResult>();
 
-export type MaterialAnalysis = {
-  modelVersion: MaterialModelVersion;
-  analyzedAt: number;
-} & ({
-  status: "completed" | "needs_review";
-  predictedCategory: MaterialCategory;
-  confidence: number;
-  scores: { category: MaterialCategory; confidence: number }[];
-  provider: Provider;
-  inferenceMs: number;
-} | {
-  status: "error";
-  code: "invalid_image" | "model_unavailable" | "inference_failed";
-});
+export type { PhotoAnalysisEntry, PhotoVisualSafety, VisualSafetySummary };
+export type MaterialAnalysis = AggregatedMaterialAnalysis;
+export { aggregatePhotoAnalyses };
 
 const experimentalModelEnabled = process.env.NODE_ENV === "development";
 
@@ -184,4 +184,76 @@ export async function analyzeMaterial(
       modelVersion: materialModelVersion, analyzedAt: Date.now(),
     };
   }
+}
+
+export async function analyzeMaterialPhotos(
+  files: readonly { file: File; photoIndex: number; photoLabel: string }[],
+  onProgress: (info: { stage: "loading_model" | "analyzing"; current: number; total: number }) => void,
+  signal: AbortSignal,
+  options?: { bypassCache?: boolean },
+): Promise<MaterialAnalysis> {
+  if (files.length === 0) {
+    return aggregatePhotoAnalyses([], materialModelVersion, Date.now());
+  }
+  const bypassCache = Boolean(options?.bypassCache);
+  const entries: PhotoAnalysisEntry[] = [];
+  for (let i = 0; i < files.length; i++) {
+    signal.throwIfAborted();
+    const target = files[i];
+    if (!bypassCache) {
+      const cached = photoEntryCache.get(target.file);
+      if (cached) {
+        entries.push({
+          ...cached,
+          photoIndex: target.photoIndex,
+          photoLabel: target.photoLabel,
+        });
+        continue;
+      }
+    }
+    if (i === 0) {
+      onProgress({ stage: "loading_model", current: 1, total: files.length });
+    } else {
+      onProgress({ stage: "analyzing", current: i + 1, total: files.length });
+    }
+    const [single, visualSafety] = await Promise.all([
+      analyzeMaterial(
+        target.file,
+        () => {
+          if (!signal.aborted) {
+            onProgress({ stage: "analyzing", current: i + 1, total: files.length });
+          }
+        },
+        signal,
+      ),
+      screenPhotoVisualSafety(target.file, signal),
+    ]);
+    signal.throwIfAborted();
+    if (single.status === "error") {
+      entries.push({
+        photoIndex: target.photoIndex,
+        photoLabel: target.photoLabel,
+        status: "error",
+        code: single.code,
+        ...(visualSafety ? { visualSafety } : {}),
+      });
+    } else {
+      const entryCore: CachedPhotoResult = {
+        status: single.status,
+        predictedCategory: single.predictedCategory,
+        confidence: single.confidence,
+        scores: single.scores,
+        provider: single.provider,
+        inferenceMs: single.inferenceMs,
+        ...(visualSafety ? { visualSafety } : {}),
+      };
+      photoEntryCache.set(target.file, entryCore);
+      entries.push({
+        ...entryCore,
+        photoIndex: target.photoIndex,
+        photoLabel: target.photoLabel,
+      });
+    }
+  }
+  return aggregatePhotoAnalyses(entries, materialModelVersion, Date.now());
 }

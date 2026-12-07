@@ -11,7 +11,6 @@ export const check = query({
   handler: () => ({
     status: "ok",
     project: "saber",
-    legacyProject: "sisajadi",
     policyVersion: SABER_POLICY_VERSION,
     timestamp: Date.now(),
   }),
@@ -24,7 +23,7 @@ export const getPlatformRules = query({
     scope: "Seluruh Indonesia (Organik lokal satu kota; Kering & Plastik mendukung lokal dan antarkota)",
     paymentMode: "demo",
     paymentNotice:
-      "Pembayaran dan pengiriman pada versi ini menggunakan Mode Demo / Simulasi — tidak ada transfer uang sungguhan.",
+      "Pembayaran dan pengiriman pada versi ini menggunakan Mode Demo / Simulasi tanpa transfer uang sungguhan.",
     mandatorySellerDeclaration: MANDATORY_SELLER_DECLARATION,
     categories: Object.values(CATEGORY_RULES),
     prohibitedMaterials: PROHIBITED_MATERIALS,

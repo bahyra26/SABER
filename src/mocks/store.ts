@@ -23,6 +23,7 @@ import type {
 
 export type MockStoreState = {
   currentUserId: string | null;
+  sellerSessionVerifiedForUserId: string | null;
   users: UserVM[];
   credentials: Record<string, string>;
   materials: MaterialVM[];
@@ -46,6 +47,7 @@ export function createInitialMockStore(baseMs = DEMO_BASE_MS): MockStoreState {
   }
   return {
     currentUserId: null,
+    sellerSessionVerifiedForUserId: null,
     users,
     credentials,
     materials,
@@ -76,6 +78,7 @@ export function fromPersistedSnapshot(snapshot: PersistedMockSnapshot): MockStor
   return {
     ...base,
     ...snapshot,
+    sellerSessionVerifiedForUserId: snapshot.sellerSessionVerifiedForUserId ?? null,
     credentials: base.credentials,
   };
 }

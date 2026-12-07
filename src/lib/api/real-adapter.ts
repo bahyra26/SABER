@@ -149,6 +149,12 @@ export function createRealApi(): AppApi {
       async signUpBuyer() {
         unavailable("auth.signUpBuyer");
       },
+      async activateSeller() {
+        unavailable("auth.activateSeller");
+      },
+      async verifySellerSession() {
+        unauthenticated();
+      },
       async signInAdmin() {
         unauthenticated();
       },
@@ -472,7 +478,7 @@ export function createRealApi(): AppApi {
           activeServerPolicyVersion: null,
           activationEnabled: false,
           notes:
-            "Kebijakan aktif dikelola oleh environment variable server Convex (SISAJADI_ACTIVE_SAFETY_POLICY).",
+            "Kebijakan aktif dikelola oleh environment variable server Convex (SABER_ACTIVE_SAFETY_POLICY).",
         };
       },
       async listAuditLogs() {

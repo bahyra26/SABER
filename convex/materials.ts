@@ -22,7 +22,7 @@ async function owned(ctx: QueryCtx | MutationCtx, id: Id<"materials">) {
 
 async function moderator(ctx: QueryCtx | MutationCtx) {
   const reviewer = await identity(ctx);
-  const moderators = process.env.SISAJADI_MODERATOR_TOKEN_IDS?.split(",").map((value) => value.trim()) ?? [];
+  const moderators = process.env.SABER_MODERATOR_TOKEN_IDS?.split(",").map((value) => value.trim()) ?? [];
   if (!moderators.includes(reviewer)) throw new ConvexError("Akses moderator diperlukan.");
   return reviewer;
 }
@@ -176,7 +176,7 @@ export const moderate = mutation({
     if (decision === "approved") {
       if (guard.status === "blocked") throw new ConvexError("Publikasi diblokir oleh guardrail.");
       if (guard.status === "needs_review") throw new ConvexError("Bukti keselamatan atau identitas material perlu ditinjau.");
-      if (!policyActive(process.env.SISAJADI_ACTIVE_SAFETY_POLICY)) throw new ConvexError("Versi kebijakan publikasi belum diaktifkan.");
+      if (!policyActive(process.env.SABER_ACTIVE_SAFETY_POLICY)) throw new ConvexError("Versi kebijakan publikasi belum diaktifkan.");
     }
     await ctx.db.patch("materials", id, { status: decision, reviewedAt: Date.now(), reviewedBy: reviewer,
       approvedSafetyPolicyVersion: decision === "approved" ? guard.policyVersion : undefined });
@@ -200,7 +200,7 @@ export const listPending = query({
 export const listPublic = query({
   args: {},
   handler: async (ctx) => {
-    const version = process.env.SISAJADI_ACTIVE_SAFETY_POLICY;
+    const version = process.env.SABER_ACTIVE_SAFETY_POLICY;
     if (!policyActive(version)) return [];
     const rows = await ctx.db.query("materials").withIndex("by_status_policy",
       (q) => q.eq("status", "approved").eq("approvedSafetyPolicyVersion", version)).order("desc").take(25);
@@ -222,7 +222,7 @@ export const recommendForListing = query({
   },
   handler: async (ctx, { id, ...buyer }) => {
     const row = await ctx.db.get("materials", id);
-    if (!row || !canPublish(row, process.env.SISAJADI_ACTIVE_SAFETY_POLICY)) return null;
+    if (!row || !canPublish(row, process.env.SABER_ACTIVE_SAFETY_POLICY)) return null;
     if (buyer.tools && buyer.tools.length > 32) throw new ConvexError("Terlalu banyak alat.");
     try {
       return recommendUpcycling({ material: listingMaterial(row), quantity: { value: row.quantity, unit: row.unit }, buyer });

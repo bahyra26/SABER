@@ -104,6 +104,11 @@ export type SellerOnboardingInput = {
   avatarUrl?: string;
 };
 
+export type ActivateSellerInput = SellerOnboardingInput & {
+  email: string;
+  password: string;
+};
+
 export type RegisterBuyerInput = {
   name: string;
   email: string;
@@ -176,6 +181,8 @@ export interface AppApi {
     signInDemo(userId: string): Promise<UserVM>;
     signUpSeller(input: RegisterSellerInput): Promise<UserVM>;
     signUpBuyer(input: RegisterBuyerInput): Promise<UserVM>;
+    activateSeller(input: ActivateSellerInput): Promise<UserVM>;
+    verifySellerSession(email: string, password: string): Promise<UserVM>;
     signInAdmin(email: string, password: string): Promise<UserVM>;
     signOut(): Promise<void>;
     requestPasswordReset(email: string): Promise<{ message: string }>;

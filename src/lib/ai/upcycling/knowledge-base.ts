@@ -36,7 +36,7 @@ function textile(entry: Entry, options: Partial<Pick<Recipe, "difficulty" | "int
     processes: options.processes ?? ["cutting", "sewing"],
     constraints: ["Sortir berdasarkan jenis kain, ketebalan, dan ukuran yang bisa dipakai."],
     safety: ["Hentikan proses bila ada dugaan kontaminasi. Periksa sisa jarum atau benda tajam sebelum menangani kain."],
-    provenance: { basis: "Konsep kerajinan atau penyortiran SisaJadi. Minimum adalah asumsi batch uji.", references: [] },
+    provenance: { basis: "Konsep kerajinan atau penyortiran SABER. Minimum adalah asumsi batch uji.", references: [] },
     verification: "provisional",
   };
 }
@@ -50,7 +50,7 @@ function wood(entry: Entry, furniture = false): Recipe {
     disqualifyingConditions: ["visible_decay", "suspected_mold"], yieldUnit: "pcs",
     constraints: ["Hanya untuk barang dekoratif nonstruktural. Periksa ukuran, retak, dan bagian yang masih utuh."],
     safety: ["Pakai perlindungan mata dan kendalikan debu saat mengerjakan kayu. Hindari kayu berperlakuan kimia."],
-    provenance: { basis: "Konsep kerajinan SisaJadi. Satu potong layak adalah asumsi awal, tanpa asumsi hasil jadi.", references: [] },
+    provenance: { basis: "Konsep kerajinan SABER. Satu potong layak adalah asumsi awal, tanpa asumsi hasil jadi.", references: [] },
   };
 }
 
@@ -79,7 +79,7 @@ function plasticCraft(entry: Entry): Recipe {
     disqualifyingConditions: ["physical_damage", "visible_stains", "suspected_mold"], yieldUnit: "pcs",
     constraints: ["Untuk penggunaan nonpangan di dalam ruangan. Gunakan proses dingin."],
     safety: ["Pegang botol dengan stabil saat dipotong. Tutup tepi potongan sebelum digunakan."],
-    provenance: { basis: "Konsep kerajinan SisaJadi. Satu botol utuh adalah minimum rancangan.", references: [] },
+    provenance: { basis: "Konsep kerajinan SABER. Satu botol utuh adalah minimum rancangan.", references: [] },
     verification: "provisional", version: knowledgeBaseVersion,
   };
 }

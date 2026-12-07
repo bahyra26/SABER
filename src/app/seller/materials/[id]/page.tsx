@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { MaterialPhotoGallery } from "@/components/shared/material-photo-gallery";
 import {
   Badge,
   ConfirmDialog,
@@ -192,16 +192,21 @@ function SellerMaterialDetailContent() {
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
           <h2 className="text-base font-semibold">Informasi Material</h2>
-          {item.imageUrls[0] && (
-            <Image
-              src={item.imageUrls[0]}
-              alt={item.name}
-              unoptimized
-              width={640}
-              height={360}
-              className="h-auto max-h-64 w-full rounded-lg bg-zinc-100 object-contain dark:bg-zinc-900"
-            />
-          )}
+          <MaterialPhotoGallery
+            imageUrls={item.imageUrls}
+            alt={item.name}
+            analysis={item.analysis}
+            showAiDetails
+            safetyLevel={
+              item.policyOverlay.status === "blocked" ||
+              item.intelligence.safety.status === "blocked"
+                ? "danger"
+                : item.policyOverlay.status === "eligible"
+                  ? "success"
+                  : "warning"
+            }
+            blockedReasons={item.policyOverlay.blockedReasons}
+          />
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <div>
               <dt className="text-xs text-zinc-600 dark:text-zinc-400">Kategori Penjual</dt>
@@ -211,8 +216,24 @@ function SellerMaterialDetailContent() {
               <dt className="text-xs text-zinc-600 dark:text-zinc-400">Prediksi AI Awal</dt>
               <dd className="font-medium">
                 {item.analysis && item.analysis.status !== "error"
-                  ? `${categoryLabels[item.analysis.predictedCategory]} (${(item.analysis.confidence * 100).toFixed(1)}%)`
+                  ? `${categoryLabels[item.analysis.predictedCategory]} (${(item.analysis.confidence * 100).toFixed(1)}%)${
+                      item.analysis.photoCount && item.analysis.photoCount > 1
+                        ? ` · ${item.analysis.photoCount} foto${
+                            item.analysis.consistency === "inconsistent" ? " (Tidak konsisten)" : ""
+                          }`
+                        : ""
+                    }`
                   : "Input manual / tidak dijalankan"}
+              </dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Diedit dari Autofill AI</dt>
+              <dd className="font-medium">
+                {item.sellerCorrected === true
+                  ? "Ya (Diubah penjual, akan dicek ulang oleh admin)"
+                  : item.sellerCorrected === false
+                    ? "Tidak (Mengikuti autofill AI)"
+                    : "Input manual"}
               </dd>
             </div>
             <div>

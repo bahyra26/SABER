@@ -57,6 +57,20 @@ type ConvexSubmit = (args: FunctionArgs<typeof convexApi.materials.submit>) => P
 type ObservationStatus = "observed" | "not_observed" | "unknown" | "not_observable";
 type TriStateRisk = "unknown" | "false" | "true";
 
+type ExtraPhotoItem = {
+  id: string;
+  url: string;
+  file?: File;
+};
+
+function nextPhotoId(): string {
+  return `extra-${crypto.randomUUID()}`;
+}
+
+function nowMs(): number {
+  return Date.now();
+}
+
 const inputClass =
   "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
 const initialAnalysis = { status: "idle" } as const;
@@ -192,8 +206,11 @@ function MaterialForm({
 
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState(existingMaterial?.imageUrls[0] ?? "");
-  const [extraImages, setExtraImages] = useState<string[]>(
-    existingMaterial?.imageUrls.slice(1) ?? [],
+  const [extraPhotos, setExtraPhotos] = useState<ExtraPhotoItem[]>(() =>
+    (existingMaterial?.imageUrls.slice(1) ?? []).map((url, idx) => ({
+      id: `existing-${idx}`,
+      url,
+    })),
   );
   const [photoReady, setPhotoReady] = useState(Boolean(existingMaterial?.imageUrls[0]));
   const [analysis, setAnalysis] = useState<AnalysisState>(
@@ -201,6 +218,9 @@ function MaterialForm({
   );
   const [category, setCategory] = useState<SellerCategory | "">(
     existingMaterial?.category ?? "",
+  );
+  const [editingCategoryFromAi, setEditingCategoryFromAi] = useState(
+    Boolean(existingMaterial?.sellerCorrected),
   );
   const [title, setTitle] = useState(existingMaterial?.name ?? "");
   const [materialName, setMaterialName] = useState(existingMaterial?.subtype ?? "");
@@ -290,6 +310,7 @@ function MaterialForm({
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
   const uploadInput = useRef<HTMLInputElement>(null);
+  const extraUploadInput = useRef<HTMLInputElement>(null);
   const currentPhoto = useRef<AbortController | null>(null);
   const previewUrl = useRef("");
   const requestId = useRef("");
@@ -379,6 +400,13 @@ function MaterialForm({
       pickupAddress: location,
       declaredFreeOfProhibitedMaterials: declaredFree,
       generatedAt: fromDateTimeLocalString(generatedAtStr),
+      materialText: {
+        name: title,
+        subtype: materialName,
+        description,
+        conditionNote: condition,
+        origin: originUnknown ? null : origin,
+      },
       sellerReport: report,
       sellerBlacklistChecklist: blacklistChecklist,
       intelligence: intel,
@@ -389,7 +417,9 @@ function MaterialForm({
     category,
     chemicalTreatment,
     city,
+    condition,
     declaredFree,
+    description,
     generatedAtStr,
     location,
     materialName,
@@ -428,28 +458,92 @@ function MaterialForm({
     setAnalysis(initialAnalysis);
   }
 
-  async function analyze(photo: File, signal: AbortSignal) {
+  async function analyzeAllPhotos(
+    mainFile: File | undefined,
+    extras: readonly ExtraPhotoItem[],
+    options?: { bypassCache?: boolean },
+  ) {
+    currentPhoto.current?.abort();
+    const targets: { file: File; photoIndex: number; photoLabel: string }[] = [];
+    if (mainFile) {
+      targets.push({ file: mainFile, photoIndex: 0, photoLabel: "Foto 1 (Utama)" });
+    }
+    extras.forEach((entry, idx) => {
+      if (entry.file) {
+        targets.push({
+          file: entry.file,
+          photoIndex: idx + 1,
+          photoLabel: `Foto ${idx + 2}`,
+        });
+      }
+    });
+    if (targets.length === 0) {
+      setAnalysis(initialAnalysis);
+      return;
+    }
     if (!aiEnabled) {
       setAnalysis({ status: "unavailable" });
       return;
     }
-    setAnalysis({ status: "loading_model" });
+    const controller = new AbortController();
+    currentPhoto.current = controller;
+    const { signal } = controller;
+    setAnalysis({
+      status: "loading_model",
+      progressText:
+        targets.length > 1
+          ? `Memuat model untuk analisis ${targets.length} foto...`
+          : "Memuat model di perangkat...",
+    });
     const revision = categoryRevision.current;
     try {
-      const { analyzeMaterial } = await import("@/lib/ai/browser");
+      const { analyzeMaterialPhotos } = await import("@/lib/ai/browser");
       if (signal.aborted) return;
-      const result = await analyzeMaterial(
-        photo,
-        () => {
-          if (!signal.aborted) setAnalysis({ status: "analyzing" });
+      const result = await analyzeMaterialPhotos(
+        targets,
+        ({ stage, current, total }) => {
+          if (signal.aborted) return;
+          if (stage === "loading_model") {
+            setAnalysis({
+              status: "loading_model",
+              progressText:
+                total > 1
+                  ? `Memuat model untuk analisis ${total} foto...`
+                  : "Memuat model di perangkat...",
+            });
+          } else {
+            setAnalysis({
+              status: "analyzing",
+              progressText:
+                total > 1
+                  ? `Sedang menganalisis foto ${current} dari ${total}...`
+                  : "Sedang menganalisis foto...",
+            });
+          }
         },
         signal,
+        options,
       );
       if (!signal.aborted) {
         setAnalysis(result);
-        if (result.status === "completed" && policyPreview.status !== "blocked" && !categoryLocked && revision === categoryRevision.current) {
+        const visualBlocked = result.visualSafetySummary?.verdict === "hazardous_b3";
+        const visualUnsupported = result.visualSafetySummary?.verdict === "uncertain_or_unsupported";
+        if (
+          !visualBlocked &&
+          !visualUnsupported &&
+          result.status === "completed" &&
+          result.consistency !== "inconsistent" &&
+          result.consistency !== "partial_error" &&
+          result.consistency !== "hazardous_photo" &&
+          policyPreview.status !== "blocked" &&
+          !categoryLocked &&
+          revision === categoryRevision.current
+        ) {
           setCategory(result.predictedCategory);
+          setEditingCategoryFromAi(false);
           setDirty(true);
+        } else if (visualBlocked && !categoryLocked && revision === categoryRevision.current) {
+          setEditingCategoryFromAi(false);
         }
       }
     } catch {
@@ -460,7 +554,12 @@ function MaterialForm({
   async function selectPhoto(photo?: File) {
     clearImage();
     setDirty(true);
-    if (!photo) return;
+    if (!photo) {
+      if (extraPhotos.some((item) => Boolean(item.file))) {
+        void analyzeAllPhotos(undefined, extraPhotos);
+      }
+      return;
+    }
     if (
       !materialPhotoTypes.some((type) => type === photo.type) ||
       !photo.size ||
@@ -469,8 +568,6 @@ function MaterialForm({
       setPhotoError("Pilih foto JPEG, PNG, atau WebP dengan ukuran maksimal 5 MiB.");
       return;
     }
-    const controller = new AbortController();
-    currentPhoto.current = controller;
     const url = URL.createObjectURL(photo);
     previewUrl.current = url;
     const decoded = new window.Image();
@@ -478,31 +575,56 @@ function MaterialForm({
     try {
       await decoded.decode();
     } catch {
-      if (!controller.signal.aborted) {
-        clearImage();
-        setPhotoError("Foto gagal dibuka. Pilih file gambar yang valid.");
-      }
+      clearImage();
+      setPhotoError("Foto gagal dibuka. Pilih file gambar yang valid.");
       return;
     }
-    if (controller.signal.aborted) return;
     setFile(photo);
     setPreview(url);
     setPhotoReady(true);
-    await analyze(photo, controller.signal);
+    await analyzeAllPhotos(photo, extraPhotos);
   }
 
   async function selectExtraPhotos(files: FileList | null) {
     if (!files || !files.length) return;
-    const urls: string[] = [];
-    for (const item of Array.from(files).slice(0, 3)) {
-      if (!materialPhotoTypes.some((t) => t === item.type) || item.size > maxMaterialPhotoBytes) {
-        setPhotoError("Foto tambahan harus JPEG/PNG/WebP maksimal 5 MiB.");
+    setPhotoError("");
+    const remainingSlots = Math.max(0, 4 - extraPhotos.length);
+    if (remainingSlots === 0) {
+      setPhotoError("Maksimal 4 foto tambahan (total 5 foto termasuk foto utama).");
+      return;
+    }
+    const added: ExtraPhotoItem[] = [];
+    for (const item of Array.from(files).slice(0, remainingSlots)) {
+      if (!materialPhotoTypes.some((t) => t === item.type) || !item.size || item.size > maxMaterialPhotoBytes) {
+        setPhotoError("Foto tambahan harus JPEG, PNG, atau WebP maksimal 5 MiB.");
         return;
       }
-      urls.push(await fileToDataUrl(item));
+      const url = await fileToDataUrl(item);
+      added.push({
+        id: nextPhotoId(),
+        url,
+        file: item,
+      });
     }
-    setExtraImages((prev) => [...prev, ...urls].slice(0, 4));
+    const nextExtras = [...extraPhotos, ...added].slice(0, 4);
+    setExtraPhotos(nextExtras);
+    if (extraUploadInput.current) extraUploadInput.current.value = "";
     setDirty(true);
+    await analyzeAllPhotos(file, nextExtras);
+  }
+
+  async function removeExtraPhoto(id: string) {
+    const nextExtras = extraPhotos.filter((item) => item.id !== id);
+    setExtraPhotos(nextExtras);
+    setDirty(true);
+    await analyzeAllPhotos(file, nextExtras);
+  }
+
+  async function clearAllExtraPhotos() {
+    setExtraPhotos([]);
+    if (extraUploadInput.current) extraUploadInput.current.value = "";
+    setDirty(true);
+    await analyzeAllPhotos(file, []);
   }
 
   function runFeasibilityCheck() {
@@ -538,7 +660,7 @@ function MaterialForm({
   async function collectImagesForMock(): Promise<string[]> {
     const main = file ? await fileToDataUrl(file) : preview ? preview : [];
     const mainList = typeof main === "string" ? [main] : main;
-    return [...mainList, ...extraImages];
+    return [...mainList, ...extraPhotos.map((item) => item.url)];
   }
 
   async function handleSaveDraft() {
@@ -595,7 +717,7 @@ function MaterialForm({
 
     if (canSubmitMock) {
       const parsedGen = fromDateTimeLocalString(generatedAtStr);
-      if (parsedGen === null || parsedGen > Date.now()) {
+      if (parsedGen === null || parsedGen > nowMs()) {
         setSubmitError(
           "Tanggal dan jam bahan dihasilkan wajib diisi dan tidak boleh di masa depan.",
         );
@@ -603,7 +725,7 @@ function MaterialForm({
       }
       if (!declaredFree) {
         setSubmitError(
-          "Wajib menyetujui pernyataan bebas bahan terlarang sesuai kebijakan SisaJadi sebelum mengajukan verifikasi.",
+          "Wajib menyetujui pernyataan bebas bahan terlarang sesuai kebijakan SABER sebelum mengajukan verifikasi.",
         );
         return;
       }
@@ -700,7 +822,7 @@ function MaterialForm({
 
         {/* Three-layer check explanation + honest AI limits */}
         <div className="space-y-1.5 rounded-xl border border-zinc-300 bg-zinc-50 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-900">
-          <p className="font-semibold">3 Lapis Pemeriksaan SisaJadi:</p>
+          <p className="font-semibold">3 Lapis Pemeriksaan SABER:</p>
           <p>
             (1) Saran & flag AI lokal → (2) Bukti kondisi & deklarasi wajib penjual → (3) Keputusan publikasi oleh admin.
           </p>
@@ -770,29 +892,111 @@ function MaterialForm({
               )}
             </div>
 
-            <div className="space-y-2">
-              <label htmlFor="seller-extra-photos" className="block text-sm font-medium">
-                Foto tambahan (opsional)
-              </label>
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label htmlFor="seller-extra-photos" className="block text-sm font-medium">
+                  Foto tambahan (opsional, maks. 4 foto)
+                </label>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Foto tambahan ikut dianalisis AI untuk mengecek konsistensi kategori dan ditampilkan di galeri review admin.
+                </p>
+              </div>
               <input
+                ref={extraUploadInput}
                 id="seller-extra-photos"
                 type="file"
                 multiple
                 accept={materialPhotoTypes.join(",")}
                 onChange={(event) => void selectExtraPhotos(event.currentTarget.files)}
-                className="block max-w-full text-xs file:mr-2 file:rounded-lg file:border file:border-zinc-400 file:px-2.5 file:py-1.5"
+                className="block max-w-full text-xs file:mr-2 file:rounded-lg file:border file:border-zinc-500 file:px-2.5 file:py-1.5"
               />
-              {extraImages.length > 0 && (
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                  {extraImages.length} foto tambahan dipilih.{" "}
-                  <button
-                    type="button"
-                    onClick={() => setExtraImages([])}
-                    className="underline underline-offset-2"
-                  >
-                    Hapus foto tambahan
-                  </button>
-                </p>
+              {extraPhotos.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                    <span>{extraPhotos.length} dari 4 foto tambahan dipilih.</span>
+                    <button
+                      type="button"
+                      onClick={() => void clearAllExtraPhotos()}
+                      className="underline underline-offset-2 hover:text-foreground"
+                    >
+                      Hapus semua foto tambahan
+                    </button>
+                  </div>
+                  <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {extraPhotos.map((entry, idx) => {
+                      const photoIndex = idx + 1;
+                      const perPhoto =
+                        "photoAnalyses" in analysis
+                          ? analysis.photoAnalyses?.find((p) => p.photoIndex === photoIndex)
+                          : undefined;
+                      const perPhotoHazard =
+                        perPhoto?.visualSafety?.verdict === "hazardous_b3";
+                      const perPhotoUnsupported =
+                        perPhoto?.visualSafety?.verdict === "uncertain_or_unsupported";
+                      const differs =
+                        perPhoto &&
+                        perPhoto.status !== "error" &&
+                        "predictedCategory" in analysis &&
+                        perPhoto.predictedCategory !== analysis.predictedCategory;
+                      const perPhotoFlagged =
+                        !perPhotoHazard &&
+                        (Boolean(differs) ||
+                          perPhotoUnsupported ||
+                          perPhoto?.status === "error" ||
+                          perPhoto?.status === "needs_review");
+                      return (
+                        <li
+                          key={entry.id}
+                          className={`space-y-1.5 rounded-lg border p-2 text-xs ${
+                            perPhotoHazard
+                              ? "border-red-500 bg-red-50 dark:border-red-700 dark:bg-red-950/40"
+                              : perPhotoFlagged
+                                ? "border-amber-400 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/30"
+                                : "border-zinc-300 dark:border-zinc-700"
+                          }`}
+                        >
+                          <Image
+                            src={entry.url}
+                            alt={`Foto tambahan ${idx + 2}`}
+                            unoptimized
+                            width={180}
+                            height={120}
+                            className="h-24 w-full rounded bg-zinc-100 object-cover dark:bg-zinc-900"
+                          />
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-medium">Foto {idx + 2}</span>
+                            <button
+                              type="button"
+                              onClick={() => void removeExtraPhoto(entry.id)}
+                              className="underline underline-offset-2 text-zinc-700 hover:text-foreground dark:text-zinc-300"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                          {perPhoto && (
+                            <p
+                              className={`text-[11px] ${
+                                perPhotoHazard
+                                  ? "font-semibold text-red-800 dark:text-red-300"
+                                  : "text-zinc-700 dark:text-zinc-300"
+                              }`}
+                            >
+                              {perPhotoHazard
+                                ? `Merah: B3${perPhoto.visualSafety?.detectedObject ? ` (${perPhoto.visualSafety.detectedObject})` : ""}`
+                                : perPhoto.status === "error"
+                                  ? "Tidak terdeteksi (gagal)"
+                                  : perPhotoUnsupported
+                                    ? "Kuning: Di luar 5 kategori"
+                                    : perPhoto.status === "needs_review"
+                                      ? `Tidak terdeteksi pasti (${(perPhoto.confidence * 100).toFixed(0)}%)`
+                                      : `${categoryNames[perPhoto.predictedCategory]} (${(perPhoto.confidence * 100).toFixed(0)}%)`}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               )}
             </div>
 
@@ -800,16 +1004,18 @@ function MaterialForm({
               <MaterialAnalysisCard
                 state={analysis}
                 safetyStatus={policyPreview.status}
+                blockedReasons={policyPreview.blockedReasons}
                 categoryLocked={categoryLocked}
                 onConfirm={(predicted) => {
                   if (!categoryLocked) {
                     categoryRevision.current++;
                     setCategory(predicted);
+                    setEditingCategoryFromAi(predicted === "unknown");
                     setDirty(true);
                   }
                 }}
                 onRetry={() => {
-                  if (file && currentPhoto.current) void analyze(file, currentPhoto.current.signal);
+                  void analyzeAllPhotos(file, extraPhotos, { bypassCache: true });
                 }}
               />
             )}
@@ -829,35 +1035,111 @@ function MaterialForm({
           <section id="sec-identity" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
             <h2 className="text-base font-semibold">2. Identitas, Waktu Dihasilkan, Stok & Harga</h2>
             <div className="block space-y-2 text-sm font-medium">
-              <label htmlFor="material-category">Kategori material</label>
-              <select
-                id="material-category"
-                aria-describedby="material-category-help"
-                required
-                disabled={categoryLocked}
-                className={inputClass}
-                value={category}
-                onChange={(event) => {
-                  categoryRevision.current++;
-                  setCategory(event.target.value as SellerCategory | "");
-                  setDirty(true);
-                }}
-              >
-                <option value="">Pilih kategori</option>
-                {Object.entries(categoryNames).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <span id="material-category-help" className="block text-xs text-zinc-600 dark:text-zinc-400">
-                AI mengisi kategori dari foto jika hasilnya cukup yakin. Periksa dan koreksi bila perlu.
-              </span>
-              {categoryLocked && (
-                <span className="block text-xs text-amber-700 dark:text-amber-300">
-                  Kategori dikunci karena moderator sudah mencatat observasi.
-                </span>
-              )}
+              {(() => {
+                const aiSuggestedCategory =
+                  "predictedCategory" in analysis && analysis.status === "completed"
+                    ? analysis.predictedCategory
+                    : null;
+                const isAiAutofillActive = aiSuggestedCategory !== null && !categoryLocked;
+                const sellerEditedFromAi =
+                  aiSuggestedCategory !== null &&
+                  category !== "" &&
+                  category !== aiSuggestedCategory;
+                const lockForAutofill =
+                  isAiAutofillActive && !editingCategoryFromAi && category === aiSuggestedCategory;
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="material-category">Kategori / tipe material</label>
+                      {aiSuggestedCategory && (
+                        <Badge tone={sellerEditedFromAi ? "warning" : "success"}>
+                          Edit dari AI: {sellerEditedFromAi ? "Ya (Cek ulang admin)" : "Tidak (Sesuai AI)"}
+                        </Badge>
+                      )}
+                    </div>
+                    <select
+                      id="material-category"
+                      aria-describedby="material-category-help"
+                      required
+                      disabled={categoryLocked || lockForAutofill}
+                      className={`${inputClass} disabled:opacity-80`}
+                      value={category}
+                      onChange={(event) => {
+                        categoryRevision.current++;
+                        setCategory(event.target.value as SellerCategory | "");
+                        setDirty(true);
+                      }}
+                    >
+                      <option value="">Pilih kategori</option>
+                      {Object.entries(categoryNames).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+
+                    {isAiAutofillActive && (
+                      <div
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs ${
+                          sellerEditedFromAi
+                            ? "border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+                            : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                        }`}
+                      >
+                        <div className="space-y-0.5 font-normal">
+                          {lockForAutofill ? (
+                            <p>
+                              Diisi otomatis oleh AI: <strong>{categoryNames[aiSuggestedCategory]}</strong>. Jika sudah sesuai, biarkan saja. Jika tidak sesuai, klik tombol edit.
+                            </p>
+                          ) : sellerEditedFromAi ? (
+                            <p>
+                              <strong>Edit dari AI: Ya</strong> (AI: {categoryNames[aiSuggestedCategory]}, diubah ke{" "}
+                              <strong>{categoryNames[category as SellerCategory]}</strong>). Perubahan ini akan dicek ulang oleh admin.
+                            </p>
+                          ) : (
+                            <p>
+                              Pilih tipe/jenis yang sesuai pada daftar di atas, atau kembalikan ke mode sesuai autofill AI.
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {lockForAutofill ? (
+                            <button
+                              type="button"
+                              onClick={() => setEditingCategoryFromAi(true)}
+                              className="min-h-11 rounded-md border border-zinc-500 px-3 py-1.5 font-medium text-foreground hover:bg-zinc-200 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                            >
+                              Tidak sesuai, edit tipe/jenis
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                categoryRevision.current++;
+                                setCategory(aiSuggestedCategory);
+                                setEditingCategoryFromAi(false);
+                                setDirty(true);
+                              }}
+                              className="min-h-11 rounded-md border border-zinc-500 px-3 py-1.5 font-medium text-foreground hover:bg-zinc-200 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                            >
+                              Biarkan sesuai AI ({categoryNames[aiSuggestedCategory]})
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <span id="material-category-help" className="block text-xs font-normal text-zinc-600 dark:text-zinc-400">
+                      AI mengisi kategori otomatis dari foto jika hasilnya yakin dan konsisten. Jika diedit manual, admin akan mengecek ulang kecocokannya.
+                    </span>
+                    {categoryLocked && (
+                      <span className="block text-xs text-amber-700 dark:text-amber-300">
+                        Kategori dikunci karena moderator sudah mencatat observasi.
+                      </span>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -1589,7 +1871,7 @@ function MaterialForm({
         >
           <div className="max-h-[85vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-xl border border-zinc-300 bg-background p-5 shadow-lg dark:border-zinc-700">
             <h2 id="blacklist-modal-title" className="text-lg font-semibold">
-              Daftar Bahan Terlarang SisaJadi (Dokumen Revisi)
+              Daftar Bahan Terlarang SABER (Dokumen Revisi)
             </h2>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
               Material yang termasuk dalam daftar berikut dilarang diperdagangkan dan akan ditahan publikasinya oleh admin:
@@ -1603,7 +1885,7 @@ function MaterialForm({
               ))}
             </ul>
             <p className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-              Catatan penting: Bahan organik di SisaJadi tidak ditujukan untuk konsumsi manusia/pangan.
+              Catatan penting: Bahan organik di SABER tidak ditujukan untuk konsumsi manusia/pangan.
             </p>
             <div className="flex justify-end">
               <button

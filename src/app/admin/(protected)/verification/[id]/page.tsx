@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { MaterialPhotoGallery } from "@/components/shared/material-photo-gallery";
 import {
   Badge,
   ConfirmDialog,
@@ -20,7 +20,10 @@ import {
   type MaterialReport,
   type RiskIndicator,
 } from "@/lib/ai";
-import { REVISED_BLACKLIST_ITEMS } from "@/lib/policy/mock-revised-policy";
+import {
+  REVISED_BLACKLIST_ITEMS,
+  evaluateAdminSafetyVerdict,
+} from "@/lib/policy/mock-revised-policy";
 import {
   categoryLabels,
   conditionLabelNames,
@@ -270,8 +273,8 @@ function AdminReviewDetailContent() {
   }
 
   const expiredNow = isMaterialExpired(item, checkedAt || item.updatedAt);
-  const blocked =
-    item.intelligence.safety.status === "blocked" || item.policyOverlay.status === "blocked";
+  const verdict = evaluateAdminSafetyVerdict(item, checkedAt || item.updatedAt);
+  const blocked = verdict.level === "danger";
   const needsReview =
     item.intelligence.manualReviewRequired ||
     item.intelligence.safety.status === "needs_review" ||
@@ -299,6 +302,7 @@ function AdminReviewDetailContent() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={verdict.level}>Indikator Admin: {verdict.badgeLabel}</Badge>
         <Badge tone={item.status === "published" ? "success" : "warning"}>
           Status: {listingStatusLabels[item.status]}
         </Badge>
@@ -319,6 +323,27 @@ function AdminReviewDetailContent() {
           </Badge>
         )}
       </div>
+
+      <section
+        role={verdict.level === "danger" ? "alert" : "status"}
+        className={`space-y-2 rounded-xl border p-4 text-sm ${
+          verdict.level === "danger"
+            ? "border-red-400 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100"
+            : verdict.level === "warning"
+              ? "border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+              : "border-emerald-400 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-100"
+        }`}
+      >
+        <h2 className="text-base font-semibold">{verdict.headline}</h2>
+        <p>{verdict.summary}</p>
+        {verdict.reasons.length > 0 && (
+          <ul className="list-disc pl-5 text-xs">
+            {verdict.reasons.map((reason, idx) => (
+              <li key={idx}>{reason}</li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {error && <ErrorState error={error} />}
       {notice && (
@@ -377,16 +402,14 @@ function AdminReviewDetailContent() {
         {/* Left: Evidence & Assessment */}
         <section className="space-y-4 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
           <h2 className="text-base font-semibold">Data Penjual, Prediksi AI & Provenance</h2>
-          {item.imageUrls[0] && (
-            <Image
-              src={item.imageUrls[0]}
-              alt={item.name}
-              unoptimized
-              width={640}
-              height={360}
-              className="h-auto max-h-60 w-full rounded-lg bg-zinc-100 object-contain dark:bg-zinc-900"
-            />
-          )}
+          <MaterialPhotoGallery
+            imageUrls={item.imageUrls}
+            alt={item.name}
+            analysis={item.analysis}
+            showAiDetails
+            safetyLevel={verdict.level}
+            blockedReasons={item.policyOverlay.blockedReasons}
+          />
           <dl className="grid grid-cols-2 gap-3">
             <div>
               <dt className="text-xs text-zinc-600 dark:text-zinc-400">Kategori Dikonfirmasi</dt>
@@ -396,8 +419,34 @@ function AdminReviewDetailContent() {
               <dt className="text-xs text-zinc-600 dark:text-zinc-400">Saran AI Awal</dt>
               <dd className="font-medium">
                 {item.analysis && item.analysis.status !== "error"
-                  ? `${categoryLabels[item.analysis.predictedCategory]} (${(item.analysis.confidence * 100).toFixed(1)}%)`
+                  ? `${categoryLabels[item.analysis.predictedCategory]} (${(item.analysis.confidence * 100).toFixed(1)}%)${
+                      item.analysis.photoCount && item.analysis.photoCount > 1
+                        ? ` · ${item.analysis.photoCount} foto${
+                            item.analysis.consistency === "inconsistent" ? " (Tidak konsisten)" : ""
+                          }`
+                        : ""
+                    }`
                   : "Manual / Tidak tersedia"}
+              </dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Diedit Penjual dari Autofill AI</dt>
+              <dd
+                className={
+                  item.sellerCorrected === true
+                    ? "font-semibold text-amber-900 dark:text-amber-200"
+                    : "font-medium"
+                }
+              >
+                {item.sellerCorrected === true
+                  ? `Ya (AI: ${
+                      item.analysis && item.analysis.status !== "error"
+                        ? categoryLabels[item.analysis.predictedCategory]
+                        : "-"
+                    } -> Penjual: ${categoryLabels[item.category]}) · Wajib dicek ulang admin`
+                  : item.sellerCorrected === false
+                    ? "Tidak (Dibiarkan sesuai autofill AI)"
+                    : "Input manual (tidak memakai autofill AI)"}
               </dd>
             </div>
             <div>

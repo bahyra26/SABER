@@ -19,12 +19,15 @@ export async function GET(
     return new Response(null, { status: 404 });
   }
   const { version, asset: parts } = await params;
-  if (!Object.hasOwn(materialModelCategories, version)) return new Response(null, { status: 404 });
+  const isMaterialModel = Object.hasOwn(materialModelCategories, version);
+  const isSafetyScreeningModel = version === "safety-screening-v1";
+  if (!isMaterialModel && !isSafetyScreeningModel) return new Response(null, { status: 404 });
   const asset = parts.join("/");
   const contentType = contentTypes.get(asset);
   if (!contentType) return new Response(null, { status: 404 });
   try {
-    const file = join(process.cwd(), "ai", "models", version, "browser-assets", asset);
+    const subdir = isSafetyScreeningModel ? "export" : "browser-assets";
+    const file = join(process.cwd(), "ai", "models", version, subdir, asset);
     const bytes = new Uint8Array(await readFile(file));
     return new Response(bytes, {
       headers: { "Content-Type": contentType, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },

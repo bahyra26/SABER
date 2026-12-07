@@ -1,4 +1,17 @@
-export type { MaterialAnalysis } from "./material-classifier";
+export type {
+  MaterialAnalysis,
+  PhotoAnalysisEntry,
+  PhotoVisualSafety,
+  VisualSafetySummary,
+} from "./material-classifier";
+export {
+  aggregatePhotoAnalyses,
+  mergeVisualSafety,
+  type MultiPhotoConsistency,
+  type VisualHazardKey,
+  type VisualSafetySource,
+  type VisualSafetyVerdict,
+} from "./classification-policy";
 export { createAiAnalysis, toClientOnnxAnalysis, aiSchemaVersion, type AiAnalysis } from "./analysis-contract";
 export type { MaterialClassificationResult } from "./browser";
 export * from "./material-condition";

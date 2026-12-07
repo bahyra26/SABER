@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMockApi } from "../src/lib/api/mock-adapter";
 import { createRealApi } from "../src/lib/api/real-adapter";
-import { MOCK_REVISED_POLICY_CONFIG } from "../src/lib/policy/mock-revised-policy";
+import {
+  aggregatePhotoAnalyses,
+  assessClassification,
+  mergeVisualSafety,
+} from "../src/lib/ai/classification-policy";
+import {
+  MOCK_REVISED_POLICY_CONFIG,
+  detectProhibitedHazardSignals,
+  evaluateAdminSafetyVerdict,
+} from "../src/lib/policy/mock-revised-policy";
 import { createInitialMockStore } from "../src/mocks/store";
 import { AppServiceError } from "../src/types/domain";
 
@@ -42,20 +51,20 @@ function makeHarness(startMs = Date.UTC(2026, 11, 4, 8, 0, 0)) {
 test("auth respects roles, seller registration & UMKM onboarding, buyer onboarding, admin separation, and real fail-closed", async () => {
   const { api } = makeHarness();
 
-  await assert.rejects(() => api.auth.signIn("buyer@sisajadi.demo", "wrongpass"), (err: unknown) =>
+  await assert.rejects(() => api.auth.signIn("buyer@saber.demo", "wrongpass"), (err: unknown) =>
     err instanceof AppServiceError && err.code === "UNAUTHENTICATED",
   );
-  await assert.rejects(() => api.auth.signIn("suspended@sisajadi.demo", "demo1234"), (err: unknown) =>
+  await assert.rejects(() => api.auth.signIn("suspended@saber.demo", "demo1234"), (err: unknown) =>
     err instanceof AppServiceError && err.code === "FORBIDDEN",
   );
 
   // UI hint cannot elevate a buyer to seller
-  const buyer = await api.auth.signIn("buyer@sisajadi.demo", "demo1234", "seller");
+  const buyer = await api.auth.signIn("buyer@saber.demo", "demo1234", "seller");
   assert.equal(buyer.role, "buyer");
   assert.equal(buyer.profileCompleted, true);
 
   // Admin login rejects non-admin accounts
-  await assert.rejects(() => api.auth.signInAdmin("seller@sisajadi.demo", "demo1234"), (err: unknown) =>
+  await assert.rejects(() => api.auth.signInAdmin("seller@saber.demo", "demo1234"), (err: unknown) =>
     err instanceof AppServiceError && err.code === "FORBIDDEN",
   );
 
@@ -445,4 +454,648 @@ test("perishable courier radius/city constraints, stock atomicity, simulated pay
   assert.equal(platformImpactAfter.completedOrderCount, 3);
   assert.equal(platformImpactAfter.transferredKnownWeightKg, 6.5);
   assert.equal(platformImpactAfter.estimatedSellerRevenueIdr, 77500);
+});
+
+test("multi-photo AI aggregation averages consistent photos and holds inconsistent or partial-error galleries for admin review", async () => {
+  const makeScores = (
+    top: "organic" | "paper" | "plastic" | "textile" | "wood",
+    topConf: number,
+  ) => {
+    const rest = (1 - topConf) / 4;
+    return (["organic", "paper", "plastic", "textile", "wood"] as const)
+      .map((category) => ({ category, confidence: category === top ? topConf : rest }))
+      .sort((a, b) => b.confidence - a.confidence);
+  };
+
+  // 1. Two consistent textile photos -> averaged confidence stays completed
+  const consistent = aggregatePhotoAnalyses([
+    {
+      photoIndex: 0,
+      photoLabel: "Foto 1 (Utama)",
+      status: "completed",
+      predictedCategory: "textile",
+      confidence: 0.84,
+      scores: makeScores("textile", 0.84),
+      provider: "wasm",
+      inferenceMs: 42,
+    },
+    {
+      photoIndex: 1,
+      photoLabel: "Foto 2",
+      status: "completed",
+      predictedCategory: "textile",
+      confidence: 0.92,
+      scores: makeScores("textile", 0.92),
+      provider: "wasm",
+      inferenceMs: 38,
+    },
+  ]);
+  assert.equal(consistent.status, "completed");
+  assert.equal(consistent.consistency, "consistent");
+  assert.equal(consistent.photoCount, 2);
+  assert.equal(consistent.predictedCategory, "textile");
+  assert(Math.abs(consistent.confidence - 0.88) < 1e-6);
+  assert.equal(assessClassification(consistent).status, "completed");
+
+  // 2. Conflicting photos (textile vs plastic) -> forced needs_review + inconsistent_photos
+  const inconsistent = aggregatePhotoAnalyses([
+    {
+      photoIndex: 0,
+      photoLabel: "Foto 1 (Utama)",
+      status: "completed",
+      predictedCategory: "textile",
+      confidence: 0.9,
+      scores: makeScores("textile", 0.9),
+      provider: "wasm",
+      inferenceMs: 40,
+    },
+    {
+      photoIndex: 1,
+      photoLabel: "Foto 2",
+      status: "completed",
+      predictedCategory: "plastic",
+      confidence: 0.88,
+      scores: makeScores("plastic", 0.88),
+      provider: "wasm",
+      inferenceMs: 40,
+    },
+  ]);
+  assert.equal(inconsistent.status, "needs_review");
+  assert.equal(inconsistent.consistency, "inconsistent");
+  assert.deepEqual(inconsistent.disagreedCategories, ["textile", "plastic"]);
+  assert.equal(assessClassification(inconsistent).reason, "inconsistent_photos");
+
+  // 3. Partial error -> forced needs_review + partial_photo_error
+  const partialErr = aggregatePhotoAnalyses([
+    {
+      photoIndex: 0,
+      photoLabel: "Foto 1 (Utama)",
+      status: "completed",
+      predictedCategory: "wood",
+      confidence: 0.92,
+      scores: makeScores("wood", 0.92),
+      provider: "wasm",
+      inferenceMs: 35,
+    },
+    {
+      photoIndex: 1,
+      photoLabel: "Foto 2",
+      status: "error",
+      code: "invalid_image",
+    },
+  ]);
+  assert.equal(partialErr.status, "needs_review");
+  assert.equal(partialErr.consistency, "partial_error");
+  assert.equal(assessClassification(partialErr).reason, "partial_photo_error");
+
+  // 4. End-to-end admin guardrail: inconsistent gallery cannot be approved before human_review evidence is saved
+  const baseMs = Date.UTC(2026, 11, 4, 8, 0, 0);
+  const { api } = makeHarness(baseMs);
+  await api.auth.signInDemo("seller-1");
+  const submitted = await api.materials.createAndSubmit(
+    {
+      name: "Perca Campur Uji Multi Foto",
+      description: "Uji ketidaksesuaian dua foto",
+      category: "textile",
+      subtype: "katun",
+      imageUrls: [
+        "data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E",
+        "data:image/svg+xml;utf8,%3Csvg%20id='2'%3E%3C/svg%3E",
+      ],
+      quantity: 5,
+      unit: "kg",
+      pricePerUnit: 12000,
+      minimumOrder: 1,
+      city: "Surabaya",
+      pickupAddress: "Jl. Industri Surabaya",
+      availableHours: "08.00-16.00 WIB",
+      generatedAt: baseMs - 2 * HOUR_MS,
+      conditionNote: "Kering dan bersih",
+      intendedUse: "textile_craft",
+      analysis: inconsistent,
+      declaredFreeOfProhibitedMaterials: true,
+      sellerReport: {
+        origin: "Konveksi lokal",
+        materialSubtype: "katun",
+        moisture: "dry",
+        storageConditions: "protected",
+        storageDays: 1,
+        risks: {
+          medical_waste: false,
+          sharps: false,
+          hazardous_chemical_residue: false,
+          unknown_chemical_container: false,
+          potential_contamination: false,
+          prohibited_material: false,
+          other_safety_concern: false,
+        },
+        observations: {
+          visible_stains: "not_observed",
+          visible_dirt: "not_observed",
+          wet_appearance: "not_observed",
+          suspected_mold: "not_observed",
+          discoloration: "not_observed",
+          visible_decay: "not_observed",
+          physical_damage: "not_observed",
+        },
+      },
+      sellerBlacklistChecklist: {
+        hazardous_chemical_b3: "absent",
+        medical_waste: "absent",
+        severe_decay_or_mold: "absent",
+        unseparated_sharps_or_hazardous_metal: "absent",
+        hazardous_packaging: "absent",
+        illegal_goods: "absent",
+      },
+    },
+    "req-multiphoto-inconsistent",
+  );
+  assert.equal(submitted.imageUrls.length, 2);
+  assert.equal(submitted.policyOverlay.status, "needs_review");
+  assert(
+    submitted.policyOverlay.reviewReasons.some((r) => r.includes("tidak konsisten")),
+  );
+
+  await api.auth.signInDemo("admin-1");
+  await assert.rejects(
+    () => api.admin.approveMaterial({ materialId: submitted.id }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "VALIDATION",
+  );
+
+  // After admin inspects gallery and saves human_review observation, approval succeeds
+  const reviewed = await api.admin.saveReviewEvidence({
+    materialId: submitted.id,
+    report: submitted.sellerReport!,
+    blacklistChecklist: submitted.sellerBlacklistChecklist,
+    notes: "Semua 2 foto sudah diperiksa; foto 2 hanya sudut latar belakang plastik pembungkus.",
+    expectedVersion: submitted.version,
+  });
+  assert.equal(reviewed.policyOverlay.status, "eligible");
+  const approved = await api.admin.approveMaterial({
+    materialId: reviewed.id,
+    notes: "Lolos pemeriksaan galeri",
+    expectedVersion: reviewed.version,
+  });
+  assert.equal(approved.status, "published");
+});
+
+test("3-tier admin indicator marks B3 red, undetected photo yellow, and clean listing green without false-triggering negations", async () => {
+  const makeScores = (
+    top: "organic" | "paper" | "plastic" | "textile" | "wood",
+    topConf: number,
+  ) => {
+    const rest = (1 - topConf) / 4;
+    return (["organic", "paper", "plastic", "textile", "wood"] as const)
+      .map((category) => ({ category, confidence: category === top ? topConf : rest }))
+      .sort((a, b) => b.confidence - a.confidence);
+  };
+
+  // Negation-aware B3 hazard text check
+  assert.equal(
+    detectProhibitedHazardSignals({
+      name: "Kain Perca Katun",
+      description: "Potongan kain bersih bebas B3, tanpa paku, dan tidak berjamur berat.",
+    }).length,
+    0,
+  );
+  const b3Hits = detectProhibitedHazardSignals({
+    name: "Jeriken Oli Bekas Bengkel",
+    description: "Bekas oli dan limbah B3 tiner.",
+  });
+  assert(b3Hits.some((h) => h.key === "hazardous_chemical_b3"));
+  assert(b3Hits.some((h) => h.key === "hazardous_packaging"));
+
+  // Undetected/uncertain photo behind a confident Photo 1 still forces yellow manual review
+  const uncertainCombo = aggregatePhotoAnalyses([
+    {
+      photoIndex: 0,
+      photoLabel: "Foto 1 (Utama)",
+      status: "completed",
+      predictedCategory: "textile",
+      confidence: 0.95,
+      scores: makeScores("textile", 0.95),
+      provider: "wasm",
+      inferenceMs: 30,
+    },
+    {
+      photoIndex: 1,
+      photoLabel: "Foto 2",
+      status: "needs_review",
+      predictedCategory: "textile",
+      confidence: 0.45,
+      scores: makeScores("textile", 0.45),
+      provider: "wasm",
+      inferenceMs: 30,
+    },
+  ]);
+  assert.equal(uncertainCombo.status, "needs_review");
+  assert.equal(uncertainCombo.consistency, "uncertain_photo");
+  assert.deepEqual(uncertainCombo.uncertainPhotoIndices, [1]);
+  assert.equal(assessClassification(uncertainCombo).reason, "uncertain_photo");
+
+  // End-to-end 3-tier admin verdicts: Red (B3), Yellow (undetected photo), Green (clean)
+  const baseMs = Date.UTC(2026, 11, 4, 8, 0, 0);
+  const { api } = makeHarness(baseMs);
+  await api.auth.signInDemo("admin-1");
+
+  const blockedB3 = await api.admin.getMaterialReview("mat-blocked-1");
+  assert(blockedB3 !== null);
+  const redVerdict = evaluateAdminSafetyVerdict(blockedB3, baseMs);
+  assert.equal(redVerdict.level, "danger");
+  assert(redVerdict.badgeLabel.includes("Berbahaya"));
+
+  const cleanPending = await api.admin.getMaterialReview("mat-pending-1");
+  assert(cleanPending !== null);
+  const greenVerdict = evaluateAdminSafetyVerdict(cleanPending, baseMs);
+  assert.equal(greenVerdict.level, "success");
+  assert.equal(greenVerdict.badgeLabel, "Aman");
+
+  // Submit listing with B3 text keyword -> automatically red/blocked even if seller ticked clean checklist
+  await api.auth.signInDemo("seller-1");
+  const b3TextListing = await api.materials.saveDraft({
+    name: "Jeriken Bekas Pestisida dan Tiner",
+    description: "Sisa bengkel",
+    category: "plastic",
+    imageUrls: ["data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E"],
+    quantity: 3,
+    unit: "pcs",
+    pricePerUnit: 5000,
+    minimumOrder: 1,
+    city: "Surabaya",
+    pickupAddress: "Jl. Industri",
+    availableHours: "08.00-16.00",
+    generatedAt: baseMs - HOUR_MS,
+    conditionNote: "Bekas bahan kimia",
+    declaredFreeOfProhibitedMaterials: false,
+  });
+  assert.equal(b3TextListing.policyOverlay.status, "blocked");
+  assert.equal(evaluateAdminSafetyVerdict(b3TextListing, baseMs).level, "danger");
+
+  // Listing with uncertain photo -> yellow ("Tidak Terdeteksi / Wajib Evaluasi Manual")
+  const uncertainListing = await api.materials.createAndSubmit(
+    {
+      name: "Kain Perca Uji Foto Meragukan",
+      description: "Kain bersih bebas B3",
+      category: "textile",
+      subtype: "katun",
+      imageUrls: [
+        "data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E",
+        "data:image/svg+xml;utf8,%3Csvg%20id='2'%3E%3C/svg%3E",
+      ],
+      quantity: 4,
+      unit: "kg",
+      pricePerUnit: 10000,
+      minimumOrder: 1,
+      city: "Surabaya",
+      pickupAddress: "Jl. Industri",
+      availableHours: "08.00-16.00",
+      generatedAt: baseMs - HOUR_MS,
+      conditionNote: "Kering",
+      intendedUse: "textile_craft",
+      analysis: uncertainCombo,
+      declaredFreeOfProhibitedMaterials: true,
+      sellerReport: cleanPending.sellerReport,
+      sellerBlacklistChecklist: cleanPending.sellerBlacklistChecklist,
+    },
+    "req-uncertain-yellow",
+  );
+  const yellowVerdict = evaluateAdminSafetyVerdict(uncertainListing, baseMs);
+  assert.equal(yellowVerdict.level, "warning");
+  assert(yellowVerdict.badgeLabel.includes("Tidak Terdeteksi"));
+
+  // Seller edits category away from AI autofill -> sellerCorrected=true -> yellow admin re-check -> admin verifies or requests revision
+  const aiTextileConfident = aggregatePhotoAnalyses([
+    {
+      photoIndex: 0,
+      photoLabel: "Foto 1 (Utama)",
+      status: "completed",
+      predictedCategory: "textile",
+      confidence: 0.93,
+      scores: makeScores("textile", 0.93),
+      provider: "wasm",
+      inferenceMs: 28,
+    },
+  ]);
+  const editedFromAi = await api.materials.createAndSubmit(
+    {
+      name: "Potongan Kayu Edit Dari AI",
+      description: "Penjual mengoreksi hasil autofill AI",
+      category: "wood",
+      subtype: "pinus",
+      imageUrls: ["data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E"],
+      quantity: 5,
+      unit: "kg",
+      pricePerUnit: 8000,
+      minimumOrder: 1,
+      city: "Surabaya",
+      pickupAddress: "Jl. Industri",
+      availableHours: "08.00-16.00",
+      generatedAt: baseMs - HOUR_MS,
+      conditionNote: "Kering",
+      intendedUse: "wood_craft",
+      analysis: aiTextileConfident,
+      declaredFreeOfProhibitedMaterials: true,
+      sellerReport: {
+        ...cleanPending.sellerReport,
+        chemicalTreatment: false,
+      },
+      sellerBlacklistChecklist: cleanPending.sellerBlacklistChecklist,
+    },
+    "req-edited-from-ai",
+  );
+  assert.equal(editedFromAi.sellerCorrected, true);
+  const editedVerdict = evaluateAdminSafetyVerdict(editedFromAi, baseMs);
+  assert.equal(editedVerdict.level, "warning");
+  assert(editedVerdict.badgeLabel.includes("Diedit dari AI"));
+
+  await api.auth.signInDemo("admin-1");
+  await assert.rejects(
+    () => api.admin.approveMaterial({ materialId: editedFromAi.id }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "VALIDATION",
+  );
+  const checkedByAdmin = await api.admin.saveReviewEvidence({
+    materialId: editedFromAi.id,
+    report: editedFromAi.sellerReport!,
+    blacklistChecklist: editedFromAi.sellerBlacklistChecklist,
+    notes: "Sudah dicek ulang, foto memang potongan kayu pinus.",
+    expectedVersion: editedFromAi.version,
+  });
+  assert.equal(evaluateAdminSafetyVerdict(checkedByAdmin, baseMs).level, "success");
+  const publishedAfterRecheck = await api.admin.approveMaterial({
+    materialId: checkedByAdmin.id,
+    notes: "Lolos cek ulang admin",
+    expectedVersion: checkedByAdmin.version,
+  });
+  assert.equal(publishedAfterRecheck.status, "published");
+});
+
+test("buyer-first hierarchy: every seller is a buyer, buyer is not yet seller, and seller activation requires buyer re-login + store details", async () => {
+  const { store, api } = makeHarness();
+
+  // 1. Guest cannot activate seller without logging in as buyer first
+  await assert.rejects(
+    () =>
+      api.auth.activateSeller({
+        email: "buyer@saber.demo",
+        password: "demo1234",
+        businessName: "Toko Tanpa Login",
+        picName: "Guest",
+        businessType: "Konveksi",
+        phone: "081234567890",
+        city: "Surabaya",
+        address: "Jl. Test",
+        pickupLocation: "Gudang A",
+      }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "UNAUTHENTICATED",
+  );
+
+  // 2. Sign up new user -> starts strictly as buyer (buyer belum tentu seller)
+  const buyer = await api.auth.signUpBuyer({
+    name: "Nadia Pembeli",
+    email: "nadia@contoh.id",
+    phone: "081299887766",
+    password: "rahasia123",
+  });
+  assert.equal(buyer.role, "buyer");
+  assert.equal(store.sellerSessionVerifiedForUserId, null);
+
+  await api.profiles.completeBuyerProfile({
+    name: "Nadia Pembeli",
+    phone: "081299887766",
+    buyerType: "perajin",
+    city: "Surabaya",
+    address: "Jl. Diponegoro No. 5, Surabaya",
+    materialInterests: ["textile"],
+  });
+
+  // Buyer-only account cannot access seller dashboard yet
+  await assert.rejects(
+    () => api.seller.getDashboard(),
+    (err: unknown) => err instanceof AppServiceError && err.code === "FORBIDDEN",
+  );
+
+  // 3. Seller activation rejects mismatched email and wrong password
+  await assert.rejects(
+    () =>
+      api.auth.activateSeller({
+        email: "buyer@saber.demo",
+        password: "demo1234",
+        businessName: "Toko Nadia",
+        picName: "Nadia Pembeli",
+        businessType: "Konveksi",
+        phone: "081299887766",
+        city: "Surabaya",
+        address: "Jl. Diponegoro No. 5, Surabaya",
+        pickupLocation: "Pintu belakang",
+      }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "FORBIDDEN",
+  );
+
+  await assert.rejects(
+    () =>
+      api.auth.activateSeller({
+        email: "nadia@contoh.id",
+        password: "salahpassword",
+        businessName: "Toko Nadia",
+        picName: "Nadia Pembeli",
+        businessType: "Konveksi",
+        phone: "081299887766",
+        city: "Surabaya",
+        address: "Jl. Diponegoro No. 5, Surabaya",
+        pickupLocation: "Pintu belakang",
+      }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "UNAUTHENTICATED",
+  );
+
+  // 4. Valid buyer re-login + store details upgrades buyer -> seller
+  const upgraded = await api.auth.activateSeller({
+    email: "nadia@contoh.id",
+    password: "rahasia123",
+    businessName: "Toko Perca Nadia",
+    picName: "Nadia Pembeli",
+    businessType: "Konveksi Rumahan",
+    phone: "081299887766",
+    city: "Surabaya",
+    address: "Jl. Diponegoro No. 5, Surabaya",
+    pickupLocation: "Pintu pagar hijau",
+  });
+  assert.equal(upgraded.role, "seller");
+  assert.equal(upgraded.businessName, "Toko Perca Nadia");
+  assert.equal(upgraded.buyerProfileCompleted, true);
+  assert.equal(upgraded.sellerProfileCompleted, true);
+  assert.equal(store.sellerSessionVerifiedForUserId, upgraded.id);
+
+  // 5. Seller sudah pasti buyer: upgraded seller can use BOTH seller dashboard AND buyer capabilities
+  const sellerDash = await api.seller.getDashboard();
+  assert.equal(sellerDash.activeCount, 0);
+
+  const fav = await api.favorites.toggle("mat-textile-1");
+  assert.equal(fav.favorited, true);
+  assert.equal(await api.favorites.isFavorited("mat-textile-1"), true);
+
+  const cartAfterAdd = await api.cart.addItem("mat-textile-1", 2);
+  assert.equal(cartAfterAdd.totalItems, 2);
+
+  // Seller cannot buy their own published material
+  await api.auth.signIn("seller@saber.demo", "demo1234");
+  assert.equal(store.sellerSessionVerifiedForUserId, null);
+  await assert.rejects(
+    () => api.cart.addItem("mat-textile-1", 1),
+    (err: unknown) => err instanceof AppServiceError && err.code === "FORBIDDEN",
+  );
+
+  // 6. Re-verifying existing seller session rejects wrong password and succeeds with right password
+  await assert.rejects(
+    () => api.auth.verifySellerSession("seller@saber.demo", "wrongpass"),
+    (err: unknown) => err instanceof AppServiceError && err.code === "UNAUTHENTICATED",
+  );
+  const reverified = await api.auth.verifySellerSession("seller@saber.demo", "demo1234");
+  assert.equal(reverified.id, "seller-1");
+  assert.equal(store.sellerSessionVerifiedForUserId, "seller-1");
+});
+
+test("visual B3 screening (ONNX safety-screening-v1 + Gemini Vision) blocks hazardous photos fail-closed and flags unsupported photos yellow", async () => {
+  const makeScores = (
+    top: "organic" | "paper" | "plastic" | "textile" | "wood",
+    topConf: number,
+  ) => {
+    const rest = (1 - topConf) / 4;
+    return (["organic", "paper", "plastic", "textile", "wood"] as const)
+      .map((category) => ({ category, confidence: category === top ? topConf : rest }))
+      .sort((a, b) => b.confidence - a.confidence);
+  };
+
+  // 1. Fail-closed merge: Gemini detects oil/chemical B3 even when ONNX says safe_candidate
+  const mergedHazard = mergeVisualSafety(
+    {
+      verdict: "safe_candidate",
+      hazardKeys: [],
+      reason: "ONNX menilai kandidat 92%.",
+      sources: ["onnx_safety_v1"],
+      confidence: 0.92,
+    },
+    {
+      verdict: "hazardous_b3",
+      hazardKeys: ["hazardous_packaging", "hazardous_chemical_b3"],
+      detectedObject: "Jeriken oli bekas bengkel",
+      reason: "Terlihat jeriken bekas oli dan pelumas B3.",
+      sources: ["gemini_vision"],
+      suggestedCategory: "unknown",
+      confidence: 0.96,
+    },
+  );
+  assert.equal(mergedHazard?.verdict, "hazardous_b3");
+  assert(mergedHazard?.hazardKeys.includes("hazardous_chemical_b3"));
+  assert.deepEqual(mergedHazard?.sources, ["onnx_safety_v1", "gemini_vision"]);
+
+  // 2. Fail-closed merge: ONNX flags medical waste even if Gemini says safe_candidate
+  const mergedOnnxHazard = mergeVisualSafety(
+    {
+      verdict: "hazardous_b3",
+      hazardKeys: ["medical_waste"],
+      detectedObject: "Indikasi limbah medis",
+      reason: "Model skrining visual mendeteksi limbah medis (97%).",
+      sources: ["onnx_safety_v1"],
+      confidence: 0.97,
+    },
+    {
+      verdict: "safe_candidate",
+      hazardKeys: [],
+      detectedObject: "Plastik putih",
+      reason: "Tampak seperti plastik.",
+      sources: ["gemini_vision"],
+      suggestedCategory: "plastic",
+      confidence: 0.85,
+    },
+  );
+  assert.equal(mergedOnnxHazard?.verdict, "hazardous_b3");
+  assert(mergedOnnxHazard?.hazardKeys.includes("medical_waste"));
+
+  // 3. Multi-photo aggregation: 1 clean textile photo + 1 visual B3 photo -> hazardous_photo
+  const mixedWithB3 = aggregatePhotoAnalyses([
+    {
+      photoIndex: 0,
+      photoLabel: "Foto 1 (Utama)",
+      status: "completed",
+      predictedCategory: "plastic",
+      confidence: 0.91,
+      scores: makeScores("plastic", 0.91),
+      provider: "wasm",
+      inferenceMs: 25,
+      visualSafety: {
+        verdict: "safe_candidate",
+        hazardKeys: [],
+        detectedObject: "Botol plastik bersih",
+        reason: "Botol plastik bersih non-kimia.",
+        sources: ["onnx_safety_v1", "gemini_vision"],
+        suggestedCategory: "plastic",
+        confidence: 0.9,
+      },
+    },
+    {
+      photoIndex: 1,
+      photoLabel: "Foto 2",
+      status: "completed",
+      predictedCategory: "plastic",
+      confidence: 0.89,
+      scores: makeScores("plastic", 0.89),
+      provider: "wasm",
+      inferenceMs: 25,
+      visualSafety: mergedHazard,
+    },
+  ]);
+  assert.equal(mixedWithB3.status, "needs_review");
+  assert.equal(mixedWithB3.consistency, "hazardous_photo");
+  assert.equal(mixedWithB3.visualSafetySummary?.verdict, "hazardous_b3");
+  assert.deepEqual(mixedWithB3.visualSafetySummary?.hazardousPhotoIndices, [1]);
+  assert.equal(assessClassification(mixedWithB3).reason, "hazardous_photo");
+
+  // 4. End-to-end policy & admin verdict: clean text + visual B3 photo -> blocked (Red) & unapprovable
+  const baseMs = Date.UTC(2026, 11, 4, 8, 0, 0);
+  const { api } = makeHarness(baseMs);
+  await api.auth.signInDemo("admin-1");
+  const cleanPending = await api.admin.getMaterialReview("mat-pending-1");
+  assert(cleanPending !== null);
+
+  await api.auth.signInDemo("seller-1");
+  const submittedB3Photo = await api.materials.createAndSubmit(
+    {
+      name: "Botol Plastik Bersih",
+      description: "Botol plastik bekas minuman",
+      category: "plastic",
+      subtype: "pet",
+      imageUrls: [
+        "data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E",
+        "data:image/svg+xml;utf8,%3Csvg%20id='b3'%3E%3C/svg%3E",
+      ],
+      quantity: 5,
+      unit: "kg",
+      pricePerUnit: 6000,
+      minimumOrder: 1,
+      city: "Surabaya",
+      pickupAddress: "Jl. Industri",
+      availableHours: "08.00-16.00",
+      generatedAt: baseMs - HOUR_MS,
+      conditionNote: "Kering",
+      intendedUse: "plastic_cold_craft",
+      analysis: mixedWithB3,
+      declaredFreeOfProhibitedMaterials: true,
+      sellerReport: {
+        ...cleanPending.sellerReport,
+        previousPlasticUse: "ordinary",
+      },
+      sellerBlacklistChecklist: cleanPending.sellerBlacklistChecklist,
+    },
+    "req-visual-b3-blocked",
+  );
+  assert.equal(submittedB3Photo.policyOverlay.status, "blocked");
+  const adminVerdict = evaluateAdminSafetyVerdict(submittedB3Photo, baseMs);
+  assert.equal(adminVerdict.level, "danger");
+  assert(adminVerdict.reasons.some((r) => r.includes("Jeriken oli bekas bengkel")));
+
+  await api.auth.signInDemo("admin-1");
+  await assert.rejects(
+    () => api.admin.approveMaterial({ materialId: submittedB3Photo.id }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "POLICY_BLOCKED",
+  );
 });

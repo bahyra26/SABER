@@ -24,8 +24,8 @@ import {
 } from "@/mocks/store";
 import type { UserVM } from "@/types/domain";
 
-const STORAGE_KEY = "sisajadi.dev.mock.v2";
-const MODE_KEY = "sisajadi.dev.mode.v1";
+const STORAGE_KEY = "saber.dev.mock.v2";
+const MODE_KEY = "saber.dev.mode.v1";
 
 type AppContextValue = {
   canUseMock: boolean;
@@ -35,6 +35,7 @@ type AppContextValue = {
   hydrated: boolean;
   revision: number;
   sessionUser: UserVM | null;
+  sellerSessionVerified: boolean;
   api: AppApi;
   resetDemoData: () => void;
   bumpRevision: () => void;
@@ -150,6 +151,15 @@ export function AppProvider({
     return store.users.find((u) => u.id === store.currentUserId) ?? null;
   }, [isMock, hydrated, revision, store]);
 
+  const sellerSessionVerified = useMemo(() => {
+    void revision;
+    if (!isMock || !hydrated || !sessionUser) return false;
+    return (
+      sessionUser.role === "seller" &&
+      store.sellerSessionVerifiedForUserId === sessionUser.id
+    );
+  }, [isMock, hydrated, revision, sessionUser, store]);
+
   const value = useMemo<AppContextValue>(
     () => ({
       canUseMock,
@@ -159,11 +169,23 @@ export function AppProvider({
       hydrated,
       revision,
       sessionUser,
+      sellerSessionVerified,
       api: activeApi,
       resetDemoData,
       bumpRevision,
     }),
-    [canUseMock, isMock, setMode, hydrated, revision, sessionUser, activeApi, resetDemoData, bumpRevision],
+    [
+      canUseMock,
+      isMock,
+      setMode,
+      hydrated,
+      revision,
+      sessionUser,
+      sellerSessionVerified,
+      activeApi,
+      resetDemoData,
+      bumpRevision,
+    ],
   );
 
   return (

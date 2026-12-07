@@ -3,41 +3,217 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Badge, ErrorState } from "@/components/shared/ui-states";
+import { Badge, ErrorState, LoadingState } from "@/components/shared/ui-states";
 import { useApp } from "@/providers/app-provider";
-import { AppServiceError, toServiceError, type ServiceError } from "@/types/domain";
+import {
+  AppServiceError,
+  toServiceError,
+  type ServiceError,
+  type UserVM,
+} from "@/types/domain";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
+  "w-full rounded-lg border border-zinc-500 bg-background px-3 py-2 text-sm text-foreground dark:border-zinc-400";
 
 export default function RegisterSellerPage() {
+  const { hydrated, sessionUser, isMock } = useApp();
+
+  if (!hydrated) {
+    return (
+      <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
+        <LoadingState message="Memeriksa status akun pembeli..." />
+      </main>
+    );
+  }
+
+  if (!sessionUser) {
+    return (
+      <main lang="id" className="mx-auto my-8 w-full max-w-lg px-4 sm:my-12">
+        <section className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link
+              href="/"
+              className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
+            >
+              Beranda SABER
+            </Link>
+            <Badge tone="warning">Wajib Akun Pembeli</Badge>
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Masuk sebagai Pembeli terlebih dahulu
+            </h1>
+            <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+              Setiap Penjual (Seller) di SABER wajib memiliki dan masuk ke akun Pembeli (Buyer) terlebih dahulu. Setelah masuk sebagai Pembeli, Anda dapat memverifikasi ulang akun dan mengisi data toko untuk menjadi Penjual.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/login"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background"
+            >
+              Login sebagai Pembeli
+            </Link>
+            <Link
+              href="/register/buyer"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-500 px-4 py-2.5 text-sm font-medium dark:border-zinc-400"
+            >
+              Sign Up Pembeli Baru
+            </Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if (sessionUser.role === "admin") {
+    return (
+      <main lang="id" className="mx-auto my-8 w-full max-w-lg px-4 sm:my-12">
+        <section className="space-y-4 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
+          <Badge tone="danger">Akses Dibatasi</Badge>
+          <h1 className="text-xl font-semibold">Akun Admin tidak dapat menjadi Penjual</h1>
+          <p className="text-sm text-zinc-700 dark:text-zinc-300">
+            Akun yang sedang aktif adalah Admin / Moderator. Keluar terlebih dahulu lalu masuk menggunakan akun Pembeli untuk mendaftar sebagai Penjual.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/admin/dashboard"
+              className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+            >
+              Kembali ke Dashboard Admin
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+            >
+              Beranda SABER
+            </Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  const buyerProfileDone =
+    sessionUser.buyerProfileCompleted ??
+    (sessionUser.role === "seller" ? true : sessionUser.profileCompleted);
+
+  if (!buyerProfileDone) {
+    return (
+      <main lang="id" className="mx-auto my-8 w-full max-w-lg px-4 sm:my-12">
+        <section className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link
+              href="/"
+              className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
+            >
+              Beranda SABER
+            </Link>
+            <Badge tone="warning">Lengkapi Profil Pembeli</Badge>
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Selesaikan profil Pembeli dahulu
+            </h1>
+            <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+              Akun <strong>{sessionUser.email}</strong> belum menyelesaikan profil Pembeli. Lengkapi data domisili Pembeli terlebih dahulu sebelum memverifikasi akun dan membuka toko Penjual.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/buyer/onboarding"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background"
+            >
+              Lengkapi Profil Pembeli
+            </Link>
+            <Link
+              href="/buyer/marketplace"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-500 px-4 py-2.5 text-sm font-medium dark:border-zinc-400"
+            >
+              Kembali ke Area Pembeli
+            </Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  return <SellerAccessForm key={sessionUser.id} user={sessionUser} isMock={isMock} />;
+}
+
+function SellerAccessForm({ user, isMock }: { user: UserVM; isMock: boolean }) {
   const router = useRouter();
-  const { api, isMock } = useApp();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+  const { api } = useApp();
+
+  const alreadyConfiguredSeller =
+    user.role === "seller" &&
+    Boolean(user.sellerProfileCompleted ?? user.profileCompleted) &&
+    Boolean(user.businessName);
+
+  const [email, setEmail] = useState(user.email);
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [businessName, setBusinessName] = useState(user.businessName ?? "");
+  const [picName, setPicName] = useState(user.picName ?? user.name ?? "");
+  const [businessType, setBusinessType] = useState(user.businessType ?? "");
+  const [phone, setPhone] = useState(user.phone ?? "");
+  const [city, setCity] = useState(user.city ?? "Surabaya");
+  const [address, setAddress] = useState(user.address ?? "");
+  const [pickupLocation, setPickupLocation] = useState(user.pickupLocation ?? "");
+  const [operationalHours, setOperationalHours] = useState(
+    user.operationalHours ?? "Senin-Sabtu 08.00-16.00 WIB",
+  );
+  const [description, setDescription] = useState(user.description ?? "");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ServiceError | null>(null);
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleReverifySeller(event: FormEvent) {
+    event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await api.auth.verifySellerSession(email, password);
+      router.push("/seller/dashboard");
+    } catch (err) {
+      const normalized = err instanceof AppServiceError ? err : toServiceError(err);
+      setError(normalized);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleActivateSeller(event: FormEvent) {
     event.preventDefault();
     if (submitting) return;
     if (!acceptedTerms) {
-      setError({ code: "VALIDATION", message: "Anda wajib menyetujui ketentuan penggunaan SisaJadi." });
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError({ code: "VALIDATION", message: "Konfirmasi kata sandi tidak sama." });
+      setError({
+        code: "VALIDATION",
+        message: "Anda wajib menyetujui ketentuan Penjual SABER sebelum mengaktifkan toko.",
+      });
       return;
     }
     setSubmitting(true);
     setError(null);
     try {
-      await api.auth.signUpSeller({ name, email, phone, password });
-      router.push("/seller/onboarding");
+      await api.auth.activateSeller({
+        email,
+        password,
+        businessName,
+        picName,
+        businessType,
+        phone,
+        city,
+        address,
+        pickupLocation,
+        operationalHours,
+        description,
+        avatarUrl: user.avatarUrl,
+      });
+      router.push("/seller/dashboard");
     } catch (err) {
       const normalized = err instanceof AppServiceError ? err : toServiceError(err);
       setError(normalized);
@@ -47,111 +223,317 @@ export default function RegisterSellerPage() {
   }
 
   return (
-    <main lang="id" className="mx-auto my-8 w-full max-w-md px-4 sm:my-12">
-      <section className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
-        <div className="space-y-1">
+    <main lang="id" className="mx-auto my-8 w-full max-w-2xl px-4 sm:my-12">
+      <section className="space-y-6 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
+        <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">SisaJadi</span>
-            {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
+            <Link
+              href="/buyer/marketplace"
+              className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
+            >
+              ← Kembali ke Area Pembeli
+            </Link>
+            <div className="flex flex-wrap gap-1.5">
+              <Badge tone="success">Akun Pembeli Terverifikasi</Badge>
+              {alreadyConfiguredSeller && <Badge tone="info">Toko Sudah Terdaftar</Badge>}
+              {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
+            </div>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Daftar Seller (UMKM)</h1>
+
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {alreadyConfiguredSeller
+              ? "Verifikasi Login Ulang Penjual"
+              : "Verifikasi Akun & Daftar Toko Penjual"}
+          </h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Buat akun penjual untuk menyalurkan bahan sisa produksi UMKM. Setelah daftar, Anda akan melengkapi profil usaha dan lokasi pickup.
+            {alreadyConfiguredSeller
+              ? "Akun Pembeli Anda sudah terdaftar sebagai Penjual UMKM. Silakan verifikasi ulang email dan kata sandi akun Pembeli untuk masuk ke mode Penjual."
+              : "Validasi ulang akun Pembeli Anda lalu lengkapi nama toko dan data UMKM untuk menjadi Penjual. Akun Anda tetap dapat digunakan untuk berbelanja sebagai Pembeli."}
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Nama penanggung jawab *</span>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className={inputClass}
-            />
-          </label>
+        <div className="rounded-lg border border-zinc-300 bg-zinc-50 p-4 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+          <p className="text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
+            Identitas Pembeli Aktif
+          </p>
+          <p className="mt-1 font-medium text-foreground">
+            {user.name} ({user.email})
+          </p>
+          {alreadyConfiguredSeller && (
+            <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+              Toko terdaftar: <strong className="text-foreground">{user.businessName}</strong>
+              {user.city ? ` • ${user.city}` : ""}
+              {user.pickupLocation ? ` • Pickup: ${user.pickupLocation}` : ""}
+            </p>
+          )}
+        </div>
 
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Email *</span>
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className={inputClass}
-            />
-          </label>
+        {alreadyConfiguredSeller ? (
+          <form onSubmit={handleReverifySeller} className="space-y-4">
+            <fieldset className="space-y-4 rounded-lg border border-zinc-300 p-4 dark:border-zinc-700">
+              <legend className="px-1 text-sm font-semibold">
+                Login Ulang Validasi Akun Pembeli
+              </legend>
 
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Nomor HP / WhatsApp *</span>
-            <input
-              type="tel"
-              required
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder="0812xxxxxxxx"
-              className={inputClass}
-            />
-          </label>
+              <label className="block space-y-1 text-sm font-medium">
+                <span>Email akun Pembeli *</span>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className={inputClass}
+                />
+              </label>
 
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Kata sandi (min. 6 karakter) *</span>
-            <input
-              type="password"
-              required
-              minLength={6}
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className={inputClass}
-            />
-          </label>
+              <div className="space-y-1 text-sm font-medium">
+                <label htmlFor="seller-relogin-password" className="block">
+                  Kata sandi akun Pembeli *
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="seller-relogin-password"
+                    type={showPassword ? "text" : "password"}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={isMock ? "Kata sandi demo: demo1234" : "Masukkan kata sandi akun"}
+                    className={inputClass}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="shrink-0 rounded-lg border border-zinc-500 px-3 py-2 text-xs font-medium dark:border-zinc-400"
+                  >
+                    {showPassword ? "Sembunyikan" : "Lihat"}
+                  </button>
+                </div>
+                {isMock && (
+                  <p className="text-xs font-normal text-zinc-600 dark:text-zinc-400">
+                    Mode demo: gunakan kata sandi akun ini (akun bawaan memakai{" "}
+                    <code className="font-mono font-semibold">demo1234</code>).
+                  </p>
+                )}
+              </div>
+            </fieldset>
 
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Konfirmasi kata sandi *</span>
-            <input
-              type="password"
-              required
-              minLength={6}
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              className={inputClass}
-            />
-          </label>
+            {error && <ErrorState error={error} />}
 
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={acceptedTerms}
-              onChange={(event) => setAcceptedTerms(event.target.checked)}
-              className="mt-1"
-            />
-            <span>
-              Saya menyetujui ketentuan platform SisaJadi dan memahami bahwa setiap pengajuan material wajib menyertakan deklarasi bebas bahan terlarang serta ditinjau admin.
-            </span>
-          </label>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="min-h-11 rounded-lg bg-foreground px-5 py-2.5 text-sm font-medium text-background disabled:opacity-50"
+              >
+                {submitting ? "Memverifikasi..." : "Verifikasi & Masuk Mode Penjual"}
+              </button>
+              <Link
+                href="/buyer/marketplace"
+                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+              >
+                Tetap di Area Pembeli
+              </Link>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleActivateSeller} className="space-y-5">
+            <fieldset className="space-y-4 rounded-lg border border-zinc-300 p-4 dark:border-zinc-700">
+              <legend className="px-1 text-sm font-semibold">
+                1. Login Ulang Validasi Akun Pembeli
+              </legend>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                Masukkan kembali email dan kata sandi akun Pembeli Anda untuk memastikan pemilik akun yang sah mengaktifkan toko Penjual.
+              </p>
 
-          {error && <ErrorState error={error} />}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block space-y-1 text-sm font-medium">
+                  <span>Email akun Pembeli *</span>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    className={inputClass}
+                  />
+                </label>
 
-          <div className="flex flex-col gap-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background disabled:opacity-50"
-            >
-              {submitting ? "Mendaftarkan akun…" : "Daftar Seller"}
-            </button>
-            <Link
-              href="/login"
-              className="w-full rounded-lg border border-zinc-400 px-4 py-2 text-center text-sm font-medium"
-            >
-              Kembali Masuk
-            </Link>
-          </div>
-        </form>
+                <div className="space-y-1 text-sm font-medium">
+                  <label htmlFor="seller-activate-password" className="block">
+                    Kata sandi akun Pembeli *
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="seller-activate-password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder={isMock ? "Kata sandi demo: demo1234" : "Kata sandi akun"}
+                      className={inputClass}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="shrink-0 rounded-lg border border-zinc-500 px-3 py-2 text-xs font-medium dark:border-zinc-400"
+                    >
+                      {showPassword ? "Sembunyikan" : "Lihat"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              {isMock && (
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Mode demo: masukkan kata sandi yang dipakai saat Sign Up, atau{" "}
+                  <code className="font-mono font-semibold">demo1234</code> untuk akun bawaan.
+                </p>
+              )}
+            </fieldset>
+
+            <fieldset className="space-y-4 rounded-lg border border-zinc-300 p-4 dark:border-zinc-700">
+              <legend className="px-1 text-sm font-semibold">
+                2. Data Toko & Profil UMKM Penjual
+              </legend>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block space-y-1 text-sm font-medium">
+                  <span>Nama Toko / UMKM *</span>
+                  <input
+                    type="text"
+                    required
+                    value={businessName}
+                    onChange={(event) => setBusinessName(event.target.value)}
+                    placeholder="Contoh: Konveksi Maju Jaya"
+                    className={inputClass}
+                  />
+                </label>
+
+                <label className="block space-y-1 text-sm font-medium">
+                  <span>Nama penanggung jawab *</span>
+                  <input
+                    type="text"
+                    required
+                    value={picName}
+                    onChange={(event) => setPicName(event.target.value)}
+                    className={inputClass}
+                  />
+                </label>
+
+                <label className="block space-y-1 text-sm font-medium">
+                  <span>Jenis usaha *</span>
+                  <input
+                    type="text"
+                    required
+                    value={businessType}
+                    onChange={(event) => setBusinessType(event.target.value)}
+                    placeholder="Contoh: Konveksi / Mebel / Katering"
+                    className={inputClass}
+                  />
+                </label>
+
+                <label className="block space-y-1 text-sm font-medium">
+                  <span>Kontak / WhatsApp Toko *</span>
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    placeholder="0812xxxxxxxx"
+                    className={inputClass}
+                  />
+                </label>
+
+                <label className="block space-y-1 text-sm font-medium sm:col-span-2">
+                  <span>Kota / kabupaten usaha *</span>
+                  <input
+                    type="text"
+                    required
+                    value={city}
+                    onChange={(event) => setCity(event.target.value)}
+                    placeholder="Contoh: Surabaya"
+                    className={inputClass}
+                  />
+                </label>
+              </div>
+
+              <label className="block space-y-1 text-sm font-medium">
+                <span>Alamat lengkap toko / usaha *</span>
+                <textarea
+                  rows={2}
+                  required
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                  className={inputClass}
+                />
+              </label>
+
+              <label className="block space-y-1 text-sm font-medium">
+                <span>Lokasi titik pickup *</span>
+                <input
+                  type="text"
+                  required
+                  value={pickupLocation}
+                  onChange={(event) => setPickupLocation(event.target.value)}
+                  placeholder="Contoh: Gudang belakang workshop, pintu pagar biru"
+                  className={inputClass}
+                />
+              </label>
+
+              <label className="block space-y-1 text-sm font-medium">
+                <span>Jam operasional pickup</span>
+                <input
+                  type="text"
+                  value={operationalHours}
+                  onChange={(event) => setOperationalHours(event.target.value)}
+                  className={inputClass}
+                />
+              </label>
+
+              <label className="block space-y-1 text-sm font-medium">
+                <span>Deskripsi toko & jenis bahan sisa (opsional)</span>
+                <textarea
+                  rows={2}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  className={inputClass}
+                />
+              </label>
+            </fieldset>
+
+            <label className="flex items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(event) => setAcceptedTerms(event.target.checked)}
+                className="mt-1"
+              />
+              <span>
+                Saya menyetujui ketentuan Penjual SABER dan memahami bahwa setiap pengajuan bahan sisa wajib menyertakan deklarasi bebas bahan terlarang serta ditinjau admin.
+              </span>
+            </label>
+
+            {error && <ErrorState error={error} />}
+
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="min-h-11 rounded-lg bg-foreground px-5 py-2.5 text-sm font-medium text-background disabled:opacity-50"
+              >
+                {submitting ? "Memverifikasi & mengaktifkan toko..." : "Verifikasi & Aktifkan Toko Penjual"}
+              </button>
+              <Link
+                href="/buyer/marketplace"
+                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+              >
+                Batal
+              </Link>
+            </div>
+          </form>
+        )}
       </section>
     </main>
   );

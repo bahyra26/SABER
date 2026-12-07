@@ -25,7 +25,7 @@ import {
 
 export default defineSchema({
   // =========================================================================
-  // LEGACY TABLE (Phase 10 SISAJADI compatibility — kept so existing tests stay green)
+  // LEGACY TABLE (Phase 10 SABER compatibility, kept so existing tests stay green)
   // =========================================================================
   materials: defineTable({
     ...materialFields,

@@ -80,6 +80,8 @@ export type UserVM = {
   phone?: string;
   avatarUrl?: string;
   profileCompleted: boolean;
+  buyerProfileCompleted?: boolean;
+  sellerProfileCompleted?: boolean;
   status: "active" | "suspended";
   buyerType?: BuyerType;
   businessName?: string;

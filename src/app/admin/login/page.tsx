@@ -135,7 +135,12 @@ export default function AdminLoginPage() {
           Bukan admin?{" "}
           <Link href="/login" className="font-medium underline underline-offset-4">
             Kembali ke Login Pengguna
+          </Link>{" "}
+          atau{" "}
+          <Link href="/" className="font-medium underline underline-offset-4">
+            Ke Beranda
           </Link>
+          .
         </p>
       </section>
     </main>

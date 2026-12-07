@@ -8,7 +8,7 @@ import { useApp } from "@/providers/app-provider";
 import { AppServiceError, toServiceError, type ServiceError } from "@/types/domain";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
+  "w-full rounded-lg border border-zinc-500 bg-background px-3 py-2 text-sm text-foreground dark:border-zinc-400";
 
 export default function RegisterBuyerPage() {
   const router = useRouter();
@@ -26,7 +26,7 @@ export default function RegisterBuyerPage() {
     event.preventDefault();
     if (submitting) return;
     if (!acceptedTerms) {
-      setError({ code: "VALIDATION", message: "Anda wajib menyetujui ketentuan penggunaan SisaJadi." });
+      setError({ code: "VALIDATION", message: "Anda wajib menyetujui ketentuan penggunaan SABER (Sisa Bermanfaat)." });
       return;
     }
     if (password !== confirmPassword) {
@@ -52,12 +52,17 @@ export default function RegisterBuyerPage() {
       <section className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">SisaJadi</span>
+            <Link
+              href="/"
+              className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
+            >
+              Beranda SABER
+            </Link>
             {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Daftar Buyer Baru</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Sign Up Pembeli (Buyer)</h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Buat akun pembeli untuk menjelajahi material sisa produksi dan rekomendasi upcycling.
+            Setiap akun SABER dimulai sebagai Pembeli. Setelah masuk ke area Pembeli, Anda dapat memverifikasi akun dan mengisi data toko untuk menjadi Penjual kapan saja.
           </p>
         </div>
 
@@ -141,15 +146,15 @@ export default function RegisterBuyerPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background disabled:opacity-50"
+              className="min-h-11 w-full rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background disabled:opacity-50"
             >
-              {submitting ? "Mendaftarkan akun…" : "Daftar"}
+              {submitting ? "Mendaftarkan akun..." : "Sign Up sebagai Pembeli"}
             </button>
             <Link
               href="/login"
-              className="w-full rounded-lg border border-zinc-400 px-4 py-2 text-center text-sm font-medium"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-zinc-500 px-4 py-2 text-center text-sm font-medium dark:border-zinc-400"
             >
-              Kembali Masuk
+              Sudah punya akun? Login
             </Link>
           </div>
         </form>

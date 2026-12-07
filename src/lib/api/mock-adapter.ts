@@ -321,13 +321,20 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
     return store.users.find((u) => u.id === store.currentUserId) ?? null;
   }
 
+  function hasRoleCapability(user: UserVM, requiredRole: Role): boolean {
+    if (user.role === requiredRole) return true;
+    // Seller sudah pasti Buyer: setiap akun penjual juga memiliki akses penuh sebagai pembeli.
+    if (requiredRole === "buyer" && user.role === "seller") return true;
+    return false;
+  }
+
   function requireUser(roles?: Role[]): UserVM {
     const user = currentUser();
     if (!user) throw new AppServiceError("UNAUTHENTICATED", "Silakan masuk terlebih dahulu.");
     if (user.status === "suspended") {
       throw new AppServiceError("FORBIDDEN", "Akun Anda sedang ditangguhkan oleh admin.");
     }
-    if (roles && !roles.includes(user.role)) {
+    if (roles && !roles.some((role) => hasRoleCapability(user, role))) {
       throw new AppServiceError("FORBIDDEN", "Anda tidak memiliki izin untuk mengakses tindakan ini.");
     }
     return user;
@@ -460,6 +467,13 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       pickupAddress: input.pickupAddress.trim(),
       declaredFreeOfProhibitedMaterials: input.declaredFreeOfProhibitedMaterials,
       generatedAt: input.generatedAt,
+      materialText: {
+        name: input.name,
+        subtype: input.subtype,
+        description: input.description,
+        conditionNote: input.conditionNote,
+        origin: input.sellerReport?.origin,
+      },
       sellerReport: input.sellerReport,
       reviewerReport,
       sellerBlacklistChecklist: input.sellerBlacklistChecklist,
@@ -555,10 +569,11 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         if (user.status === "suspended") {
           throw new AppServiceError(
             "FORBIDDEN",
-            user.suspensionReason || "Akun Anda sedang ditangguhkan. Hubungi admin SisaJadi.",
+            user.suspensionReason || "Akun Anda sedang ditangguhkan. Hubungi admin SABER.",
           );
         }
         store.currentUserId = user.id;
+        store.sellerSessionVerifiedForUserId = null;
         commit();
         return user;
       },
@@ -569,6 +584,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           throw new AppServiceError("FORBIDDEN", user.suspensionReason || "Akun sedang ditangguhkan.");
         }
         store.currentUserId = user.id;
+        store.sellerSessionVerifiedForUserId = null;
         commit();
         return user;
       },
@@ -593,11 +609,14 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           email,
           phone: input.phone.trim(),
           profileCompleted: false,
+          buyerProfileCompleted: true,
+          sellerProfileCompleted: false,
           status: "active",
         };
         store.users.push(user);
         store.credentials[email] = input.password;
         store.currentUserId = user.id;
+        store.sellerSessionVerifiedForUserId = user.id;
         commit();
         return user;
       },
@@ -621,11 +640,94 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           email,
           phone: input.phone.trim(),
           profileCompleted: false,
+          buyerProfileCompleted: false,
+          sellerProfileCompleted: false,
           status: "active",
         };
         store.users.push(user);
         store.credentials[email] = input.password;
         store.currentUserId = user.id;
+        store.sellerSessionVerifiedForUserId = null;
+        commit();
+        return user;
+      },
+      async activateSeller(input) {
+        const user = requireUser(["buyer"]);
+        const normalized = input.email.trim().toLowerCase();
+        const fieldErrors: Record<string, string> = {};
+        if (!normalized) fieldErrors.email = "Email akun pembeli wajib diisi.";
+        if (!input.password.trim()) fieldErrors.password = "Kata sandi akun pembeli wajib diisi.";
+        if (!input.businessName.trim()) fieldErrors.businessName = "Nama toko / UMKM wajib diisi.";
+        if (!input.picName.trim()) fieldErrors.picName = "Nama penanggung jawab wajib diisi.";
+        if (!input.businessType.trim()) fieldErrors.businessType = "Jenis usaha wajib diisi.";
+        if (!input.phone.trim()) fieldErrors.phone = "Nomor kontak wajib diisi.";
+        if (!input.city.trim()) fieldErrors.city = "Kota/kabupaten wajib diisi.";
+        if (!input.address.trim()) fieldErrors.address = "Alamat usaha wajib diisi.";
+        if (!input.pickupLocation.trim()) fieldErrors.pickupLocation = "Lokasi pickup wajib diisi.";
+        if (Object.keys(fieldErrors).length) {
+          throw new AppServiceError(
+            "VALIDATION",
+            "Lengkapi verifikasi akun pembeli dan data toko wajib.",
+            fieldErrors,
+          );
+        }
+        if (normalized !== user.email.toLowerCase()) {
+          throw new AppServiceError(
+            "FORBIDDEN",
+            "Email verifikasi harus sama dengan akun Pembeli yang sedang masuk.",
+          );
+        }
+        if (store.credentials[normalized] !== input.password) {
+          throw new AppServiceError(
+            "UNAUTHENTICATED",
+            "Kata sandi tidak cocok dengan akun Pembeli yang sedang masuk.",
+          );
+        }
+        const updated: UserVM = {
+          ...user,
+          role: "seller",
+          name: user.name || input.picName.trim(),
+          picName: input.picName.trim(),
+          businessName: input.businessName.trim(),
+          businessType: input.businessType.trim(),
+          phone: input.phone.trim(),
+          city: input.city.trim(),
+          address: input.address.trim(),
+          pickupLocation: input.pickupLocation.trim(),
+          operationalHours: input.operationalHours?.trim() || "Senin–Sabtu 08.00–16.00 WIB",
+          description: input.description?.trim() || user.description,
+          avatarUrl: input.avatarUrl ?? user.avatarUrl,
+          profileCompleted: true,
+          buyerProfileCompleted: true,
+          sellerProfileCompleted: true,
+        };
+        store.users = store.users.map((u) => (u.id === user.id ? updated : u));
+        store.materials = store.materials.map((m) =>
+          m.sellerId === user.id ? { ...m, sellerName: updated.businessName || updated.name } : m,
+        );
+        store.sellerSessionVerifiedForUserId = updated.id;
+        commit();
+        return updated;
+      },
+      async verifySellerSession(email, password) {
+        const user = requireUser(["seller"]);
+        const normalized = email.trim().toLowerCase();
+        if (!normalized || !password.trim()) {
+          throw new AppServiceError("VALIDATION", "Email dan kata sandi wajib diisi untuk masuk mode Penjual.");
+        }
+        if (normalized !== user.email.toLowerCase()) {
+          throw new AppServiceError(
+            "FORBIDDEN",
+            "Email verifikasi harus sama dengan akun Pembeli yang sedang masuk.",
+          );
+        }
+        if (store.credentials[normalized] !== password) {
+          throw new AppServiceError(
+            "UNAUTHENTICATED",
+            "Kata sandi tidak cocok dengan akun Pembeli yang sedang masuk.",
+          );
+        }
+        store.sellerSessionVerifiedForUserId = user.id;
         commit();
         return user;
       },
@@ -645,11 +747,13 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           throw new AppServiceError("FORBIDDEN", "Akun admin sedang ditangguhkan.");
         }
         store.currentUserId = user.id;
+        store.sellerSessionVerifiedForUserId = null;
         commit();
         return user;
       },
       async signOut() {
         store.currentUserId = null;
+        store.sellerSessionVerifiedForUserId = null;
         commit();
       },
       async requestPasswordReset(email) {
@@ -690,8 +794,11 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           description: input.description?.trim() || undefined,
           avatarUrl: input.avatarUrl,
           profileCompleted: true,
+          buyerProfileCompleted: user.buyerProfileCompleted ?? true,
+          sellerProfileCompleted: true,
         };
         store.users = store.users.map((u) => (u.id === user.id ? updated : u));
+        store.sellerSessionVerifiedForUserId = updated.id;
         commit();
         return updated;
       },
@@ -711,11 +818,12 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           phone: input.phone.trim(),
           avatarUrl: input.avatarUrl,
           buyerType: input.buyerType,
-          businessName: input.businessName?.trim() || undefined,
+          businessName: input.businessName?.trim() || user.businessName,
           city: input.city.trim(),
           address: input.address.trim(),
           materialInterests: input.materialInterests,
-          profileCompleted: true,
+          buyerProfileCompleted: true,
+          profileCompleted: user.role === "seller" ? user.profileCompleted : true,
         };
         store.users = store.users.map((u) => (u.id === user.id ? updated : u));
         commit();
@@ -1172,6 +1280,9 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         const ts = now();
         const material = store.materials.find((m) => m.id === materialId);
         if (!material) throw new AppServiceError("NOT_FOUND", "Material tidak ditemukan.");
+        if (material.sellerId === buyer.id) {
+          throw new AppServiceError("FORBIDDEN", "Anda tidak dapat membeli material milik toko Anda sendiri.");
+        }
         if (!isMaterialEligibleForPublic(material, ts)) {
           throw new AppServiceError("EXPIRED", "Material tidak tersedia untuk dibeli saat ini.");
         }
@@ -1887,7 +1998,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       },
       async isFavorited(materialId) {
         const buyer = currentUser();
-        if (!buyer || buyer.role !== "buyer") return false;
+        if (!buyer || !hasRoleCapability(buyer, "buyer")) return false;
         return (store.favoritesByUser[buyer.id] ?? []).includes(materialId);
       },
     },
@@ -2009,6 +2120,13 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           pickupAddress: current.pickupAddress,
           declaredFreeOfProhibitedMaterials: current.declaredFreeOfProhibitedMaterials,
           generatedAt: current.generatedAt,
+          materialText: {
+            name: current.name,
+            subtype: current.subtype,
+            description: current.description,
+            conditionNote: current.conditionNote,
+            origin: current.sellerReport?.origin,
+          },
           sellerReport: current.sellerReport,
           reviewerReport,
           sellerBlacklistChecklist: current.sellerBlacklistChecklist,
@@ -2258,7 +2376,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           activeServerPolicyVersion: null,
           activationEnabled: false,
           notes:
-            "Kebijakan keselamatan produksi (SISAJADI_ACTIVE_SAFETY_POLICY) tetap nonaktif di server hingga persetujuan domain & hak aset selesai. Mode demo lokal memakai overlay kebijakan revisi terisolasi (sisajadi-revisi-mock-v2-provisional).",
+            "Kebijakan keselamatan produksi (SABER_ACTIVE_SAFETY_POLICY) tetap nonaktif di server hingga persetujuan domain & hak aset selesai. Mode demo lokal memakai overlay kebijakan revisi terisolasi (saber-revisi-mock-v2-provisional).",
         };
       },
       async listAuditLogs(entityId) {

@@ -10,6 +10,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { evaluateAdminSafetyVerdict } from "@/lib/policy/mock-revised-policy";
 import {
   categoryLabels,
   formatDate,
@@ -18,7 +19,6 @@ import {
   isMaterialExpired,
   listingStatusLabels,
   materialCharacteristicsLabels,
-  safetyStatusLabels,
 } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import {
@@ -174,7 +174,9 @@ export default function AdminVerificationQueuePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-              {items.map((item) => (
+              {items.map((item) => {
+                const verdict = evaluateAdminSafetyVerdict(item, checkedAt || item.createdAt);
+                return (
                 <tr key={item.id}>
                   <td className="p-3">
                     <div className="flex items-center gap-3">
@@ -192,7 +194,8 @@ export default function AdminVerificationQueuePage() {
                         <p className="font-medium">{item.name}</p>
                         <p className="text-xs text-zinc-600 dark:text-zinc-400">
                           {item.quantity} {item.unit} · {item.city} ·{" "}
-                          {materialCharacteristicsLabels[item.characteristics]}
+                          {materialCharacteristicsLabels[item.characteristics]} ·{" "}
+                          {item.imageUrls.length} foto
                         </p>
                       </div>
                     </div>
@@ -206,27 +209,34 @@ export default function AdminVerificationQueuePage() {
                         ? `${categoryLabels[item.analysis.predictedCategory]} (${(item.analysis.confidence * 100).toFixed(0)}%)`
                         : "Manual"}
                     </p>
+                    <p
+                      className={
+                        item.sellerCorrected === true
+                          ? "font-medium text-amber-800 dark:text-amber-200"
+                          : "text-zinc-600 dark:text-zinc-400"
+                      }
+                    >
+                      Edit dari AI:{" "}
+                      {item.sellerCorrected === true
+                        ? "Ya (Cek ulang)"
+                        : item.sellerCorrected === false
+                          ? "Tidak"
+                          : "Manual"}
+                    </p>
                   </td>
                   <td className="p-3">
                     <div className="flex flex-col gap-1">
                       <Badge tone={item.status === "published" ? "success" : "warning"}>
                         {listingStatusLabels[item.status]}
                       </Badge>
-                      <Badge
-                        tone={
-                          item.intelligence.safety.status === "blocked" ||
-                          item.policyOverlay.status === "blocked"
-                            ? "danger"
-                            : item.intelligence.safety.status === "needs_review" ||
-                                item.policyOverlay.status === "needs_review"
-                              ? "warning"
-                              : "success"
-                        }
-                      >
-                        {item.policyOverlay.status === "blocked"
-                          ? "Diblokir daftar hitam revisi"
-                          : safetyStatusLabels[item.intelligence.safety.status]}
+                      <Badge tone={verdict.level}>
+                        {verdict.badgeLabel}
                       </Badge>
+                      {item.analysis &&
+                        "consistency" in item.analysis &&
+                        item.analysis.consistency === "inconsistent" && (
+                          <Badge tone="warning">Foto AI tidak konsisten</Badge>
+                        )}
                     </div>
                   </td>
                   <td className="p-3 text-xs">
@@ -251,7 +261,8 @@ export default function AdminVerificationQueuePage() {
                     </Link>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

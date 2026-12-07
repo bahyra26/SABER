@@ -1,5 +1,5 @@
 import type { MaterialIntelligenceResult, MaterialReport } from "../ai";
-import type { SellerCategory } from "../materials";
+import { categoryNames, type SellerCategory } from "../materials";
 import { assessClassification } from "../ai/classification-policy";
 import type {
   BlacklistKey,
@@ -8,6 +8,7 @@ import type {
   ImpactPeriod,
   ImpactSummary,
   MaterialCharacteristics,
+  MaterialVM,
   OrderVM,
   PolicyOverlayResult,
   RevisedBlacklistChecklist,
@@ -18,7 +19,7 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
 export const MOCK_REVISED_POLICY_CONFIG = {
-  policyVersion: "sisajadi-revisi-mock-v2-provisional",
+  policyVersion: "saber-revisi-mock-v2-provisional",
   perishableDurationMs: 24 * HOUR_MS,
   dryDurableDurationMs: 7 * DAY_MS,
   perishableMaxRadiusKm: 15,
@@ -27,7 +28,7 @@ export const MOCK_REVISED_POLICY_CONFIG = {
 } as const;
 
 export const MANDATORY_SELLER_DECLARATION_TEXT =
-  "Saya menyatakan bahwa bahan yang saya unggah tidak mengandung bahan terlarang sesuai kebijakan SisaJadi.";
+  "Saya menyatakan bahwa bahan yang saya unggah tidak mengandung bahan terlarang sesuai kebijakan SABER (Sisa Bermanfaat).";
 
 export const REVISED_BLACKLIST_ITEMS: readonly {
   key: BlacklistKey;
@@ -223,12 +224,83 @@ function deriveChecklistSignals(input: {
   };
 }
 
+const NEGATION_PREFIX = /(?:bebas|tanpa|bukan|tidak|tak|non[-\s]?)\s+(?:mengandung\s+|ada\s+|bekas\s+)?$/i;
+
+const HAZARD_KEYWORD_RULES: readonly {
+  key: BlacklistKey;
+  label: string;
+  pattern: RegExp;
+}[] = [
+  {
+    key: "hazardous_chemical_b3",
+    label: "Bahan kimia berbahaya / B3",
+    pattern:
+      /\b(limbah\s+b3|bahan\s+b3|\bb3\b|tiner|thinner|pestisida|oli\s+bekas|asam\s+sulfat|merkuri|sianida|aki\s+bekas|zat\s+kimia\s+berbahaya|bahan\s+beracun)\b/gi,
+  },
+  {
+    key: "medical_waste",
+    label: "Limbah medis",
+    pattern: /\b(limbah\s+medis|jarum\s+suntik|selang\s+infus|perban\s+medis|limbah\s+klinik|spuit)\b/gi,
+  },
+  {
+    key: "severe_decay_or_mold",
+    label: "Bahan busuk berat atau berjamur",
+    pattern: /\b(busuk\s+berat|membusuk\s+berat|berjamur\s+berat|jamur\s+luas|berlendir\s+busuk)\b/gi,
+  },
+  {
+    key: "unseparated_sharps_or_hazardous_metal",
+    label: "Benda tajam atau logam berbahaya belum dipisah",
+    pattern: /\b(pecahan\s+kaca|silet\s+bekas|paku\s+berkarat|serpihan\s+logam\s+tajam)\b/gi,
+  },
+  {
+    key: "hazardous_packaging",
+    label: "Bekas kemasan bahan berbahaya",
+    pattern: /\b(bekas\s+pestisida|bekas\s+oli|bekas\s+tiner|jeriken\s+kimia|bekas\s+kemasan\s+b3|bekas\s+bahan\s+kimia)\b/gi,
+  },
+];
+
+export type MaterialHazardTextInput = {
+  name?: string;
+  subtype?: string;
+  description?: string;
+  conditionNote?: string;
+  origin?: string | null;
+};
+
+export function detectProhibitedHazardSignals(
+  input?: MaterialHazardTextInput,
+): { key: BlacklistKey; label: string; matchedTerm: string }[] {
+  if (!input) return [];
+  const combined = [input.name, input.subtype, input.description, input.conditionNote, input.origin]
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .join(" . ");
+  if (!combined) return [];
+
+  const found: { key: BlacklistKey; label: string; matchedTerm: string }[] = [];
+  const seenKeys = new Set<BlacklistKey>();
+  for (const rule of HAZARD_KEYWORD_RULES) {
+    rule.pattern.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = rule.pattern.exec(combined)) !== null) {
+      const before = combined.slice(Math.max(0, match.index - 28), match.index);
+      if (NEGATION_PREFIX.test(before)) continue;
+      if (!seenKeys.has(rule.key)) {
+        seenKeys.add(rule.key);
+        found.push({ key: rule.key, label: rule.label, matchedTerm: match[0] });
+      }
+      break;
+    }
+  }
+  return found;
+}
+
 export function evaluateRevisedPolicyOverlay(input: {
   category: SellerCategory;
   city: string;
   pickupAddress: string;
   declaredFreeOfProhibitedMaterials: boolean;
   generatedAt: number | null;
+  materialText?: MaterialHazardTextInput;
   sellerReport?: MaterialReport;
   reviewerReport?: ReviewerReportRecord;
   sellerBlacklistChecklist?: RevisedBlacklistChecklist;
@@ -238,8 +310,78 @@ export function evaluateRevisedPolicyOverlay(input: {
   const signals = deriveChecklistSignals(input);
   const blockedReasons: string[] = [];
   const reviewReasons: string[] = [];
-  if (input.intelligence.classification && assessClassification(input.intelligence.classification).status === "needs_review") {
-    reviewReasons.push("Hasil klasifikasi belum pasti; kategori dan kesesuaian bahan perlu diperiksa admin.");
+
+  for (const hit of detectProhibitedHazardSignals(input.materialText)) {
+    blockedReasons.push(
+      `Terindikasi bahan berbahaya (${hit.label}) dari keterangan "${hit.matchedTerm}".`,
+    );
+  }
+
+  if (input.intelligence.sellerCorrected === true && !input.reviewerReport) {
+    const aiCat =
+      input.intelligence.classification && input.intelligence.classification.status !== "error"
+        ? categoryNames[input.intelligence.classification.predictedCategory]
+        : "saran AI";
+    reviewReasons.push(
+      `Penjual mengubah kategori dari autofill AI (${aiCat} menjadi ${categoryNames[input.category]}); wajib dicek ulang oleh admin sebelum disetujui.`,
+    );
+  }
+
+  if (input.intelligence.classification) {
+    const cls = input.intelligence.classification;
+    const visualSafety = cls.visualSafetySummary;
+    if (visualSafety?.verdict === "hazardous_b3") {
+      if (visualSafety.reasons.length > 0) {
+        for (const reason of visualSafety.reasons) {
+          blockedReasons.push(`Deteksi visual AI (B3 / Berbahaya): ${reason}`);
+        }
+      } else {
+        blockedReasons.push("Deteksi visual AI mengindikasikan bahan berbahaya / B3 pada foto.");
+      }
+    }
+
+    const clsDecision = assessClassification(cls);
+    if (clsDecision.status === "needs_review") {
+      if (clsDecision.reason === "hazardous_photo") {
+        // Already recorded as a hard block above.
+      } else if (clsDecision.reason === "inconsistent_photos") {
+        if (!input.reviewerReport) {
+          const cats =
+            cls.status !== "error"
+              ? (cls.disagreedCategories ?? []).map((cat) => categoryNames[cat]).join(", ")
+              : "";
+          reviewReasons.push(
+            `Prediksi AI antar foto tidak konsisten${cats ? ` (${cats})` : ""}; admin wajib memeriksa seluruh galeri foto dan menyimpan observasi reviewer.`,
+          );
+        }
+      } else if (clsDecision.reason === "uncertain_photo") {
+        if (!input.reviewerReport) {
+          if (visualSafety?.verdict === "uncertain_or_unsupported" && visualSafety.reasons.length > 0) {
+            for (const reason of visualSafety.reasons) {
+              reviewReasons.push(`Skrining visual AI: ${reason}`);
+            }
+          } else {
+            const idxs =
+              cls.status !== "error"
+                ? (cls.uncertainPhotoIndices ?? []).map((idx) => `Foto ${idx + 1}`).join(", ")
+                : "";
+            reviewReasons.push(
+              `Ada foto yang tidak terdeteksi yakin oleh AI${idxs ? ` (${idxs})` : ""}; wajib evaluasi manual oleh admin.`,
+            );
+          }
+        }
+      } else if (clsDecision.reason === "partial_photo_error") {
+        if (!input.reviewerReport) {
+          reviewReasons.push(
+            "Sebagian foto gagal dianalisis AI; admin wajib memeriksa seluruh galeri foto secara manual.",
+          );
+        }
+      } else if (!input.reviewerReport) {
+        reviewReasons.push(
+          "Foto belum terdeteksi pasti oleh AI; kategori dan keamanan bahan wajib dievaluasi manual oleh admin.",
+        );
+      }
+    }
   }
   const rulesetDiffNotes: string[] = [];
 
@@ -379,6 +521,103 @@ export function evaluateRevisedPolicyOverlay(input: {
     blockedReasons: [],
     reviewReasons: dedupedReview,
     rulesetDiffNotes,
+  };
+}
+
+export type AdminSafetyVerdict = {
+  level: "danger" | "warning" | "success";
+  badgeLabel: string;
+  headline: string;
+  summary: string;
+  reasons: string[];
+};
+
+export function evaluateAdminSafetyVerdict(
+  item: MaterialVM,
+  nowMs: number,
+): AdminSafetyVerdict {
+  const blocked =
+    item.intelligence.safety.status === "blocked" || item.policyOverlay.status === "blocked";
+  if (blocked) {
+    const reasons = [
+      ...item.policyOverlay.blockedReasons,
+      ...item.intelligence.safety.triggers
+        .filter((t) => t.status === "blocked")
+        .map((t) => t.message),
+    ];
+    return {
+      level: "danger",
+      badgeLabel: "Berbahaya / B3 (Diblokir)",
+      headline: "Merah: Terindikasi Berbahaya / B3 (Diblokir)",
+      summary:
+        "Material terindikasi mengandung B3 atau masuk daftar larangan dan tidak boleh dipublikasikan.",
+      reasons: [...new Set(reasons)],
+    };
+  }
+
+  const expiredNow =
+    item.status === "expired" ||
+    (item.expiresAt !== null && item.expiresAt <= nowMs);
+  if (expiredNow) {
+    return {
+      level: "warning",
+      badgeLabel: "Kedaluwarsa (Wajib Tinjau)",
+      headline: "Kuning: Masa Tayang Habis Sebelum Review",
+      summary:
+        "Masa aktif otomatis telah berakhir sebelum persetujuan selesai. Tolak atau minta unggah ulang.",
+      reasons: ["Masa tayang otomatis telah berakhir."],
+    };
+  }
+
+  const cls = item.analysis;
+  const clsDecision = cls ? assessClassification(cls) : null;
+  const aiUndetectedOrUncertain =
+    !item.reviewerReport &&
+    clsDecision !== null &&
+    clsDecision.status === "needs_review";
+  const sellerEditedFromAi = !item.reviewerReport && item.sellerCorrected === true;
+
+  const needsReview =
+    item.intelligence.manualReviewRequired ||
+    item.intelligence.safety.status === "needs_review" ||
+    item.policyOverlay.status !== "eligible" ||
+    item.characteristics === "unknown" ||
+    !item.declaredFreeOfProhibitedMaterials ||
+    item.generatedAt === null;
+
+  if (needsReview) {
+    const reasons = [
+      ...item.policyOverlay.reviewReasons,
+      ...item.intelligence.missingInformation.map((m) => m.message),
+    ];
+    return {
+      level: "warning",
+      badgeLabel: aiUndetectedOrUncertain
+        ? "Tidak Terdeteksi / Wajib Evaluasi Manual"
+        : sellerEditedFromAi
+          ? "Diedit dari AI / Cek Ulang Admin"
+          : "Wajib Evaluasi Manual",
+      headline: aiUndetectedOrUncertain
+        ? "Kuning: Tidak Terdeteksi Pasti, Wajib Evaluasi Manual"
+        : sellerEditedFromAi
+          ? "Kuning: Kategori Diedit Penjual dari Autofill AI, Wajib Cek Ulang"
+          : "Kuning: Wajib Evaluasi Manual Sebelum Persetujuan",
+      summary: aiUndetectedOrUncertain
+        ? "Ada foto yang tidak terdeteksi yakin atau tidak konsisten pada AI. Periksa seluruh galeri foto secara manual dan simpan observasi reviewer."
+        : sellerEditedFromAi
+          ? "Penjual mengubah tipe/kategori dari hasil autofill AI. Periksa kecocokan foto dan simpan observasi reviewer atau minta perbaikan ke penjual."
+          : "Masih ada bukti keselamatan, deklarasi, waktu produksi, atau konflik observasi yang harus diperiksa manual oleh admin.",
+      reasons: [...new Set(reasons)],
+    };
+  }
+
+  return {
+    level: "success",
+    badgeLabel: "Aman",
+    headline: "Hijau: Aman (Lolos Pemeriksaan Awal)",
+    summary:
+      "Tidak ada indikasi B3 atau daftar larangan, foto konsisten, dan bukti keselamatan lengkap. Siap disetujui admin.",
+    reasons: [],
   };
 }
 

@@ -77,7 +77,7 @@ const adminNavItems: NavItem[] = [
 function SellerShellContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { hydrated, sessionUser, api, isMock } = useApp();
+  const { hydrated, sessionUser, sellerSessionVerified, api, isMock } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const isGuestNewMaterial = pathname === "/seller/materials/new";
@@ -86,18 +86,47 @@ function SellerShellContent({ children }: { children: ReactNode }) {
     if (
       hydrated &&
       sessionUser?.role === "seller" &&
-      !sessionUser.profileCompleted &&
+      sellerSessionVerified &&
+      !(sessionUser.sellerProfileCompleted ?? sessionUser.profileCompleted) &&
       pathname !== "/seller/onboarding"
     ) {
       router.replace("/seller/onboarding");
     }
-  }, [hydrated, sessionUser, pathname, router]);
+  }, [hydrated, sessionUser, sellerSessionVerified, pathname, router]);
 
   if (!hydrated && !isGuestNewMaterial) {
     return (
       <div className="mx-auto w-full max-w-5xl p-6">
-        <LoadingState message="Memuat sesi penjual…" />
+        <LoadingState message="Memuat sesi penjual..." />
       </div>
+    );
+  }
+
+  if (hydrated && sessionUser && sessionUser.role === "buyer") {
+    return (
+      <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
+        <section className="space-y-4 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
+          <Badge tone="warning">Perlu Aktivasi Toko Penjual</Badge>
+          <h1 className="text-xl font-semibold">Akun Pembeli belum terdaftar sebagai Penjual</h1>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Anda saat ini masuk sebagai Pembeli ({sessionUser.email}). Untuk mengakses area Penjual, silakan lakukan verifikasi ulang akun Pembeli dan lengkapi nama toko serta data UMKM Anda.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/register/seller"
+              className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+            >
+              Verifikasi & Daftar Toko Penjual
+            </Link>
+            <Link
+              href="/buyer/marketplace"
+              className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+            >
+              Kembali ke Area Pembeli
+            </Link>
+          </div>
+        </section>
+      </main>
     );
   }
 
@@ -112,12 +141,41 @@ function SellerShellContent({ children }: { children: ReactNode }) {
     );
   }
 
+  if (hydrated && sessionUser && sessionUser.role === "seller" && !sellerSessionVerified) {
+    return (
+      <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
+        <section className="space-y-4 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
+          <Badge tone="info">Verifikasi Login Ulang Penjual</Badge>
+          <h1 className="text-xl font-semibold">Konfirmasi akun Pembeli sebelum masuk mode Penjual</h1>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Akun <strong>{sessionUser.name}</strong> ({sessionUser.email}) sudah terdaftar memiliki toko{" "}
+            <strong>{sessionUser.businessName || "UMKM"}</strong>. Verifikasi ulang kata sandi akun Pembeli Anda untuk membuka area Penjual pada sesi ini.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/register/seller"
+              className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+            >
+              Verifikasi & Masuk Penjual
+            </Link>
+            <Link
+              href="/buyer/marketplace"
+              className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+            >
+              Kembali ke Area Pembeli
+            </Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   if (hydrated && !sessionUser && !isGuestNewMaterial) {
     return (
       <AuthGuardState
         kind="unauthenticated"
         loginHref="/login"
-        expectedRoleLabel="Penjual (UMKM)"
+        expectedRoleLabel="Pembeli lalu Verifikasi Penjual"
       />
     );
   }
@@ -132,8 +190,9 @@ function SellerShellContent({ children }: { children: ReactNode }) {
       <aside className="border-b border-zinc-200 p-4 dark:border-zinc-800 lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <Link href={sessionUser ? "/seller/dashboard" : "/login"} className="text-lg font-bold tracking-tight">
-              SisaJadi
+            <Link href={sessionUser ? "/seller/dashboard" : "/login"} className="inline-flex items-baseline gap-1.5 text-lg font-bold tracking-tight">
+              <span>SABER</span>
+              <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">Sisa Bermanfaat</span>
             </Link>
             <div className="mt-1 flex flex-wrap gap-1.5">
               <Badge tone="info">Area Penjual</Badge>
@@ -161,6 +220,13 @@ function SellerShellContent({ children }: { children: ReactNode }) {
             {sessionUser ? (
               <div className="space-y-2 text-xs">
                 <p className="truncate font-medium">{sessionUser.businessName || sessionUser.name}</p>
+                <Link
+                  href="/buyer/marketplace"
+                  onClick={() => setMenuOpen(false)}
+                  className="block w-full rounded-lg border border-zinc-500 px-3 py-2 text-left font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                >
+                  Kembali ke Mode Pembeli
+                </Link>
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
@@ -174,7 +240,7 @@ function SellerShellContent({ children }: { children: ReactNode }) {
                 href="/login"
                 className="block w-full rounded-lg border border-zinc-400 px-3 py-2 text-center text-xs font-medium"
               >
-                Masuk Penjual
+                Login Pembeli
               </Link>
             )}
           </div>
@@ -197,13 +263,20 @@ export function SellerShell({ children }: { children: ReactNode }) {
 function BuyerShellContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { hydrated, sessionUser, api, isMock, revision } = useApp();
+  const { hydrated, sessionUser, sellerSessionVerified, api, isMock, revision } = useApp();
   const [cartCount, setCartCount] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
 
+  const isBuyerCapable =
+    sessionUser?.role === "buyer" || sessionUser?.role === "seller";
+  const buyerProfileDone = sessionUser
+    ? (sessionUser.buyerProfileCompleted ??
+      (sessionUser.role === "seller" ? true : sessionUser.profileCompleted))
+    : false;
+
   useEffect(() => {
     let active = true;
-    if (!hydrated || !sessionUser || sessionUser.role !== "buyer") return;
+    if (!hydrated || !sessionUser || !isBuyerCapable) return;
     void (async () => {
       try {
         const [cart, notifications] = await Promise.all([
@@ -220,23 +293,24 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [hydrated, sessionUser, api, revision]);
+  }, [hydrated, sessionUser, isBuyerCapable, api, revision]);
 
   useEffect(() => {
     if (
       hydrated &&
-      sessionUser?.role === "buyer" &&
-      !sessionUser.profileCompleted &&
+      sessionUser &&
+      isBuyerCapable &&
+      !buyerProfileDone &&
       pathname !== "/buyer/onboarding"
     ) {
       router.replace("/buyer/onboarding");
     }
-  }, [hydrated, sessionUser, pathname, router]);
+  }, [hydrated, sessionUser, isBuyerCapable, buyerProfileDone, pathname, router]);
 
   if (!hydrated) {
     return (
       <div className="mx-auto w-full max-w-5xl p-6">
-        <LoadingState message="Memuat sesi pembeli…" />
+        <LoadingState message="Memuat sesi pembeli..." />
       </div>
     );
   }
@@ -251,7 +325,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
     );
   }
 
-  if (sessionUser.role !== "buyer") {
+  if (!isBuyerCapable) {
     return (
       <AuthGuardState
         kind="forbidden"
@@ -286,8 +360,9 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
       <header className="border-b border-zinc-200 bg-background dark:border-zinc-800">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/buyer/marketplace" className="text-lg font-bold tracking-tight">
-              SisaJadi
+            <Link href="/buyer/marketplace" className="inline-flex items-baseline gap-1.5 text-lg font-bold tracking-tight">
+              <span>SABER</span>
+              <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">Sisa Bermanfaat</span>
             </Link>
             <Badge tone="info">Pembeli</Badge>
             {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
@@ -311,10 +386,24 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
+            <Link
+              href={
+                sessionUser.role === "seller" && sellerSessionVerified
+                  ? "/seller/dashboard"
+                  : "/register/seller"
+              }
+              className="rounded-lg bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90"
+            >
+              {sessionUser.role === "seller"
+                ? sellerSessionVerified
+                  ? "Area Penjual"
+                  : "Masuk Penjual"
+                : "Jadi Penjual"}
+            </Link>
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="rounded-lg border border-zinc-400 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              className="rounded-lg border border-zinc-500 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
             >
               Keluar
             </button>
@@ -386,7 +475,7 @@ function AdminShellContent({ children }: { children: ReactNode }) {
         <div className="flex items-center justify-between gap-2">
           <div>
             <Link href="/admin/dashboard" className="text-lg font-bold tracking-tight">
-              SisaJadi Admin
+              SABER Admin
             </Link>
             <div className="mt-1 flex flex-wrap gap-1.5">
               <Badge tone="danger">Moderator</Badge>

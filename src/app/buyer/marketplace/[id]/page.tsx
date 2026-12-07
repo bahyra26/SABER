@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { MaterialPhotoGallery } from "@/components/shared/material-photo-gallery";
 import {
   Badge,
   ConfirmDialog,
@@ -214,16 +214,7 @@ function BuyerMaterialDetailContent() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4">
-          {item.imageUrls[0] && (
-            <Image
-              src={item.imageUrls[0]}
-              alt={item.name}
-              unoptimized
-              width={640}
-              height={400}
-              className="h-auto max-h-80 w-full rounded-xl border border-zinc-300 bg-zinc-100 object-contain dark:border-zinc-700 dark:bg-zinc-900"
-            />
-          )}
+          <MaterialPhotoGallery imageUrls={item.imageUrls} alt={item.name} />
 
           <div className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
             <h2 className="text-base font-semibold">Deskripsi & Provenance Informasi</h2>

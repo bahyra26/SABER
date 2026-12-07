@@ -63,7 +63,7 @@ export function formatExpiryCountdown(expiresAt: number | null | undefined, nowM
 }
 
 export const roleLabels: Record<Role, string> = {
-  seller: "Penjual (UMKM)",
+  seller: "Pembeli & Penjual (UMKM)",
   buyer: "Pembeli",
   admin: "Admin / Moderator",
 };

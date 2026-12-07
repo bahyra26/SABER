@@ -29,14 +29,20 @@ export default function SellerSettingsPage() {
         <div className="flex flex-wrap gap-3">
           <Link
             href="/seller/profile"
-            className="rounded-lg border border-zinc-400 px-4 py-2 font-medium"
+            className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 font-medium dark:border-zinc-400"
           >
             Edit Profil UMKM
+          </Link>
+          <Link
+            href="/buyer/marketplace"
+            className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 font-medium dark:border-zinc-400"
+          >
+            Kembali ke Mode Pembeli
           </Link>
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="rounded-lg bg-foreground px-4 py-2 font-medium text-background"
+            className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 font-medium text-background"
           >
             Keluar
           </button>

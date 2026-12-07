@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SisaJadi — Marketplace Bahan Sisa Produksi UMKM",
+  title: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
   description:
-    "Platform jual beli bahan sisa produksi UMKM dengan verifikasi keselamatan material dan rekomendasi upcycling.",
+    "SABER (Sisa Bermanfaat) adalah platform jual beli bahan sisa produksi UMKM dengan verifikasi keselamatan material dan rekomendasi upcycling.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
