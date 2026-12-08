@@ -1,275 +1,632 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type CSSProperties } from "react";
 import { HomeHeader } from "@/components/home/home-header";
+import { HomeMotion } from "@/components/home/home-motion";
 import { HomeSessionBar } from "@/components/home/home-session-bar";
-import {
-  categoryNames,
-  materialCategories,
-  type MaterialCategory,
-} from "@/lib/materials";
+
+function delayStyle(
+  variable: "--enter-delay" | "--reveal-delay",
+  ms: number,
+): CSSProperties {
+  return { [variable]: `${ms}ms` } as CSSProperties;
+}
 
 export const metadata: Metadata = {
-  title: "SABER (Sisa Bermanfaat): Beranda Bahan Sisa Produksi UMKM",
+  title: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
   description:
-    "Platform penyaluran bahan sisa produksi UMKM yang terverifikasi untuk pengrajin dan pembeli lokal.",
+    "Temukan bahan sisa produksi UMKM yang terverifikasi untuk diolah ulang. Manfaatkan kembali, ciptakan nilai baru bersama SABER.",
 };
 
-const categoryDetails: Record<
-  MaterialCategory,
-  { handling: string; examples: string }
-> = {
-  textile: {
-    handling: "Kering, tahan lama",
-    examples: "Potongan kain perca, sisa benang, atau gulungan kain dari usaha konveksi dan jahit.",
-  },
-  wood: {
-    handling: "Kering, tahan lama",
-    examples: "Potongan kayu solid, serbuk gergaji bersih, dan sisa papan dari bengkel mebel.",
-  },
-  plastic: {
-    handling: "Kering, tahan lama",
-    examples: "Potongan plastik produksi dan kemasan bersih yang bukan bekas bahan berbahaya.",
-  },
-  paper: {
-    handling: "Kering, tahan lama",
-    examples: "Kardus layak pakai dan sisa potongan kertas bersih dari percetakan atau gudang UMKM.",
-  },
-  organic: {
-    handling: "Cepat rusak, khusus lokal satu kota",
-    examples: "Bahan organik non-konsumsi seperti ampas kopi atau kulit buah segar untuk kompos.",
-  },
+const heroAvatars = [
+  { src: "/images/home/avatar-1.png", offset: "left-0 top-[2px]" },
+  { src: "/images/home/avatar-2.png", offset: "left-[26px] top-0" },
+  { src: "/images/home/avatar-3.png", offset: "left-[52px] top-0" },
+  { src: "/images/home/avatar-4.png", offset: "left-[79px] top-0" },
+];
+
+type CategoryCardData = {
+  id: string;
+  badge: string;
+  headline: string;
+  description: string;
+  image: string;
+  width: number;
+  height: number;
+  alt: string;
 };
+
+const leftCategories: CategoryCardData[] = [
+  {
+    id: "wood",
+    badge: "Kayu & Mebel",
+    headline: "Dari Potongan Kayu, Lahir Karya Berharga.",
+    description: "Jelajahi sisa kayu dan material furnitur untuk berbagai kebutuhan.",
+    image: "/images/home/cat-wood.jpg",
+    width: 1200,
+    height: 896,
+    alt: "Tumpukan potongan kayu sisa produksi mebel UMKM",
+  },
+  {
+    id: "plastic",
+    badge: "Plastik",
+    headline: "Ubah Sisa Plastik Menjadi Peluang Baru.",
+    description: "Temukan berbagai material plastik yang siap dimanfaatkan kembali.",
+    image: "/images/home/cat-plastic.jpg",
+    width: 1200,
+    height: 896,
+    alt: "Kumpulan material plastik bersih siap olah ulang",
+  },
+];
+
+const centerCategory: CategoryCardData = {
+  id: "textile",
+  badge: "Kain & Tekstil",
+  headline: "Berikan Kehidupan Baru pada Setiap Potongan Kain.",
+  description: "Temukan kain perca dan sisa tekstil berkualitas untuk kreasi baru.",
+  image: "/images/home/cat-textile.jpg",
+  width: 896,
+  height: 1200,
+  alt: "Potongan kain perca dan tekstil warna-warni dari konveksi UMKM",
+};
+
+const rightCategories: CategoryCardData[] = [
+  {
+    id: "organic",
+    badge: "Organik",
+    headline: "Alam Memberi, Kita Mengolah Kembali.",
+    description: "Temukan sekam, ampas kopi, dan sisa bahan alami lainnya.",
+    image: "/images/home/cat-organic.jpg",
+    width: 1200,
+    height: 896,
+    alt: "Ampas kopi, kulit pisang, dan bahan organik non-konsumsi",
+  },
+  {
+    id: "paper",
+    badge: "Kardus & Kertas",
+    headline: "Setiap Lembaran Punya Potensi Tersembunyi.",
+    description: "Jelajahi kardus, karton, dan sisa kertas produksi.",
+    image: "/images/home/cat-paper.jpg",
+    width: 1200,
+    height: 896,
+    alt: "Tumpukan kardus dan kertas karton layak pakai dari gudang UMKM",
+  },
+];
+
+const keunggulanItems = [
+  {
+    title: "Skrining Aman & Bebas B3",
+    detail:
+      "Setiap unggahan material melalui pengecekan klasifikasi awal, deklarasi bebas bahan terlarang, serta peninjauan admin sebelum tayang.",
+  },
+  {
+    title: "Rekomendasi AI Upcycling",
+    detail:
+      "Dapatkan ide produk olahan ulang, estimasi kebutuhan bahan, dan konsultasi bisnis langsung dari setiap halaman material.",
+  },
+  {
+    title: "Penyaluran Lokal & Masa Tayang Jelas",
+    detail:
+      "Masa tayang dihitung otomatis sesuai karakter bahan, dengan opsi ambil langsung atau kurir lokal untuk material cepat rusak.",
+  },
+];
+
+function CategoryPhotoCard({
+  item,
+  tall = false,
+  revealDelay = 0,
+}: {
+  item: CategoryCardData;
+  tall?: boolean;
+  revealDelay?: number;
+}) {
+  return (
+    <Link
+      href={`/buyer/marketplace?category=${item.id}`}
+      data-reveal=""
+      style={revealDelay > 0 ? delayStyle("--reveal-delay", revealDelay) : undefined}
+      className={`group relative flex w-full overflow-hidden rounded-[32px] ring-1 ring-inset ring-black/0 hover:ring-white/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#24231d] ${
+        tall ? "h-[360px] lg:h-[654px]" : "h-[290px] sm:h-[315px]"
+      }`}
+    >
+      <Image
+        src={item.image}
+        alt={item.alt}
+        width={item.width}
+        height={item.height}
+        quality={95}
+        sizes="(min-width: 1024px) 440px, (min-width: 768px) 50vw, 100vw"
+        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none group-hover:scale-[1.04]"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/10 transition-opacity duration-300 group-hover:opacity-95"
+      />
+      <div className="relative z-10 flex h-full w-full flex-col items-start justify-end gap-3 px-7 py-8 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none group-hover:-translate-y-0.5">
+        <span className="inline-flex items-center justify-center rounded-[24px] bg-[#fbf7e8] px-[18px] py-1 text-sm font-semibold text-[#24231d]">
+          {item.badge}
+        </span>
+        <div className="space-y-1 text-white">
+          <h3 className="text-lg font-bold leading-snug">{item.headline}</h3>
+          <p className="max-w-[272px] text-sm font-medium leading-relaxed text-white/95">
+            {item.description}
+          </p>
+        </div>
+      </div>
+    </Link>
+  );
+}
 
 export default function HomePage() {
   return (
-    <div lang="id" className="flex min-h-full flex-1 flex-col bg-background text-foreground">
+    <div
+      lang="id"
+      className="relative flex min-h-full flex-1 flex-col bg-white font-[family-name:var(--font-montserrat)] text-[#24231d]"
+    >
       <a
         href="#konten-utama"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-foreground focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-background"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md bg-[#24231d] px-4 py-2 text-sm font-semibold text-white"
       >
         Langsung ke konten utama
       </a>
 
       <HomeHeader />
+      <HomeMotion />
 
-      <main
-        id="konten-utama"
-        className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-8 sm:gap-12 sm:px-6 sm:py-12"
-      >
-        <section aria-labelledby="hero-heading" className="space-y-6">
-          <div className="max-w-3xl space-y-3">
+      <main id="konten-utama" className="flex-1">
+        {/* Section 1: Beranda / Hero */}
+        <section
+          id="beranda"
+          aria-labelledby="hero-heading"
+          className="relative overflow-hidden bg-[#ebd67b] pt-[100px] text-white sm:pt-[128px] lg:pt-[139px]"
+        >
+          {/* Diffused background top glow and bottom transition from Figma */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
+            <div className="absolute left-[9.8%] top-[-624px] h-[957px] w-[103.9%]">
+              <div className="absolute inset-[-52.25%_-33.42%]">
+                <Image
+                  src="/images/home/hero-glow-top.svg"
+                  alt=""
+                  width={2496}
+                  height={1957}
+                  unoptimized
+                  className="block size-full max-w-none"
+                />
+              </div>
+            </div>
+            <div className="absolute -left-6 bottom-[-90px] h-[200px] w-[106%] bg-[rgba(128,125,74,0.7)] blur-[75px]" />
+          </div>
+
+          {/* Hero Stage: matches Figma 1440x1024 composition on desktop, clean responsive stack on mobile */}
+          <div className="relative mx-auto w-full max-w-[1440px] px-4 pt-8 pb-12 sm:px-8 lg:h-[885px] lg:p-0">
+            {/* Layered Display Typography with translucent top-to-bottom fade matching Figma */}
             <h1
               id="hero-heading"
-              className="text-2xl font-semibold tracking-tight sm:text-3xl lg:text-4xl"
+              className="relative z-10 flex flex-col font-bold leading-[0.95] tracking-[-0.02em] text-white lg:static"
             >
-              Penyaluran bahan sisa produksi UMKM untuk diolah ulang
-            </h1>
-            <p className="text-sm leading-relaxed text-zinc-700 sm:text-base dark:text-zinc-300">
-              SABER (Sisa Bermanfaat) mempertemukan pelaku UMKM yang memiliki bahan sisa produksi layak pakai dengan pengrajin dan pembeli lokal. Setiap pengajuan bahan melalui klasifikasi awal, deklarasi bebas bahan terlarang oleh penjual, serta peninjauan admin sebelum tayang.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/login"
-              className="inline-flex min-h-11 items-center justify-center rounded-md bg-foreground px-5 py-2.5 text-sm font-medium text-background transition-opacity hover:opacity-90 active:opacity-80 motion-reduce:transition-none"
-            >
-              Login (Masuk Pembeli)
-            </Link>
-            <Link
-              href="/register/buyer"
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-zinc-500 px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-zinc-100 active:bg-zinc-200 motion-reduce:transition-none dark:border-zinc-400 dark:hover:bg-zinc-800 dark:active:bg-zinc-700"
-            >
-              Sign Up (Daftar Pembeli)
-            </Link>
-          </div>
-
-          <Suspense
-            fallback={
-              <div
-                role="status"
-                aria-live="polite"
-                className="min-h-20 rounded-lg border border-zinc-300 bg-zinc-50 p-4 text-sm text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+              <span className="hero-enter text-[clamp(3.2rem,14vw,7rem)] [mask-image:linear-gradient(to_bottom,rgba(0,0,0,1)_35%,rgba(0,0,0,0.65)_100%)] lg:absolute lg:left-[8.4%] lg:top-[30px] lg:text-[clamp(6.8rem,12.5vw,11.25rem)] lg:leading-none">
+                KEMBALI
+              </span>
+              <span
+                style={delayStyle("--enter-delay", 80)}
+                className="hero-enter self-end text-[clamp(3.5rem,15vw,7.4rem)] [mask-image:linear-gradient(to_bottom,rgba(0,0,0,0.82)_0%,rgba(0,0,0,0.34)_100%)] lg:absolute lg:left-[36.9%] lg:top-[192px] lg:self-auto lg:text-[clamp(7.2rem,13.2vw,11.875rem)] lg:leading-none"
               >
-                Memeriksa status sesi akun Anda...
-              </div>
-            }
-          >
-            <HomeSessionBar />
-          </Suspense>
-        </section>
+                Bernilai
+              </span>
+            </h1>
 
-        <section
-          id="tentang"
-          aria-labelledby="tentang-heading"
-          className="space-y-4 border-t border-zinc-300 pt-8 dark:border-zinc-700"
-        >
-          <h2 id="tentang-heading" className="text-xl font-semibold tracking-tight">
-            Cara kerja dan aturan keamanan
-          </h2>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
-            <div className="space-y-2 rounded-lg border border-zinc-300 p-5 dark:border-zinc-700">
-              <h3 className="text-base font-semibold">Pemeriksaan sebelum tayang</h3>
-              <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-                Penjual mengunggah foto, jumlah, harga, dan waktu bahan dihasilkan, lalu menandatangani deklarasi bebas bahan terlarang. Admin meninjau kecocokan data dan kondisi fisik sebelum listing masuk ke katalog pembeli beserta rekomendasi ide upcycling.
-              </p>
+            {/* Mid butter-yellow and bottom olive glows layered over display text and behind artisan photo (exact Figma stack) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[15] select-none"
+            >
+              <div className="absolute left-[14.4%] top-[281px] h-[857px] w-[94.9%]">
+                <div className="absolute inset-[-58.34%_-36.58%]">
+                  <Image
+                    src="/images/home/hero-glow-mid.svg"
+                    alt=""
+                    width={2367}
+                    height={1857}
+                    unoptimized
+                    className="block size-full max-w-none"
+                  />
+                </div>
+              </div>
+              <div className="absolute left-[-5.1%] top-[452px] h-[957px] w-[103.9%]">
+                <div className="absolute inset-[-73.15%_-46.79%]">
+                  <Image
+                    src="/images/home/hero-glow-bottom.svg"
+                    alt=""
+                    width={2896}
+                    height={2357}
+                    unoptimized
+                    className="block size-full max-w-none"
+                  />
+                </div>
+              </div>
             </div>
-            <div className="space-y-2 rounded-lg border border-zinc-300 p-5 dark:border-zinc-700">
-              <h3 className="text-base font-semibold">Daftar larangan dan masa tayang</h3>
-              <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-                Platform menolak bahan kimia berbahaya (B3), limbah medis, bahan busuk berat atau berjamur, benda tajam belum dipisah, bekas kemasan bahan berbahaya, dan barang terlarang hukum. Masa tayang dihitung otomatis sejak unggah, dan bahan cepat rusak hanya tersedia untuk ambil langsung atau kurir lokal satu kota.
+
+            {/* Subtitle Top-Right */}
+            <p
+              style={delayStyle("--enter-delay", 140)}
+              className="hero-enter relative z-30 mt-4 max-w-[352px] text-base font-normal leading-relaxed text-white [text-shadow:0_1px_10px_rgba(36,35,29,0.2)] sm:text-lg lg:absolute lg:left-[71%] lg:top-[96px] lg:mt-0"
+            >
+              Temukan bahan sisa berkualitas dari berbagai UMKM lokal. Manfaatkan kembali, ciptakan nilai baru.
+            </p>
+
+            {/* Subtitle Mid-Left */}
+            <p
+              style={delayStyle("--enter-delay", 140)}
+              className="hero-enter relative z-30 mt-3 max-w-[390px] text-xl font-semibold leading-snug text-white [text-shadow:0_1px_10px_rgba(36,35,29,0.2)] sm:text-2xl lg:absolute lg:left-[9.8%] lg:top-[242px] lg:mt-0"
+            >
+              Dari sisa produksi, lahir peluang baru.
+            </p>
+
+            {/* Artisan Portrait Cutout (HD tight-cropped transparent PNG layered in front of Bernilai) */}
+            <div className="hero-portrait-settle relative z-20 mx-auto mt-4 w-full max-w-[440px] sm:max-w-[520px] lg:pointer-events-none lg:absolute lg:left-[12.5%] lg:bottom-0 lg:mt-0 lg:w-[59.5%] lg:max-w-[856px]">
+              <Image
+                src="/images/home/hero-artisan.png"
+                alt="Pengrajin lokal sedang menganyam tas dari bahan sisa produksi UMKM"
+                width={969}
+                height={845}
+                unoptimized
+                loading="eager"
+                fetchPriority="high"
+                className="block h-auto w-full object-contain"
+              />
+            </div>
+
+            {/* Bottom-Left Copy & Primary CTA */}
+            <div
+              style={delayStyle("--enter-delay", 200)}
+              className="hero-enter relative z-30 mt-6 flex flex-col items-start gap-5 sm:gap-6 lg:absolute lg:left-[7.43%] lg:top-[514px] lg:mt-0 lg:w-[416px] lg:items-end"
+            >
+              <p className="text-lg font-semibold leading-snug text-white [text-shadow:0_1px_10px_rgba(36,35,29,0.22)] sm:text-2xl lg:text-right">
+                Setiap bahan punya potensi.
+                <br />
+                Setiap sisa punya kesempatan
+                <br />
+                untuk menjadi sesuatu yang berharga.
               </p>
+              <Link
+                href="/buyer/marketplace"
+                className="group inline-flex min-h-[54px] items-center justify-center gap-2.5 rounded-[18px] bg-[#f1f0ea] px-6 py-4 text-base font-medium text-[#24231d] transition-[background-color,transform] duration-200 hover:bg-white active:scale-[0.98] motion-reduce:active:scale-100 sm:text-lg"
+              >
+                <span>Jelajahi Bahan Sisa</span>
+                <Image
+                  src="/images/home/arrow-right-dark.svg"
+                  alt=""
+                  width={24}
+                  height={24}
+                  unoptimized
+                  className="shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none group-hover:translate-x-1"
+                />
+              </Link>
+            </div>
+
+            {/* Bottom-Right Tilted Glass Metric Cards (Figma brief) */}
+            <div className="relative z-30 mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:block">
+              <div
+                style={delayStyle("--enter-delay", 240)}
+                className="hero-enter lg:absolute lg:left-[64.1%] lg:top-[510px] lg:rotate-[4.41deg]"
+              >
+                <div className="hero-float-top flex flex-col items-center justify-center gap-3 rounded-[24px] border border-[#e9e8d9]/90 bg-[rgba(128,125,74,0.22)] px-8 py-4 backdrop-blur-[4px] sm:px-10">
+                  <div className="flex items-center gap-3">
+                    <div className="relative h-[43px] w-[120px] shrink-0">
+                      {heroAvatars.map((avatar) => (
+                        <Image
+                          key={avatar.src}
+                          src={avatar.src}
+                          alt=""
+                          width={41}
+                          height={41}
+                          className={`absolute h-[41px] w-[41px] rounded-full object-cover ${avatar.offset}`}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-[28px] font-bold leading-none text-white sm:text-[32px]">
+                      100+
+                    </span>
+                  </div>
+                  <p className="text-center text-base font-medium text-white sm:text-lg">
+                    UMKM Bergabung
+                  </p>
+                </div>
+              </div>
+
+              <div
+                style={delayStyle("--enter-delay", 300)}
+                className="hero-enter lg:absolute lg:left-[63.5%] lg:top-[621px] lg:-rotate-[4.15deg]"
+              >
+                <div className="hero-float-bottom flex items-center justify-center gap-3 rounded-[24px] border border-[#e9e8d9]/90 bg-[rgba(128,125,74,0.22)] px-6 py-5 backdrop-blur-[4px]">
+                  <span className="inline-block -rotate-[1.5deg] text-[28px] font-bold leading-none text-white sm:text-[32px]">
+                    500+
+                  </span>
+                  <p className="text-base font-medium text-white sm:text-lg">
+                    Bahan Sisa Tersalurkan
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
+        {/* Active Session Strip (renders only when user is logged in) */}
+        <Suspense fallback={null}>
+          <HomeSessionBar />
+        </Suspense>
+
+        {/* Section 2: Kategori */}
         <section
           id="kategori"
           aria-labelledby="kategori-heading"
-          className="space-y-4 border-t border-zinc-300 pt-8 dark:border-zinc-700"
+          className="relative overflow-hidden bg-white px-4 py-16 sm:px-8 sm:py-20 lg:px-20 lg:py-24"
         >
-          <div className="space-y-1">
-            <h2 id="kategori-heading" className="text-xl font-semibold tracking-tight">
-              Lima kategori bahan sisa produksi
-            </h2>
-            <p className="text-sm text-zinc-700 dark:text-zinc-300">
-              Setiap kategori mengikuti aturan masa tayang dan pengiriman sesuai sifat bahannya.
-            </p>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
+            <Image
+              src="/images/home/kategori-glow.svg"
+              alt=""
+              width={2418}
+              height={2357}
+              unoptimized
+              className="absolute left-[5%] top-[20%] w-[95%] max-w-none -rotate-[10deg] opacity-90"
+            />
           </div>
 
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {materialCategories.map((category) => {
-              const info = categoryDetails[category];
-              return (
-                <li
-                  key={category}
-                  className="flex flex-col justify-between gap-3 rounded-lg border border-zinc-300 p-4 dark:border-zinc-700"
+          <div className="relative z-10 mx-auto flex w-full max-w-[1282px] flex-col gap-10 sm:gap-12">
+            <div
+              data-reveal=""
+              className="mx-auto flex max-w-[1200px] flex-col items-center gap-4 text-center"
+            >
+              <h2
+                id="kategori-heading"
+                className="text-3xl font-medium leading-tight text-[#24231d] sm:text-5xl lg:text-[52px]"
+              >
+                Temukan <span className="font-bold text-[#807d4a]">Bahan</span>, Ciptakan{" "}
+                <span className="font-bold text-[#807d4a]">Peluang</span>
+              </h2>
+              <p className="max-w-[803px] text-base font-medium text-[#89877f] sm:text-xl lg:text-[24px]">
+                Jelajahi berbagai jenis bahan sisa dari UMKM lokal.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-6">
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                <div className="flex flex-col gap-6">
+                  {leftCategories.map((item, idx) => (
+                    <CategoryPhotoCard key={item.id} item={item} revealDelay={idx * 70} />
+                  ))}
+                </div>
+
+                <div className="md:col-span-2 lg:col-span-1">
+                  <CategoryPhotoCard item={centerCategory} tall revealDelay={110} />
+                </div>
+
+                <div className="flex flex-col gap-6 md:col-span-2 md:grid md:grid-cols-2 lg:col-span-1 lg:flex lg:flex-col">
+                  {rightCategories.map((item, idx) => (
+                    <CategoryPhotoCard
+                      key={item.id}
+                      item={item}
+                      revealDelay={160 + idx * 60}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <Link
+                  href="/buyer/marketplace"
+                  className="group inline-flex min-h-11 items-center gap-2 rounded-xl px-2.5 py-2 text-lg font-semibold text-[#24231d] transition-colors duration-200 hover:text-[#807d4a] sm:text-[20px]"
                 >
-                  <div className="space-y-1.5">
-                    <h3 className="text-base font-semibold">{categoryNames[category]}</h3>
-                    <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-                      {info.examples}
-                    </p>
-                  </div>
-                  <p className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
-                    {info.handling}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
+                  <span>Jelajahi Semua Bahan</span>
+                  <Image
+                    src="/images/home/arrow-right-dark.svg"
+                    alt=""
+                    width={24}
+                    height={24}
+                    unoptimized
+                    className="shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none group-hover:translate-x-1"
+                  />
+                </Link>
+              </div>
+            </div>
+          </div>
         </section>
 
+        {/* Section 3: Keunggulan */}
         <section
-          id="akses"
-          aria-labelledby="akses-heading"
-          className="space-y-4 border-t border-zinc-300 pt-8 dark:border-zinc-700"
+          id="keunggulan"
+          aria-labelledby="keunggulan-heading"
+          className="relative overflow-hidden bg-[#ebd67b] px-4 py-20 text-white sm:px-8 sm:py-28 lg:px-[102px] lg:py-36"
         >
-          <div className="space-y-1">
-            <h2 id="akses-heading" className="text-xl font-semibold tracking-tight">
-              Akses sesuai peran
-            </h2>
-            <p className="text-sm text-zinc-700 dark:text-zinc-300">
-              Setiap pengguna memulai dari akun Pembeli (Buyer). Setiap Penjual sudah pasti Pembeli, sedangkan Pembeli belum tentu Penjual sampai memverifikasi akun dan mendaftarkan tokonya.
-            </p>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
+            <Image
+              src="/images/home/keunggulan-glow-1.svg"
+              alt=""
+              width={1880}
+              height={1568}
+              unoptimized
+              className="absolute left-[-24%] top-[18%] w-[75%] max-w-none -rotate-[5deg]"
+            />
+            <Image
+              src="/images/home/keunggulan-glow-2.svg"
+              alt=""
+              width={1642}
+              height={1486}
+              unoptimized
+              className="absolute left-[50%] top-[22%] w-[56%] max-w-none -rotate-[5deg]"
+            />
+            <Image
+              src="/images/home/keunggulan-glow-3.svg"
+              alt=""
+              width={1642}
+              height={1486}
+              unoptimized
+              className="absolute left-[22%] top-[-40%] w-[56%] max-w-none -rotate-[5deg]"
+            />
+            <Image
+              src="/images/home/keunggulan-glow-4.svg"
+              alt=""
+              width={2018}
+              height={1486}
+              unoptimized
+              className="absolute left-[-12%] bottom-[-42%] w-[84%] max-w-none -rotate-[5deg]"
+            />
           </div>
 
-          <div className="divide-y divide-zinc-300 rounded-lg border border-zinc-300 dark:divide-zinc-700 dark:border-zinc-700">
-            <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-              <div className="space-y-1">
-                <h3 className="text-base font-semibold">1. Pembeli & Pengrajin (Akses Utama)</h3>
-                <p className="text-sm text-zinc-700 dark:text-zinc-300">
-                  Semua pengguna masuk atau mendaftar sebagai Pembeli terlebih dahulu untuk mencari bahan sisa aktif satu kota, melihat panduan upcycling, dan membuat pesanan.
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                <Link
-                  href="/register/buyer"
-                  className="inline-flex min-h-11 items-center justify-center rounded-md border border-zinc-500 px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-zinc-100 active:bg-zinc-200 motion-reduce:transition-none dark:border-zinc-400 dark:hover:bg-zinc-800 dark:active:bg-zinc-700"
-                >
-                  Sign Up
-                </Link>
-                <Link
-                  href="/login"
-                  className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-2 text-sm font-medium underline underline-offset-4 hover:opacity-80"
-                >
-                  Login
-                </Link>
-              </div>
+          <div className="relative z-10 mx-auto grid w-full max-w-[1236px] grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-10">
+            <div data-reveal="" className="flex flex-col items-start gap-5 lg:col-span-6">
+              <span className="inline-flex min-h-[46px] items-center justify-center rounded-[24px] bg-[#fbf7e8] px-[18px] py-1 text-base font-semibold text-[#24231d]">
+                Nilai Lebih SABER
+              </span>
+              <h2 id="keunggulan-heading" className="flex flex-col gap-3">
+                <span className="max-w-[460px] text-4xl font-bold leading-[1.08] text-white [text-shadow:0_1px_12px_rgba(36,35,29,0.18)] sm:text-5xl lg:text-[62px] xl:text-[70px]">
+                  Bukan Sekadar Bahan Sisa.
+                </span>
+                <span className="max-w-[420px] text-3xl font-medium leading-[1.1] text-white/95 [text-shadow:0_1px_12px_rgba(36,35,29,0.18)] sm:text-5xl lg:text-[56px] xl:text-[65px]">
+                  Ada Peluang di Dalamnya.
+                </span>
+              </h2>
             </div>
 
-            <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-              <div className="space-y-1">
-                <h3 className="text-base font-semibold">2. Penjual UMKM (Aktivasi dari Akun Pembeli)</h3>
-                <p className="text-sm text-zinc-700 dark:text-zinc-300">
-                  Setelah masuk sebagai Pembeli, lakukan verifikasi login ulang dan lengkapi nama toko, jenis usaha, serta titik pickup untuk menyalurkan bahan sisa produksi.
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                <Link
-                  href="/register/seller"
-                  className="inline-flex min-h-11 items-center justify-center rounded-md border border-zinc-500 px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-zinc-100 active:bg-zinc-200 motion-reduce:transition-none dark:border-zinc-400 dark:hover:bg-zinc-800 dark:active:bg-zinc-700"
+            <ul className="flex flex-col gap-4 lg:col-span-6">
+              {keunggulanItems.map((item, idx) => (
+                <li
+                  key={item.title}
+                  data-reveal=""
+                  style={idx > 0 ? delayStyle("--reveal-delay", idx * 90) : undefined}
+                  className="rounded-[24px] border border-[#e9e8d9]/80 bg-[#24231d]/25 p-6 backdrop-blur-[4px] hover:border-[#fbf7e8] hover:bg-[#24231d]/35"
                 >
-                  Verifikasi & Jadi Penjual
-                </Link>
-              </div>
+                  <h3 className="text-lg font-bold text-white sm:text-xl">{item.title}</h3>
+                  <p className="mt-2 text-sm font-medium leading-relaxed text-white/95 sm:text-base">
+                    {item.detail}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* Section 4: Penutup CTA */}
+        <section
+          aria-labelledby="penutup-heading"
+          className="relative overflow-hidden bg-white px-4 py-24 sm:px-8 sm:py-32 lg:px-20 lg:py-40"
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
+            <Image
+              src="/images/home/footer-glow.svg"
+              alt=""
+              width={2618}
+              height={2557}
+              unoptimized
+              className="absolute left-[8%] top-[-30%] w-[90%] max-w-none -rotate-[10deg]"
+            />
+          </div>
+
+          <div
+            data-reveal=""
+            className="relative z-10 mx-auto flex w-full max-w-[1040px] flex-col items-center gap-10 text-center sm:gap-[52px]"
+          >
+            <div className="flex flex-col items-center gap-6">
+              <h2
+                id="penutup-heading"
+                className="text-4xl font-medium leading-[1.12] text-[#24231d] sm:text-6xl lg:text-[80px]"
+              >
+                Peluang <span className="font-bold text-[#807d4a]">Baru</span> Dimulai Dari{" "}
+                <span className="font-bold text-[#807d4a]">Sini</span>
+              </h2>
+              <p className="max-w-[945px] text-lg font-medium leading-relaxed text-[#89877f] sm:text-2xl">
+                Temukan bahan yang kamu butuhkan atau mulai jual bahan sisa produksimu bersama SABER.
+              </p>
             </div>
 
-            <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-              <div className="space-y-1">
-                <h3 className="text-base font-semibold">3. Admin & Moderator</h3>
-                <p className="text-sm text-zinc-700 dark:text-zinc-300">
-                  Tinjau antrean verifikasi material, pantau pesanan, dan kelola kebijakan keamanan.
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center">
-                <Link
-                  href="/admin/login"
-                  className="inline-flex min-h-11 items-center justify-center rounded-md border border-zinc-500 px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-zinc-100 active:bg-zinc-200 motion-reduce:transition-none dark:border-zinc-400 dark:hover:bg-zinc-800 dark:active:bg-zinc-700"
-                >
-                  Masuk Admin
-                </Link>
-              </div>
-            </div>
+            <Link
+              href="/buyer/marketplace"
+              className="group inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded-[18px] bg-[#807d4a] px-6 py-4 text-lg font-medium text-white transition-[background-color,transform] duration-200 hover:bg-[#6e6b3e] active:scale-[0.98] motion-reduce:active:scale-100"
+            >
+              <span>Jelajahi Bahan Sisa</span>
+              <Image
+                src="/images/home/arrow-right-white.svg"
+                alt=""
+                width={24}
+                height={24}
+                unoptimized
+                className="shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none group-hover:translate-x-1"
+              />
+            </Link>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-zinc-300 bg-background dark:border-zinc-700">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-6 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="space-y-1">
-            <p className="font-semibold text-foreground">SABER (Sisa Bermanfaat)</p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Tahap prototipe: pembayaran berjalan dalam mode simulasi tanpa transfer uang nyata.
-            </p>
+      {/* Footer */}
+      <footer className="bg-[#807d4a] px-4 py-12 text-white sm:px-8 lg:px-[120px] lg:py-[52px]">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-12 sm:gap-[58px]">
+          <div className="flex flex-col justify-between gap-10 lg:flex-row lg:items-start lg:gap-14">
+            <div className="flex max-w-[390px] flex-col gap-[18px]">
+              <p className="text-3xl font-bold leading-none sm:text-[42px]">SABER</p>
+              <p className="text-base font-medium leading-relaxed text-white/95 sm:text-xl lg:text-[22px]">
+                Marketplace bahan sisa produksi UMKM. Kami mempertemukan penjual dan pembeli material agar bahan yang masih layak punya nilai baru.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-8 sm:grid-cols-[auto_auto_auto] sm:gap-12 lg:gap-14">
+              <nav aria-label="Jelajahi" className="flex flex-col gap-5 sm:gap-7">
+                <p className="text-lg font-bold sm:text-2xl">Jelajahi</p>
+                <div className="flex flex-col gap-2 text-base font-medium sm:text-xl">
+                  <a href="#beranda" className="inline-flex min-h-11 items-center hover:underline">
+                    Beranda
+                  </a>
+                  <a href="#kategori" className="inline-flex min-h-11 items-center hover:underline">
+                    Kategori
+                  </a>
+                  <a href="#keunggulan" className="inline-flex min-h-11 items-center hover:underline">
+                    Keunggulan
+                  </a>
+                  <Link href="/buyer/marketplace" className="inline-flex min-h-11 items-center hover:underline">
+                    Produk
+                  </Link>
+                </div>
+              </nav>
+
+              <nav aria-label="Akses Akun" className="flex flex-col gap-5 sm:gap-7">
+                <p className="text-lg font-bold sm:text-2xl">Akses</p>
+                <div className="flex flex-col gap-2 text-base font-medium sm:text-xl">
+                  <Link href="/login" className="inline-flex min-h-11 items-center hover:underline">
+                    Masuk
+                  </Link>
+                  <Link href="/register/buyer" className="inline-flex min-h-11 items-center hover:underline">
+                    Daftar Pembeli
+                  </Link>
+                  <Link href="/register/seller" className="inline-flex min-h-11 items-center hover:underline">
+                    Jadi Penjual
+                  </Link>
+                  <Link href="/admin/login" className="inline-flex min-h-11 items-center hover:underline">
+                    Admin
+                  </Link>
+                </div>
+              </nav>
+
+              <div className="col-span-2 flex flex-col gap-5 sm:col-span-1 sm:gap-7">
+                <p className="text-lg font-bold sm:text-2xl">Bantuan</p>
+                <div className="flex flex-col gap-2 text-base font-medium sm:text-xl">
+                  <a
+                    href="mailto:sisabermanfaat@gmail.com"
+                    className="inline-flex min-h-11 items-center sm:whitespace-nowrap hover:underline"
+                  >
+                    sisabermanfaat@gmail.com
+                  </a>
+                  <a href="#keunggulan" className="inline-flex min-h-11 items-center hover:underline">
+                    Aturan & Keamanan
+                  </a>
+                </div>
+              </div>
+            </div>
           </div>
-          <nav aria-label="Tautan Bawah" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <Link
-              href="/login"
-              className="inline-flex min-h-11 items-center text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
-            >
-              Login
-            </Link>
-            <Link
-              href="/register/buyer"
-              className="inline-flex min-h-11 items-center text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
-            >
-              Sign Up
-            </Link>
-            <Link
-              href="/register/seller"
-              className="inline-flex min-h-11 items-center text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
-            >
-              Jadi Penjual
-            </Link>
-            <Link
-              href="/admin/login"
-              className="inline-flex min-h-11 items-center text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
-            >
-              Masuk Admin
-            </Link>
-          </nav>
+
+          <p className="text-sm font-normal tracking-[-0.02em] text-white/90 sm:text-lg">
+            © Copyright 2026 SABER. All Rights Reserved
+          </p>
         </div>
       </footer>
     </div>

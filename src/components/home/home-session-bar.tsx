@@ -14,9 +14,13 @@ function buyerRouteForUser(user: UserVM): string {
 }
 
 export function HomeSessionBar() {
-  const { hydrated, isMock, sessionUser, sellerSessionVerified, api } = useApp();
+  const { hydrated, sessionUser, sellerSessionVerified, api } = useApp();
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<ServiceError | null>(null);
+
+  if (!hydrated || !sessionUser) {
+    return null;
+  }
 
   async function handleSignOut() {
     if (signingOut) return;
@@ -32,79 +36,58 @@ export function HomeSessionBar() {
   }
 
   return (
-    <div className="min-h-20 rounded-lg border border-zinc-300 bg-zinc-50 p-4 text-sm dark:border-zinc-700 dark:bg-zinc-900">
-      {!hydrated ? (
-        <p role="status" aria-live="polite" className="text-zinc-700 dark:text-zinc-300">
-          Memeriksa status sesi akun Anda...
+    <div className="bg-[#fbf7e8] border-b border-[#e9e8d9] px-4 py-3 text-sm text-[#24231d] sm:px-8 lg:px-20">
+      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="font-medium">
+          Masuk sebagai <span className="font-semibold">{sessionUser.name}</span>{" "}
+          <span className="text-[#89877f]">({roleLabels[sessionUser.role]})</span>
         </p>
-      ) : sessionUser ? (
-        <div className="space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-0.5">
-              <p className="font-medium text-foreground">
-                Sesi aktif: {sessionUser.name} ({roleLabels[sessionUser.role]})
-              </p>
-              <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                {sessionUser.role === "admin"
-                  ? "Anda masuk sebagai admin platform dan dapat langsung membuka panel moderasi."
-                  : sessionUser.role === "seller"
-                    ? "Akun Anda aktif sebagai Pembeli sekaligus Penjual UMKM. Verifikasi ulang diperlukan untuk membuka area Penjual."
-                    : "Anda masuk sebagai Pembeli. Ingin berjualan bahan sisa? Verifikasi akun dan lengkapi data toko untuk menjadi Penjual."}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              {sessionUser.role === "admin" ? (
-                <Link
-                  href="/admin/dashboard"
-                  className="inline-flex min-h-11 items-center justify-center rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90 active:opacity-80 motion-reduce:transition-none"
-                >
-                  Buka Area Admin
-                </Link>
-              ) : (
-                <>
-                  <Link
-                    href={buyerRouteForUser(sessionUser)}
-                    className="inline-flex min-h-11 items-center justify-center rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90 active:opacity-80 motion-reduce:transition-none"
-                  >
-                    Buka Area Pembeli
-                  </Link>
-                  <Link
-                    href={
-                      sessionUser.role === "seller" && sellerSessionVerified
-                        ? "/seller/dashboard"
-                        : "/register/seller"
-                    }
-                    className="inline-flex min-h-11 items-center justify-center rounded-md border border-zinc-500 px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-zinc-200 active:bg-zinc-300 motion-reduce:transition-none dark:border-zinc-400 dark:hover:bg-zinc-800 dark:active:bg-zinc-700"
-                  >
-                    {sessionUser.role === "seller"
-                      ? sellerSessionVerified
-                        ? "Buka Area Penjual"
-                        : "Masuk Mode Penjual"
-                      : "Jadi Penjual"}
-                  </Link>
-                </>
-              )}
-              <button
-                type="button"
-                disabled={signingOut}
-                onClick={() => void handleSignOut()}
-                className="inline-flex min-h-11 items-center justify-center rounded-md border border-zinc-500 px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-zinc-200 active:bg-zinc-300 disabled:opacity-50 motion-reduce:transition-none dark:border-zinc-400 dark:hover:bg-zinc-800 dark:active:bg-zinc-700"
+
+        <div className="flex flex-wrap items-center gap-2">
+          {sessionUser.role === "admin" ? (
+            <Link
+              href="/admin/dashboard"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#807d4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#6e6b3e]"
+            >
+              Buka Area Admin
+            </Link>
+          ) : (
+            <>
+              <Link
+                href={buyerRouteForUser(sessionUser)}
+                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#807d4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#6e6b3e]"
               >
-                {signingOut ? "Keluar..." : "Keluar Sesi"}
-              </button>
-            </div>
-          </div>
-          {error && <ErrorState error={error} onRetry={() => void handleSignOut()} />}
+                Buka Marketplace
+              </Link>
+              <Link
+                href={
+                  sessionUser.role === "seller" && sellerSessionVerified
+                    ? "/seller/dashboard"
+                    : "/register/seller"
+                }
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#807d4a] px-4 py-2 text-xs font-semibold text-[#24231d] hover:bg-[#e9e8d9]/60"
+              >
+                {sessionUser.role === "seller"
+                  ? sellerSessionVerified
+                    ? "Studio Penjual"
+                    : "Masuk Mode Penjual"
+                  : "Jadi Penjual"}
+              </Link>
+            </>
+          )}
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#c9c7bf] px-4 py-2 text-xs font-semibold text-[#24231d] hover:bg-[#ede6dd] disabled:opacity-50"
+          >
+            {signingOut ? "Keluar..." : "Keluar"}
+          </button>
         </div>
-      ) : (
-        <div className="space-y-1">
-          <p className="font-medium text-foreground">Belum ada sesi masuk</p>
-          <p className="text-zinc-700 dark:text-zinc-300">
-            Silakan Login atau Sign Up sebagai Pembeli terlebih dahulu. Untuk menjadi Penjual UMKM, verifikasi ulang akun dan daftarkan nama toko Anda setelah masuk sebagai Pembeli.
-            {isMock
-              ? " Mode demo aktif, sehingga akun simulasi Pembeli, Pembeli+Penjual, dan Admin tersedia di halaman Login."
-              : ""}
-          </p>
+      </div>
+      {error && (
+        <div className="mx-auto mt-2 max-w-[1280px]">
+          <ErrorState error={error} onRetry={() => void handleSignOut()} />
         </div>
       )}
     </div>

@@ -3,6 +3,21 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --olive-green-500: #807d4a;
+  --olive-green-300: #aaa77d;
+  --olive-green-100: #e9e8d9;
+  --butter-yellow-900: #80651f;
+  --butter-yellow-700: #b69b42;
+  --butter-yellow-500: #ebd67b;
+  --butter-yellow-300: #f2e5ae;
+  --butter-yellow-100: #fbf7e8;
+  --terracotta-900: #713d2f;
+  --neutral-900: #24231d;
+  --neutral-500: #89877f;
+  --neutral-300: #c9c7bf;
+  --neutral-100: #f1f0ea;
+  --surface-cream: #f8f5f0;
+  --surface-sand: #ede6dd;
 }
 
 @theme inline {
@@ -10,6 +25,139 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-montserrat);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  .hero-float-top {
+    animation: hero-float-top 5.2s ease-in-out infinite;
+  }
+
+  .hero-float-bottom {
+    animation: hero-float-bottom 6s ease-in-out -2.2s infinite;
+  }
+
+  #beranda[data-hero-offscreen="true"] .hero-float-top,
+  #beranda[data-hero-offscreen="true"] .hero-float-bottom {
+    animation-play-state: paused;
+  }
+
+  .hero-enter {
+    animation: hero-enter 560ms cubic-bezier(0.16, 1, 0.3, 1) var(--enter-delay, 0ms) backwards;
+  }
+
+  .hero-portrait-settle {
+    animation: hero-portrait-settle 680ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+
+  .home-drawer-enter {
+    animation: home-drawer-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+
+  [data-reveal] {
+    transition:
+      background-color 200ms ease,
+      border-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+
+  [data-reveal][data-reveal-state="hidden"] {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+
+  [data-reveal][data-reveal-state="visible"] {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition:
+      opacity 520ms cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
+      transform 520ms cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
+      background-color 200ms ease,
+      border-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-drawer-enter {
+    animation: home-fade-in 150ms ease-out backwards;
+  }
+
+  [data-reveal] {
+    transition:
+      background-color 200ms ease,
+      border-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+}
+
+@keyframes hero-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes hero-portrait-settle {
+  from {
+    transform: translate3d(0, 10px, 0) scale(1.015);
+  }
+  to {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes home-drawer-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes home-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes hero-float-top {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) rotate(0.8deg);
+  }
+}
+
+@keyframes hero-float-bottom {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, 8px, 0) rotate(-0.8deg);
+  }
+}
+
+::selection {
+  background-color: var(--butter-yellow-500);
+  color: var(--neutral-900);
 }
 
 @media (prefers-color-scheme: dark) {
