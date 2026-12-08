@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Badge } from "@/components/shared/ui-states";
+import { getStoredRealSessionToken } from "@/lib/api/real-adapter";
 import {
   MAX_CHAT_IMAGES,
   MAX_CHAT_TURNS,
@@ -346,9 +347,13 @@ export function UpcyclingChatbot({
         role: m.role,
         content: m.content,
       }));
+      const token = getStoredRealSessionToken();
       const res = await fetch("/api/ai/upcycling-chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         signal: controller.signal,
         body: JSON.stringify({
           material: materialContext,

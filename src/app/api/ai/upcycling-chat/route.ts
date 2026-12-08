@@ -10,13 +10,20 @@ import {
   type UpcyclingChatWireMessage,
   type UpcyclingMaterialContext,
 } from "@/lib/ai/upcycling-chat";
-import { createDemoMaterials } from "@/mocks/fixtures";
+import {
+  authenticateAiRouteRequest,
+  checkRouteRateLimit,
+  isSameOriginAllowed,
+  resolveGeminiModels,
+} from "@/lib/server/ai-route-guard";
 import { categoryLabels, deliveryMethodLabels, materialCharacteristicsLabels } from "@/lib/utils/format";
-import type { Category, DeliveryMethod, MaterialCharacteristics } from "@/types/domain";
+import type { Category, DeliveryMethod, MaterialCharacteristics, MaterialVM } from "@/types/domain";
 
 export const maxDuration = 60;
 
 const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"] as const;
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_PER_WINDOW = 25;
 
 function buildGenerationConfig(model: string) {
   return {
@@ -26,118 +33,14 @@ function buildGenerationConfig(model: string) {
   };
 }
 
-function resolveGeminiModels(): string[] {
-  const configured = process.env.GEMINI_MODEL?.trim();
-  if (!configured || !/^[a-zA-Z0-9._-]{3,64}$/.test(configured)) {
-    return [...DEFAULT_GEMINI_MODELS];
-  }
-  return Array.from(new Set([configured, ...DEFAULT_GEMINI_MODELS]));
-}
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX_PER_WINDOW = 25;
-const rateBuckets = new Map<string, number[]>();
-
-let cachedDemoMaterials: ReturnType<typeof createDemoMaterials> | null = null;
-function getDemoMaterials() {
+let cachedDemoMaterials: MaterialVM[] | null = null;
+async function getDevDemoMaterials(): Promise<MaterialVM[]> {
+  if (process.env.NODE_ENV !== "development") return [];
   if (!cachedDemoMaterials) {
-    cachedDemoMaterials = createDemoMaterials();
+    const mod = await import("@/mocks/fixtures");
+    cachedDemoMaterials = mod.createDemoMaterials();
   }
   return cachedDemoMaterials;
-}
-
-function checkInMemoryRateLimit(
-  clientKey: string,
-  nowMs: number,
-): { allowed: boolean; retryAfterSec: number; backend: "memory" } {
-  const cutoff = nowMs - RATE_WINDOW_MS;
-  const recent = (rateBuckets.get(clientKey) ?? []).filter((ts) => ts > cutoff);
-  if (recent.length >= RATE_MAX_PER_WINDOW) {
-    const oldest = recent[0] ?? nowMs;
-    const retryAfterSec = Math.max(1, Math.ceil((oldest + RATE_WINDOW_MS - nowMs) / 1000));
-    rateBuckets.set(clientKey, recent);
-    return { allowed: false, retryAfterSec, backend: "memory" };
-  }
-  recent.push(nowMs);
-  rateBuckets.set(clientKey, recent);
-  if (rateBuckets.size > 500) {
-    for (const [k, list] of rateBuckets.entries()) {
-      if (list.every((ts) => ts <= cutoff)) rateBuckets.delete(k);
-    }
-  }
-  return { allowed: true, retryAfterSec: 0, backend: "memory" };
-}
-
-async function checkDistributedRateLimit(
-  clientKey: string,
-  nowMs: number,
-): Promise<{ allowed: boolean; retryAfterSec: number; backend: "upstash" | "memory" }> {
-  const restUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const restToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (!restUrl || !restToken) {
-    return checkInMemoryRateLimit(clientKey, nowMs);
-  }
-
-  const windowBucket = Math.floor(nowMs / RATE_WINDOW_MS);
-  const redisKey = `saber:rl:upcycling:${clientKey}:${windowBucket}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3_000);
-  try {
-    const res = await fetch(`${restUrl.replace(/\/$/, "")}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${restToken}`,
-        "Content-Type": "application/json",
-      },
-      signal: controller.signal,
-      body: JSON.stringify([
-        ["INCR", redisKey],
-        ["EXPIRE", redisKey, Math.ceil(RATE_WINDOW_MS / 1000) + 5],
-      ]),
-    });
-    if (!res.ok) {
-      return checkInMemoryRateLimit(clientKey, nowMs);
-    }
-    const pipeline = (await res.json()) as Array<{ result?: number }>;
-    const count = Number(pipeline?.[0]?.result ?? 0);
-    if (count > RATE_MAX_PER_WINDOW) {
-      const remainingMs = (windowBucket + 1) * RATE_WINDOW_MS - nowMs;
-      return {
-        allowed: false,
-        retryAfterSec: Math.max(1, Math.ceil(remainingMs / 1000)),
-        backend: "upstash",
-      };
-    }
-    return { allowed: true, retryAfterSec: 0, backend: "upstash" };
-  } catch {
-    return checkInMemoryRateLimit(clientKey, nowMs);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function resolveClientKey(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get("x-real-ip")?.trim() || "local";
-}
-
-function isSameOriginAllowed(request: Request): boolean {
-  const fetchSite = request.headers.get("sec-fetch-site");
-  if (fetchSite === "cross-site") return false;
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (origin && host) {
-    try {
-      const originHost = new URL(origin).host;
-      if (originHost !== host) return false;
-    } catch {
-      return false;
-    }
-  }
-  return true;
 }
 
 const SABER_TO_UI_CATEGORY: Record<string, Category> = {
@@ -159,14 +62,15 @@ const SABER_TO_UI_DELIVERY: Record<string, DeliveryMethod> = {
   kurir_lokal: "local_courier",
   kurir_instan: "instant_local",
   kurir_sameday: "same_day_local",
-  ekspedisi_antarkota: "local_courier",
+  ekspedisi_antarkota: "intercity_expedition",
 };
 
 async function resolveAuthoritativeMaterial(
   clientMaterial: UpcyclingMaterialContext,
-): Promise<{ material: UpcyclingMaterialContext; source: "convex" | "demo_fixture" | "client" }> {
-  // 1. Cross-check against authoritative server demo fixture if ID matches a known demo listing.
-  const demoMatch = getDemoMaterials().find((m) => m.id === clientMaterial.id);
+): Promise<{ material: UpcyclingMaterialContext; source: "convex" | "demo_fixture" | "client" } | null> {
+  // 1. In development only, cross-check against demo fixtures if ID matches.
+  const demoMaterials = await getDevDemoMaterials();
+  const demoMatch = demoMaterials.find((m) => m.id === clientMaterial.id);
   if (demoMatch) {
     const isBlocked =
       demoMatch.policyOverlay.status === "blocked" ||
@@ -264,8 +168,12 @@ async function resolveAuthoritativeMaterial(
         };
       }
     } catch {
-      // Fall back gracefully if ID is not a valid Convex listings ID or network hiccups.
+      // Fall through to not-found handling below.
     }
+  }
+
+  if (process.env.NODE_ENV !== "development") {
+    return null;
   }
 
   return { material: clientMaterial, source: "client" };
@@ -323,10 +231,13 @@ async function openGeminiStream(
 ): Promise<{ ok: true; response: Response } | { ok: false; status: number; message: string }> {
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
         signal,
         body: JSON.stringify({
           systemInstruction: {
@@ -372,10 +283,13 @@ async function callGeminiNonStreaming(
   const timer = setTimeout(() => controller.abort(), 25_000);
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
         signal: controller.signal,
         body: JSON.stringify({
           systemInstruction: {
@@ -426,7 +340,21 @@ export async function POST(request: Request) {
     );
   }
 
-  const limit = await checkDistributedRateLimit(resolveClientKey(request), Date.now());
+  const auth = await authenticateAiRouteRequest(request);
+  if (!auth.ok) {
+    return Response.json(
+      { ok: false, code: "UNAUTHORIZED", message: auth.message },
+      { status: auth.status, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const limit = await checkRouteRateLimit({
+    namespace: "upcycling",
+    rateKey: auth.rateKey,
+    nowMs: Date.now(),
+    windowMs: RATE_WINDOW_MS,
+    maxPerWindow: RATE_MAX_PER_WINDOW,
+  });
   if (!limit.allowed) {
     return Response.json(
       {
@@ -475,6 +403,12 @@ export async function POST(request: Request) {
   }
 
   const resolved = await resolveAuthoritativeMaterial(validated.data.material);
+  if (!resolved) {
+    return Response.json(
+      { ok: false, code: "NOT_FOUND", message: "Listing bahan tidak ditemukan atau tidak lagi tersedia." },
+      { status: 404, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const images = validated.data.images ?? [];
   const systemPrompt = buildUpcyclingSystemPrompt(
     resolved.material,
@@ -487,7 +421,7 @@ export async function POST(request: Request) {
   if (validated.data.stream === false) {
     let lastStatus = 502;
     let lastError = "Gagal menghubungi layanan AI.";
-    for (const model of resolveGeminiModels()) {
+    for (const model of resolveGeminiModels(DEFAULT_GEMINI_MODELS)) {
       const attempt = await callGeminiNonStreaming(model, apiKey, systemPrompt, contents);
       if (attempt.ok) {
         return Response.json(
@@ -520,7 +454,7 @@ export async function POST(request: Request) {
   }
 
   // Streaming SSE mode (default) with transparent mid-stream 503/drop fallback
-  const modelsToTry = resolveGeminiModels();
+  const modelsToTry = resolveGeminiModels(DEFAULT_GEMINI_MODELS);
   const encoder = new TextEncoder();
   const contextSource = resolved.source;
   const imagesAnalyzed = images.length;

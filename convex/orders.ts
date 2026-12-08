@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import {
   internalMutation,
@@ -11,30 +11,56 @@ import {
 import { deliveryMethod, orderStatus } from "./lib/validators";
 import {
   AUTO_COMPLETE_READY_MS,
+  HOUR_MS,
   PAYMENT_TIMEOUT_MS,
   canTransitionOrder,
   computeDeliveryOptions,
+  isListingPubliclyActive,
+  isWeightUnit,
   shouldRevealSellerContact,
 } from "./lib/rules";
 import {
   cleanOptionalText,
   cleanRequiredText,
+  isDemoPaymentEnabled,
   requireAuth,
   requireRole,
+  requireVerifiedSeller,
 } from "./lib/security";
 
-function buildOrderCode(now: number): string {
-  const datePart = new Date(now).toISOString().slice(2, 10).replace(/-/g, "");
-  const randPart = Math.floor(1000 + Math.random() * 9000);
-  return `SBR-${datePart}-${randPart}`;
+async function buildUniqueOrderCode(ctx: MutationCtx, now: number): Promise<string> {
+  // Format date in WIB (UTC+7) so orders placed after midnight WIB use the Indonesian date
+  const datePart = new Date(now + 7 * HOUR_MS)
+    .toISOString()
+    .slice(2, 10)
+    .replace(/-/g, "");
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    let randPart = "";
+    for (const b of bytes) {
+      randPart += alphabet[b % alphabet.length];
+    }
+    const code = `SBR-${datePart}-${randPart}`;
+    const exists = await ctx.db
+      .query("orders")
+      .withIndex("by_orderCode", (q) => q.eq("orderCode", code))
+      .unique();
+    if (!exists) return code;
+  }
+  return `SBR-${datePart}-${now.toString(36).slice(-6).toUpperCase()}`;
 }
 
-async function restoreStockForOrder(ctx: MutationCtx, order: Doc<"orders">) {
+export async function restoreStockForOrder(ctx: MutationCtx, order: Doc<"orders">) {
   const listing = await ctx.db.get("listings", order.listingId);
   if (!listing) return;
 
   const now = Date.now();
-  const nextStock = listing.stock + order.qty;
+  const rawNextStock = listing.stock + order.qty;
+  const nextStock = isWeightUnit(listing.unit)
+    ? Math.min(listing.quantity, Number(rawNextStock.toFixed(3)))
+    : Math.min(listing.quantity, rawNextStock);
   const notExpired = !listing.expiresAt || listing.expiresAt > now;
   const nextStatus =
     listing.status === "habis" && notExpired ? "terbit" : listing.status;
@@ -46,52 +72,85 @@ async function restoreStockForOrder(ctx: MutationCtx, order: Doc<"orders">) {
   });
 }
 
-async function enrichOrder(
+async function enrichOrdersBatch(
   ctx: QueryCtx,
-  order: Doc<"orders">,
+  orders: readonly Doc<"orders">[],
   viewerRole: Doc<"users">["role"],
 ) {
-  const [listing, buyer, seller, sellerProfile] = await Promise.all([
-    ctx.db.get("listings", order.listingId),
-    ctx.db.get("users", order.buyerId),
-    ctx.db.get("users", order.sellerId),
-    ctx.db
-      .query("sellerProfiles")
-      .withIndex("by_user", (q) => q.eq("userId", order.sellerId))
-      .unique(),
+  if (orders.length === 0) return [];
+  const listingIds = Array.from(new Set(orders.map((o) => o.listingId)));
+  const userIds = Array.from(
+    new Set(orders.flatMap((o) => [o.buyerId, o.sellerId])),
+  );
+  const sellerIds = Array.from(new Set(orders.map((o) => o.sellerId)));
+
+  const [listings, users, profiles] = await Promise.all([
+    Promise.all(listingIds.map((id) => ctx.db.get("listings", id))),
+    Promise.all(userIds.map((id) => ctx.db.get("users", id))),
+    Promise.all(
+      sellerIds.map((id) =>
+        ctx.db
+          .query("sellerProfiles")
+          .withIndex("by_user", (q) => q.eq("userId", id))
+          .unique(),
+      ),
+    ),
   ]);
 
-  const revealContact =
-    viewerRole === "seller" ||
-    viewerRole === "admin" ||
-    shouldRevealSellerContact(order.status);
+  const listingMap = new Map<Id<"listings">, Doc<"listings"> | null>();
+  listingIds.forEach((id, idx) => listingMap.set(id, listings[idx]));
 
-  const photoUrl = listing?.photoIds[0]
-    ? await ctx.storage.getUrl(listing.photoIds[0])
-    : listing?.photoUrls?.[0] ?? null;
+  const userMap = new Map<Id<"users">, Doc<"users"> | null>();
+  userIds.forEach((id, idx) => userMap.set(id, users[idx]));
 
-  return {
-    ...order,
-    photoUrl,
-    buyerInfo: {
-      name: buyer?.name ?? "Pembeli SABER",
-      city: order.buyerCity,
-      province: order.buyerProvince,
-      whatsapp: revealContact ? buyer?.whatsapp ?? null : null,
-    },
-    sellerInfo: {
-      businessName: sellerProfile?.businessName ?? seller?.name ?? "UMKM SABER",
-      city: order.sellerCitySnapshot,
-      province: order.sellerProvinceSnapshot,
-      operationalHours: sellerProfile?.operationalHours ?? "Sesuai konfirmasi penjual",
-      pickupAddress: revealContact
-        ? listing?.pickupAddress ?? sellerProfile?.pickupAddress ?? null
-        : null,
-      whatsapp: revealContact ? seller?.whatsapp ?? null : null,
-    },
-    contactUnlocked: revealContact,
-    paymentLabel: "MODE DEMO: simulasi pembayaran tanpa transfer uang sungguhan",
-  };
+  const profileMap = new Map<Id<"users">, Doc<"sellerProfiles"> | null>();
+  sellerIds.forEach((id, idx) => profileMap.set(id, profiles[idx]));
+
+  const photoUrlMap = new Map<Id<"listings">, string | null>();
+  await Promise.all(
+    listingIds.map(async (id) => {
+      const l = listingMap.get(id);
+      const url = l?.photoIds[0]
+        ? await ctx.storage.getUrl(l.photoIds[0])
+        : (l?.photoUrls?.[0] ?? null);
+      photoUrlMap.set(id, url);
+    }),
+  );
+
+  return orders.map((order) => {
+    const listing = listingMap.get(order.listingId) ?? null;
+    const buyer = userMap.get(order.buyerId) ?? null;
+    const seller = userMap.get(order.sellerId) ?? null;
+    const sellerProfile = profileMap.get(order.sellerId) ?? null;
+
+    const revealContact =
+      viewerRole === "seller" ||
+      viewerRole === "admin" ||
+      shouldRevealSellerContact(order.status);
+
+    return {
+      ...order,
+      photoUrl: photoUrlMap.get(order.listingId) ?? null,
+      buyerInfo: {
+        name: buyer?.name ?? "Pembeli SABER",
+        city: order.buyerCity,
+        province: order.buyerProvince,
+        whatsapp: revealContact ? (buyer?.whatsapp ?? null) : null,
+      },
+      sellerInfo: {
+        businessName: sellerProfile?.businessName ?? seller?.name ?? "UMKM SABER",
+        city: order.sellerCitySnapshot,
+        province: order.sellerProvinceSnapshot,
+        operationalHours: sellerProfile?.operationalHours ?? "Sesuai konfirmasi penjual",
+        pickupAddress: revealContact
+          ? (listing?.pickupAddress ?? sellerProfile?.pickupAddress ?? null)
+          : null,
+        whatsapp: revealContact ? (seller?.whatsapp ?? null) : null,
+      },
+      contactUnlocked: revealContact,
+      paymentLabel: "MODE DEMO: simulasi pembayaran tanpa transfer uang sungguhan",
+    };
+  });
 }
 
 export const previewCheckout = query({
@@ -108,17 +167,20 @@ export const previewCheckout = query({
       throw new ConvexError("Bahan tidak ditemukan.");
     }
     const now = Date.now();
-    if (
-      listing.status !== "terbit" ||
-      listing.stock <= 0 ||
-      (listing.expiresAt !== undefined && listing.expiresAt <= now)
-    ) {
+    if (!isListingPubliclyActive(listing, now)) {
       throw new ConvexError("Bahan sudah tidak tersedia atau masa tayangnya habis.");
+    }
+    const seller = await ctx.db.get("users", listing.sellerId);
+    if (!seller || seller.status !== "active") {
+      throw new ConvexError("Toko penjual sedang tidak aktif.");
     }
     if (!Number.isFinite(args.qty) || args.qty < listing.minOrder || args.qty > listing.stock) {
       throw new ConvexError(
         `Jumlah pesanan harus antara ${listing.minOrder} hingga ${listing.stock} ${listing.unit}.`,
       );
+    }
+    if (!isWeightUnit(listing.unit) && !Number.isInteger(args.qty)) {
+      throw new ConvexError(`Jumlah pesanan untuk satuan ${listing.unit} harus bilangan bulat.`);
     }
 
     const deliveryOptions = computeDeliveryOptions({
@@ -187,7 +249,17 @@ export const createOrder = mutation({
       )
       .unique();
     if (existing) {
-      return { orderId: existing._id, orderCode: existing.orderCode, status: existing.status };
+      return {
+        ok: true as const,
+        orderId: existing._id,
+        orderCode: existing.orderCode,
+        status: existing.status,
+        subtotal: existing.subtotal,
+        shippingFee: existing.shippingFee,
+        total: existing.total,
+        paymentExpiresAt: existing.paymentExpiresAt,
+        paymentMode: existing.paymentMode,
+      };
     }
 
     const listing = await ctx.db.get("listings", args.listingId);
@@ -196,6 +268,10 @@ export const createOrder = mutation({
     }
     if (listing.sellerId === user._id) {
       throw new ConvexError("Anda tidak dapat memesan bahan milik sendiri.");
+    }
+    const seller = await ctx.db.get("users", listing.sellerId);
+    if (!seller || seller.status !== "active") {
+      throw new ConvexError("Penjual bahan ini sedang tidak aktif.");
     }
 
     const now = Date.now();
@@ -207,14 +283,25 @@ export const createOrder = mutation({
         status: "kedaluwarsa",
         updatedAt: now,
       });
-      throw new ConvexError("Masa tayang bahan ini sudah habis.");
+      // Return typed failure instead of throwing so Convex commits the expiry patch
+      return {
+        ok: false as const,
+        expired: true as const,
+        message: "Masa tayang bahan ini sudah habis.",
+      };
     }
-    if (!Number.isFinite(args.qty) || args.qty < listing.minOrder) {
+    const normalizedQty = isWeightUnit(listing.unit)
+      ? Number(args.qty.toFixed(3))
+      : args.qty;
+    if (!Number.isFinite(normalizedQty) || normalizedQty < listing.minOrder) {
       throw new ConvexError(
         `Jumlah minimal pemesanan adalah ${listing.minOrder} ${listing.unit}.`,
       );
     }
-    if (args.qty > listing.stock) {
+    if (!isWeightUnit(listing.unit) && !Number.isInteger(normalizedQty)) {
+      throw new ConvexError(`Jumlah pesanan untuk satuan ${listing.unit} harus bilangan bulat.`);
+    }
+    if (normalizedQty > listing.stock) {
       throw new ConvexError(
         `Stok tidak mencukupi. Sisa stok saat ini: ${listing.stock} ${listing.unit}.`,
       );
@@ -230,7 +317,7 @@ export const createOrder = mutation({
       sellerProvince: listing.province,
       buyerCity,
       buyerProvince,
-      qty: args.qty,
+      qty: normalizedQty,
       unit: listing.unit,
       localShippingFeeIdr: listing.localShippingFeeIdr,
       intercityShippingFeeIdr: listing.intercityShippingFeeIdr,
@@ -252,18 +339,23 @@ export const createOrder = mutation({
       );
     }
 
+    const subtotal = Math.round(normalizedQty * listing.pricePerUnit);
+    if (listing.pricePerUnit > 0 && subtotal <= 0) {
+      throw new ConvexError("Jumlah pesanan terlalu kecil untuk dihitung.");
+    }
+
     // Atomic transactional stock deduction inside Convex mutation
-    const remainingStock = listing.stock - args.qty;
+    const rawRemaining = listing.stock - normalizedQty;
+    const remainingStock = rawRemaining <= 1e-6 ? 0 : Number(rawRemaining.toFixed(3));
     await ctx.db.patch("listings", listing._id, {
       stock: remainingStock,
       status: remainingStock === 0 ? "habis" : listing.status,
       updatedAt: now,
     });
 
-    const subtotal = Math.round(args.qty * listing.pricePerUnit);
     const shippingFee = chosen.feeIdr;
     const total = subtotal + shippingFee;
-    const orderCode = buildOrderCode(now);
+    const orderCode = await buildUniqueOrderCode(ctx, now);
     const paymentExpiresAt = now + PAYMENT_TIMEOUT_MS;
 
     const orderId = await ctx.db.insert("orders", {
@@ -277,7 +369,7 @@ export const createOrder = mutation({
       unitSnapshot: listing.unit,
       sellerCitySnapshot: listing.city,
       sellerProvinceSnapshot: listing.province,
-      qty: args.qty,
+      qty: normalizedQty,
       unitPrice: listing.pricePerUnit,
       subtotal,
       shippingFee,
@@ -302,6 +394,7 @@ export const createOrder = mutation({
     );
 
     return {
+      ok: true as const,
       orderId,
       orderCode,
       status: "dibuat" as const,
@@ -320,13 +413,21 @@ export const simulatePay = mutation({
     orderId: v.id("orders"),
   },
   handler: async (ctx, args) => {
+    if (!isDemoPaymentEnabled()) {
+      throw new ConvexError("Simulasi pembayaran demo dinonaktifkan di lingkungan ini.");
+    }
     const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "seller", "admin"]);
     const order = await ctx.db.get("orders", args.orderId);
     if (!order || (order.buyerId !== user._id && user.role !== "admin")) {
       throw new ConvexError("Pesanan tidak ditemukan.");
     }
     if (order.status === "dibayar") {
-      return { orderId: order._id, status: "dibayar" as const, paymentMode: "demo" as const };
+      return {
+        ok: true as const,
+        orderId: order._id,
+        status: "dibayar" as const,
+        paymentMode: "demo" as const,
+      };
     }
     if (!canTransitionOrder(order.status, "dibayar")) {
       throw new ConvexError(`Pesanan berstatus ${order.status} tidak dapat dibayar.`);
@@ -341,7 +442,14 @@ export const simulatePay = mutation({
         cancelReason: "Batas waktu pembayaran 30 menit telah berakhir.",
       });
       await restoreStockForOrder(ctx, order);
-      throw new ConvexError("Batas waktu pembayaran telah habis. Stok dikembalikan ke katalog.");
+      // Return typed failure instead of throwing so Convex commits expiry and stock restoration
+      return {
+        ok: false as const,
+        expired: true as const,
+        orderId: order._id,
+        status: "kedaluwarsa_bayar" as const,
+        message: "Batas waktu pembayaran telah habis. Stok dikembalikan ke katalog.",
+      };
     }
 
     await ctx.db.patch("orders", order._id, {
@@ -350,6 +458,7 @@ export const simulatePay = mutation({
     });
 
     return {
+      ok: true as const,
       orderId: order._id,
       status: "dibayar" as const,
       paidAt: now,
@@ -365,7 +474,7 @@ export const markPreparing = mutation({
     orderId: v.id("orders"),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const { user } = await requireVerifiedSeller(ctx, args.sessionToken);
     const order = await ctx.db.get("orders", args.orderId);
     if (!order || (order.sellerId !== user._id && user.role !== "admin")) {
       throw new ConvexError("Pesanan tidak ditemukan.");
@@ -388,7 +497,7 @@ export const markReady = mutation({
     orderId: v.id("orders"),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const { user } = await requireVerifiedSeller(ctx, args.sessionToken);
     const order = await ctx.db.get("orders", args.orderId);
     if (!order || (order.sellerId !== user._id && user.role !== "admin")) {
       throw new ConvexError("Pesanan tidak ditemukan.");
@@ -458,8 +567,10 @@ export const cancelOrder = mutation({
     if (!canTransitionOrder(order.status, "dibatalkan")) {
       throw new ConvexError(`Pesanan berstatus ${order.status} tidak dapat dibatalkan.`);
     }
-    if (isBuyer && order.status === "disiapkan") {
-      throw new ConvexError("Pesanan yang sedang disiapkan penjual tidak bisa dibatalkan oleh pembeli.");
+    if (isBuyer && !isSeller && !isAdmin && order.status !== "dibuat") {
+      throw new ConvexError(
+        "Pesanan yang sudah dibayar tidak dapat dibatalkan sepihak oleh pembeli. Hubungi penjual atau admin.",
+      );
     }
 
     const reason = cleanRequiredText(args.reason, "Alasan pembatalan", 240);
@@ -488,10 +599,10 @@ export const listBuyerOrders = query({
       .query("orders")
       .withIndex("by_buyer", (q) => q.eq("buyerId", user._id))
       .order("desc")
-      .collect();
+      .take(100);
 
     const filtered = args.status ? rows.filter((o) => o.status === args.status) : rows;
-    return await Promise.all(filtered.map((o) => enrichOrder(ctx, o, "buyer")));
+    return await enrichOrdersBatch(ctx, filtered, "buyer");
   },
 });
 
@@ -506,10 +617,10 @@ export const listSellerOrders = query({
       .query("orders")
       .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
       .order("desc")
-      .collect();
+      .take(100);
 
     const filtered = args.status ? rows.filter((o) => o.status === args.status) : rows;
-    return await Promise.all(filtered.map((o) => enrichOrder(ctx, o, "seller")));
+    return await enrichOrdersBatch(ctx, filtered, "seller");
   },
 });
 
@@ -530,7 +641,12 @@ export const getOrderDetail = query({
       throw new ConvexError("Anda tidak memiliki akses ke pesanan ini.");
     }
 
-    return await enrichOrder(ctx, order, isAdmin ? "admin" : isSeller ? "seller" : "buyer");
+    const [enriched] = await enrichOrdersBatch(
+      ctx,
+      [order],
+      isAdmin ? "admin" : isSeller ? "seller" : "buyer",
+    );
+    return enriched ?? null;
   },
 });
 

@@ -1,4 +1,5 @@
 import type { InferenceSession } from "onnxruntime-web";
+import { getStoredRealSessionToken } from "../api/real-adapter";
 import { materialModelVersion } from "../materials";
 import {
   mergeVisualSafety,
@@ -35,7 +36,7 @@ let safetyQueue: Promise<unknown> = Promise.resolve();
 const experimentalModelEnabled = process.env.NODE_ENV === "development";
 
 async function loadSafetyOnnxModel(): Promise<LoadedSafetyModel | null> {
-  if (!experimentalModelEnabled) return null;
+  if (process.env.NODE_ENV !== "development" || !experimentalModelEnabled) return null;
   if (typeof window === "undefined" || typeof WebAssembly === "undefined") return null;
   try {
     const [runtime, modelResp, metaResp] = await Promise.all([
@@ -225,8 +226,10 @@ async function runGeminiSafetyScreen(
     signal?.throwIfAborted();
     const formData = new FormData();
     formData.append("photo", uploadPhoto);
+    const token = getStoredRealSessionToken();
     const response = await fetch("/api/ai/screen-photo", {
       method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       body: formData,
       signal,
     });

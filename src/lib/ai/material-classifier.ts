@@ -47,6 +47,9 @@ async function fetchAsset(file: string) {
 }
 
 async function loadModel(): Promise<Loaded> {
+  if (process.env.NODE_ENV !== "development" || !experimentalModelEnabled) {
+    throw new Error("Experimental ONNX model is disabled outside development.");
+  }
   if (typeof window === "undefined" || typeof WebAssembly === "undefined") {
     throw new Error("Classification requires a browser with WebAssembly support.");
   }

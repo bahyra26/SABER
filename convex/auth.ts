@@ -14,9 +14,12 @@ import {
   generateRawToken,
   getSessionExpiry,
   hashPassword,
+  isDemoAuthEnabled,
+  isDemoOtpPreviewEnabled,
   normalizeEmail,
   requireAuth,
   resolveSession,
+  sanitizeAvatarUrl,
   sanitizeUserPublic,
   sha256Hex,
   validatePassword,
@@ -66,19 +69,19 @@ async function issueEmailVerification(
   });
 
   const liveProviderConfigured = Boolean(process.env.RESEND_API_KEY);
+  const allowDemoPreview = !liveProviderConfigured && isDemoOtpPreviewEnabled();
   return {
     expiresAt,
     cooldownSeconds: Math.round(EMAIL_RESEND_COOLDOWN_MS / 1000),
     deliveryMode: liveProviderConfigured ? ("resend" as const) : ("demo" as const),
-    // Only expose code/token preview when no real email provider (Resend) is configured
-    demoVerificationPreview: liveProviderConfigured
-      ? undefined
-      : {
+    demoVerificationPreview: allowDemoPreview
+      ? {
           code,
           token,
           notice:
-            "Mode Demo (RESEND_API_KEY belum diset): gunakan kode OTP atau token ini untuk menguji verifikasi email.",
-        },
+            "Mode Demo (ALLOW_DEMO_OTP_PREVIEW=true): gunakan kode OTP atau token ini untuk menguji verifikasi email.",
+        }
+      : undefined,
   };
 }
 
@@ -136,6 +139,7 @@ export const register = mutation({
       userId,
       tokenHash,
       expiresAt,
+      sellerVerifiedAt: args.role === "seller" ? now : undefined,
       createdAt: now,
     });
 
@@ -161,6 +165,22 @@ export const resendVerification = mutation({
     email: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const liveProviderConfigured = Boolean(process.env.RESEND_API_KEY);
+    if (!liveProviderConfigured && !isDemoOtpPreviewEnabled()) {
+      throw new ConvexError(
+        "Layanan email verifikasi belum dikonfigurasi di server.",
+      );
+    }
+
+    const genericSuccess = () => ({
+      sent: true,
+      expiresAt: Date.now() + EMAIL_VERIFICATION_TTL_MS,
+      cooldownSeconds: Math.round(EMAIL_RESEND_COOLDOWN_MS / 1000),
+      deliveryMode: liveProviderConfigured ? ("resend" as const) : ("demo" as const),
+      demoVerificationPreview: undefined,
+    });
+
+    const isAuthed = Boolean(args.sessionToken);
     let user = null;
     if (args.sessionToken) {
       const resolved = await requireAuth(ctx, args.sessionToken);
@@ -171,15 +191,8 @@ export const resendVerification = mutation({
         .query("users")
         .withIndex("by_email", (q) => q.eq("email", email))
         .unique();
-      if (!user) {
-        // Return generic success to avoid email enumeration
-        return {
-          sent: true,
-          expiresAt: Date.now() + EMAIL_VERIFICATION_TTL_MS,
-          cooldownSeconds: Math.round(EMAIL_RESEND_COOLDOWN_MS / 1000),
-          deliveryMode: process.env.RESEND_API_KEY ? ("resend" as const) : ("demo" as const),
-          demoVerificationPreview: undefined,
-        };
+      if (!user || user.emailVerified) {
+        return genericSuccess();
       }
     } else {
       throw new ConvexError("Diperlukan sessionToken atau email untuk mengirim verifikasi.");
@@ -197,6 +210,9 @@ export const resendVerification = mutation({
       .first();
 
     if (recent && now - recent.createdAt < EMAIL_RESEND_COOLDOWN_MS) {
+      if (!isAuthed) {
+        return genericSuccess();
+      }
       const waitSec = Math.ceil(
         (EMAIL_RESEND_COOLDOWN_MS - (now - recent.createdAt)) / 1000,
       );
@@ -214,6 +230,7 @@ export const resendVerification = mutation({
     return {
       sent: true,
       ...verification,
+      demoVerificationPreview: isAuthed ? verification.demoVerificationPreview : undefined,
     };
   },
 });
@@ -230,6 +247,7 @@ export const verifyEmailByCode = mutation({
       throw new ConvexError("Kode verifikasi harus berupa 6 digit angka.");
     }
 
+    const isAuthed = Boolean(args.sessionToken);
     let user = null;
     if (args.sessionToken) {
       const resolved = await requireAuth(ctx, args.sessionToken);
@@ -248,10 +266,21 @@ export const verifyEmailByCode = mutation({
       throw new ConvexError("Kode verifikasi tidak valid atau sudah kedaluwarsa.");
     }
     if (user.emailVerified) {
+      if (!isAuthed) {
+        throw new ConvexError("Kode verifikasi tidak valid atau sudah kedaluwarsa.");
+      }
+      const sellerProfile =
+        user.role === "seller"
+          ? await ctx.db
+              .query("sellerProfiles")
+              .withIndex("by_user", (q) => q.eq("userId", user._id))
+              .unique()
+          : null;
       return {
         verified: true,
         alreadyVerified: true,
         user: sanitizeUserPublic(user),
+        sellerProfile,
       };
     }
 
@@ -295,11 +324,19 @@ export const verifyEmailByCode = mutation({
     });
 
     const updatedUser = (await ctx.db.get("users", user._id))!;
+    const sellerProfile =
+      isAuthed && updatedUser.role === "seller"
+        ? await ctx.db
+            .query("sellerProfiles")
+            .withIndex("by_user", (q) => q.eq("userId", updatedUser._id))
+            .unique()
+        : null;
     return {
       verified: true,
       alreadyVerified: false,
       verifiedAt: now,
-      user: sanitizeUserPublic(updatedUser),
+      user: isAuthed ? sanitizeUserPublic(updatedUser) : null,
+      sellerProfile,
     };
   },
 });
@@ -345,7 +382,7 @@ export const verifyEmailByToken = mutation({
     return {
       verified: true,
       verifiedAt: updatedUser.emailVerifiedAt ?? now,
-      user: sanitizeUserPublic(updatedUser),
+      user: null,
     };
   },
 });
@@ -439,6 +476,9 @@ export const loginDemo = mutation({
     demoKey: v.string(),
   },
   handler: async (ctx, args) => {
+    if (!isDemoAuthEnabled()) {
+      throw new ConvexError("Login akun demo dinonaktifkan di lingkungan ini.");
+    }
     const user = await ctx.db
       .query("users")
       .withIndex("by_demoKey", (q) => q.eq("demoKey", args.demoKey.trim()))
@@ -462,6 +502,7 @@ export const loginDemo = mutation({
       userId: user._id,
       tokenHash,
       expiresAt,
+      sellerVerifiedAt: user.role === "seller" ? now : undefined,
       createdAt: now,
     });
 
@@ -516,6 +557,7 @@ export const me = query({
       user: sanitizeUserPublic(resolved.user),
       sellerProfile,
       sessionExpiresAt: resolved.session.expiresAt,
+      sellerSessionVerified: Boolean(resolved.session.sellerVerifiedAt),
     };
   },
 });
@@ -621,7 +663,7 @@ export const completeOnboarding = mutation({
       whatsapp,
       avatarUrl:
         args.avatarUrl !== undefined
-          ? cleanOptionalText(args.avatarUrl, 500_000)
+          ? sanitizeAvatarUrl(args.avatarUrl)
           : user.avatarUrl,
       address:
         args.address !== undefined
@@ -671,7 +713,7 @@ export const activateSeller = mutation({
     avatarUrl: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireAuth(ctx, args.sessionToken);
+    const { user, session } = await requireAuth(ctx, args.sessionToken);
     if (user.role === "admin") {
       throw new ConvexError("Akun admin tidak dapat diaktifkan sebagai penjual.");
     }
@@ -705,10 +747,13 @@ export const activateSeller = mutation({
       address,
       avatarUrl:
         args.avatarUrl !== undefined
-          ? cleanOptionalText(args.avatarUrl, 500_000)
+          ? sanitizeAvatarUrl(args.avatarUrl)
           : user.avatarUrl,
       onboarded: true,
       updatedAt: now,
+    });
+    await ctx.db.patch("sessions", session._id, {
+      sellerVerifiedAt: now,
     });
 
     const existingProfile = await ctx.db
@@ -765,7 +810,7 @@ export const verifySellerCredentials = mutation({
     password: v.string(),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireAuth(ctx, args.sessionToken);
+    const { user, session } = await requireAuth(ctx, args.sessionToken);
     if (user.role !== "seller") {
       throw new ConvexError("Akun Anda belum terdaftar sebagai penjual.");
     }
@@ -777,6 +822,9 @@ export const verifySellerCredentials = mutation({
     if (!valid) {
       throw new ConvexError("Kata sandi akun tidak sesuai.");
     }
+    await ctx.db.patch("sessions", session._id, {
+      sellerVerifiedAt: Date.now(),
+    });
     const sellerProfile = await ctx.db
       .query("sellerProfiles")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -794,13 +842,20 @@ export const requestPasswordReset = mutation({
     email: v.string(),
   },
   handler: async (ctx, args) => {
+    const liveProviderConfigured = Boolean(process.env.RESEND_API_KEY);
+    const allowDemoPreview = !liveProviderConfigured && isDemoOtpPreviewEnabled();
+    if (!liveProviderConfigured && !allowDemoPreview) {
+      throw new ConvexError(
+        "Layanan email pengaturan ulang kata sandi belum dikonfigurasi di server.",
+      );
+    }
+
     const email = normalizeEmail(args.email);
     const user = await ctx.db
       .query("users")
       .withIndex("by_email", (q) => q.eq("email", email))
       .unique();
 
-    const liveProviderConfigured = Boolean(process.env.RESEND_API_KEY);
     const genericMessage =
       "Jika email terdaftar, kode OTP dan tautan pengaturan ulang kata sandi telah dikirim ke email Anda.";
 
@@ -821,12 +876,12 @@ export const requestPasswordReset = mutation({
       .first();
 
     if (recent && now - recent.createdAt < EMAIL_RESEND_COOLDOWN_MS) {
-      const waitSec = Math.ceil(
-        (EMAIL_RESEND_COOLDOWN_MS - (now - recent.createdAt)) / 1000,
-      );
-      throw new ConvexError(
-        `Tunggu ${waitSec} detik sebelum meminta kode reset kata sandi baru.`,
-      );
+      return {
+        sent: true,
+        message: genericMessage,
+        deliveryMode: liveProviderConfigured ? ("resend" as const) : ("demo" as const),
+        demoResetPreview: undefined,
+      };
     }
 
     const existing = await ctx.db
@@ -869,14 +924,14 @@ export const requestPasswordReset = mutation({
       sent: true,
       message: genericMessage,
       deliveryMode: liveProviderConfigured ? ("resend" as const) : ("demo" as const),
-      demoResetPreview: liveProviderConfigured
-        ? undefined
-        : {
+      demoResetPreview: allowDemoPreview
+        ? {
             code,
             token,
             notice:
-              "Mode Demo (RESEND_API_KEY belum diset): gunakan kode OTP ini untuk mengatur ulang kata sandi.",
-          },
+              "Mode Demo (ALLOW_DEMO_OTP_PREVIEW=true): gunakan kode OTP ini untuk mengatur ulang kata sandi.",
+          }
+        : undefined,
     };
   },
 });
@@ -1003,7 +1058,8 @@ export const changePassword = mutation({
 export const listDemoAccounts = query({
   args: {},
   handler: async (ctx) => {
-    const users = await ctx.db.query("users").collect();
+    if (!isDemoAuthEnabled()) return [];
+    const users = await ctx.db.query("users").take(200);
     const demoUsers = users.filter((u) => u.isDemoAccount && u.demoKey);
     return demoUsers.map((u) => ({
       demoKey: u.demoKey!,

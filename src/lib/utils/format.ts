@@ -1,8 +1,6 @@
 import type { ConditionLabel, Process, RiskIndicator, Skill } from "../ai";
 import { categoryNames, type SellerCategory } from "../materials";
 import type {
-  BlacklistKey,
-  BlacklistSignalState,
   BuyerType,
   DeliveryMethod,
   ListingStatus,
@@ -115,28 +113,14 @@ export const deliveryMethodLabels: Record<DeliveryMethod, string> = {
   local_courier: "Kurir lokal satu kota",
   instant_local: "Kurir instan lokal (satu kota)",
   same_day_local: "Kurir same-day lokal (satu kota)",
+  intercity_expedition: "Ekspedisi antarkota (seluruh Indonesia)",
 };
 
 export const materialCharacteristicsLabels: Record<MaterialCharacteristics, string> = {
-  perishable: "Cepat rusak / busuk (24 jam simulasi)",
-  dry_durable: "Kering / tahan lama (7 hari simulasi)",
+  perishable: "Cepat rusak / organik (maks. 48 jam)",
+  dry_durable: "Kering / tahan lama (maks. 14 hari)",
   prohibited: "Berisiko / terkontaminasi (dilarang)",
   unknown: "Belum diketahui / perlu review manual",
-};
-
-export const blacklistKeyLabels: Record<BlacklistKey, string> = {
-  hazardous_chemical_b3: "Bahan kimia berbahaya / B3",
-  medical_waste: "Limbah medis",
-  severe_decay_or_mold: "Bahan busuk berat atau berjamur",
-  unseparated_sharps_or_hazardous_metal: "Benda tajam / logam berbahaya belum dipisah",
-  hazardous_packaging: "Bekas kemasan bahan berbahaya",
-  illegal_goods: "Dilarang hukum Indonesia",
-};
-
-export const blacklistSignalLabels: Record<BlacklistSignalState, string> = {
-  absent: "Tidak ditemukan indikasi",
-  present: "Terkonfirmasi ada (Blokir)",
-  suspected_or_unknown: "Dugaan / belum diketahui (Review)",
 };
 
 export const conditionLabelNames: Record<ConditionLabel, string> = {

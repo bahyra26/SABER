@@ -26,7 +26,6 @@ import type * as listings from "../listings.js";
 import type * as maintenance from "../maintenance.js";
 import type * as materialFields from "../materialFields.js";
 import type * as materialIntelligence from "../materialIntelligence.js";
-import type * as materials from "../materials.js";
 import type * as orders from "../orders.js";
 import type * as profiles from "../profiles.js";
 import type * as reports from "../reports.js";
@@ -57,7 +56,6 @@ declare const fullApi: ApiFromModules<{
   maintenance: typeof maintenance;
   materialFields: typeof materialFields;
   materialIntelligence: typeof materialIntelligence;
-  materials: typeof materials;
   orders: typeof orders;
   profiles: typeof profiles;
   reports: typeof reports;

@@ -1,51 +1,20 @@
 import type { MaterialCategory } from "@/lib/materials";
 import type { PhotoVisualSafety, VisualHazardKey, VisualSafetyVerdict } from "@/lib/ai/classification-policy";
+import {
+  authenticateAiRouteRequest,
+  checkRouteRateLimit,
+  detectImageMagicMime,
+  isSameOriginAllowed,
+  resolveGeminiModels,
+} from "@/lib/server/ai-route-guard";
 
 export const maxDuration = 30;
 
 const ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"] as const;
-
-function resolveGeminiModels(): string[] {
-  const configured = process.env.GEMINI_MODEL?.trim();
-  if (!configured || !/^[a-zA-Z0-9._-]{3,64}$/.test(configured)) {
-    return [...DEFAULT_GEMINI_MODELS];
-  }
-  return Array.from(new Set([configured, ...DEFAULT_GEMINI_MODELS]));
-}
-
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_WINDOW = 20;
-const rateBuckets = new Map<string, number[]>();
-
-function checkRateLimit(clientKey: string, nowMs: number): { allowed: boolean; retryAfterSec: number } {
-  const cutoff = nowMs - RATE_WINDOW_MS;
-  const recent = (rateBuckets.get(clientKey) ?? []).filter((ts) => ts > cutoff);
-  if (recent.length >= RATE_MAX_PER_WINDOW) {
-    const oldest = recent[0] ?? nowMs;
-    const retryAfterSec = Math.max(1, Math.ceil((oldest + RATE_WINDOW_MS - nowMs) / 1000));
-    rateBuckets.set(clientKey, recent);
-    return { allowed: false, retryAfterSec };
-  }
-  recent.push(nowMs);
-  rateBuckets.set(clientKey, recent);
-  if (rateBuckets.size > 500) {
-    for (const [k, list] of rateBuckets.entries()) {
-      if (list.every((ts) => ts <= cutoff)) rateBuckets.delete(k);
-    }
-  }
-  return { allowed: true, retryAfterSec: 0 };
-}
-
-function resolveClientKey(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get("x-real-ip")?.trim() || "local";
-}
 
 const VALID_VERDICTS = new Set<VisualSafetyVerdict>([
   "safe_candidate",
@@ -189,10 +158,13 @@ async function callGeminiModel(
   const timer = setTimeout(() => controller.abort(), 15_000);
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
         signal: controller.signal,
         body: JSON.stringify({
           contents: [
@@ -244,15 +216,28 @@ async function callGeminiModel(
 }
 
 export async function POST(request: Request) {
-  const fetchSite = request.headers.get("sec-fetch-site");
-  if (fetchSite === "cross-site") {
+  if (!isSameOriginAllowed(request)) {
     return Response.json(
       { available: false, reason: "Permintaan lintas situs tidak diizinkan." },
       { status: 403, headers: { "Cache-Control": "no-store" } },
     );
   }
 
-  const limit = checkRateLimit(resolveClientKey(request), Date.now());
+  const auth = await authenticateAiRouteRequest(request);
+  if (!auth.ok) {
+    return Response.json(
+      { available: false, reason: auth.message },
+      { status: auth.status, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const limit = await checkRouteRateLimit({
+    namespace: "screen-photo",
+    rateKey: auth.rateKey,
+    nowMs: Date.now(),
+    windowMs: RATE_WINDOW_MS,
+    maxPerWindow: RATE_MAX_PER_WINDOW,
+  });
   if (!limit.allowed) {
     return Response.json(
       { available: false, reason: "Terlalu banyak permintaan analisis foto. Coba lagi sebentar." },
@@ -305,11 +290,18 @@ export async function POST(request: Request) {
   }
 
   const bytes = Buffer.from(await photo.arrayBuffer());
+  const detectedMime = detectImageMagicMime(bytes);
+  if (!detectedMime) {
+    return Response.json(
+      { available: false, reason: "Isi berkas foto bukan gambar JPEG, PNG, atau WebP yang valid." },
+      { status: 400 },
+    );
+  }
   const base64Data = bytes.toString("base64");
 
   let lastError = "Gagal menghubungi Gemini Vision.";
-  for (const model of resolveGeminiModels()) {
-    const attempt = await callGeminiModel(model, apiKey, photo.type, base64Data);
+  for (const model of resolveGeminiModels(DEFAULT_GEMINI_MODELS)) {
+    const attempt = await callGeminiModel(model, apiKey, detectedMime, base64Data);
     if (attempt.ok) {
       const parsed = parseGeminiPayload(attempt.text);
       if (parsed) {

@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { reportStatus, reportTargetType } from "./lib/validators";
 import { cleanRequiredText, requireAuth, requireRole } from "./lib/security";
@@ -8,17 +9,60 @@ export const create = mutation({
     sessionToken: v.string(),
     targetType: reportTargetType,
     targetId: v.string(),
-    targetLabel: v.string(),
+    targetLabel: v.optional(v.string()),
     reason: v.string(),
   },
   handler: async (ctx, args) => {
     const { user } = await requireAuth(ctx, args.sessionToken);
+    const targetId = cleanRequiredText(args.targetId, "Target ID", 120);
+    const reason = cleanRequiredText(args.reason, "Alasan laporan", 500);
+
+    const existing = await ctx.db
+      .query("reports")
+      .withIndex("by_reporter_target", (q) =>
+        q
+          .eq("reporterId", user._id)
+          .eq("targetType", args.targetType)
+          .eq("targetId", targetId),
+      )
+      .take(10);
+    if (existing.some((r) => r.status === "terbuka")) {
+      throw new ConvexError("Anda sudah mengirim laporan aktif untuk target ini.");
+    }
+
+    let derivedLabel = "";
+    if (args.targetType === "listing") {
+      const normalizedId = ctx.db.normalizeId("listings", targetId);
+      const listing = normalizedId ? await ctx.db.get("listings", normalizedId) : null;
+      if (!listing) {
+        throw new ConvexError("Listing yang dilaporkan tidak ditemukan.");
+      }
+      derivedLabel = listing.title;
+    } else if (args.targetType === "user") {
+      const normalizedId = ctx.db.normalizeId("users", targetId);
+      const targetUser = normalizedId ? await ctx.db.get("users", normalizedId) : null;
+      if (!targetUser) {
+        throw new ConvexError("Pengguna yang dilaporkan tidak ditemukan.");
+      }
+      derivedLabel = targetUser.name;
+    } else if (args.targetType === "order") {
+      const normalizedId = ctx.db.normalizeId("orders", targetId);
+      const order = normalizedId ? await ctx.db.get("orders", normalizedId) : null;
+      if (
+        !order ||
+        (order.buyerId !== user._id && order.sellerId !== user._id && user.role !== "admin")
+      ) {
+        throw new ConvexError("Pesanan yang dilaporkan tidak ditemukan.");
+      }
+      derivedLabel = `${order.orderCode} - ${order.listingTitleSnapshot}`;
+    }
+
     const reportId = await ctx.db.insert("reports", {
       reporterId: user._id,
       targetType: args.targetType,
-      targetId: cleanRequiredText(args.targetId, "Target ID", 120),
-      targetLabel: cleanRequiredText(args.targetLabel, "Label target", 160),
-      reason: cleanRequiredText(args.reason, "Alasan laporan", 500),
+      targetId,
+      targetLabel: derivedLabel.slice(0, 160),
+      reason,
       status: "terbuka",
       createdAt: Date.now(),
     });
@@ -41,15 +85,19 @@ export const listAll = query({
           .take(100)
       : await ctx.db.query("reports").order("desc").take(100);
 
-    return await Promise.all(
-      rows.map(async (row) => {
-        const reporter = await ctx.db.get("users", row.reporterId);
-        return {
-          ...row,
-          reporterName: reporter?.name ?? "Pengguna SABER",
-        };
-      }),
+    const reporterIds = Array.from(new Set(rows.map((r) => r.reporterId)));
+    const reporters = await Promise.all(
+      reporterIds.map((id) => ctx.db.get("users", id)),
     );
+    const reporterMap = new Map<Id<"users">, string>();
+    for (let i = 0; i < reporterIds.length; i += 1) {
+      reporterMap.set(reporterIds[i], reporters[i]?.name ?? "Pengguna SABER");
+    }
+
+    return rows.map((row) => ({
+      ...row,
+      reporterName: reporterMap.get(row.reporterId) ?? "Pengguna SABER",
+    }));
   },
 });
 
@@ -66,6 +114,9 @@ export const resolve = mutation({
     if (!report) {
       throw new ConvexError("Laporan tidak ditemukan.");
     }
+    if (report.status !== "terbuka") {
+      throw new ConvexError("Laporan ini sudah diselesaikan sebelumnya.");
+    }
     const note = cleanRequiredText(args.resolutionNote, "Catatan penyelesaian", 400);
     const now = Date.now();
 
@@ -74,6 +125,15 @@ export const resolve = mutation({
       resolutionNote: note,
       resolvedBy: admin._id,
       resolvedAt: now,
+    });
+
+    await ctx.db.insert("adminLogs", {
+      adminId: admin._id,
+      targetType: "report",
+      targetId: report._id,
+      decision: args.status === "selesai" ? "setujui" : "tolak",
+      reason: note,
+      createdAt: now,
     });
 
     return { reportId: report._id, status: args.status, resolvedAt: now };

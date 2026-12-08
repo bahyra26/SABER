@@ -4,18 +4,28 @@ import {
   aiClassifierResult,
   clientOnnxAnalysis,
   upcyclingCache,
+  userRole,
 } from "./lib/validators";
 import { HOUR_MS, evaluateListingSafety } from "./lib/rules";
-import { requireAuth, resolveSession } from "./lib/security";
+import { requireRole, resolveSession } from "./lib/security";
 
 const AI_RATE_LIMIT_PER_HOUR = 15;
 
 export const resolveUserAndRateLimit = internalMutation({
   args: {
     sessionToken: v.string(),
+    listingId: v.optional(v.id("listings")),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireAuth(ctx, args.sessionToken);
+    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+
+    if (args.listingId) {
+      const listing = await ctx.db.get("listings", args.listingId);
+      if (!listing || (listing.sellerId !== user._id && user.role !== "admin")) {
+        throw new ConvexError("Bahan tidak ditemukan atau Anda tidak memiliki izin.");
+      }
+    }
+
     const now = Date.now();
     const windowStart = Math.floor(now / HOUR_MS) * HOUR_MS;
 
@@ -76,13 +86,8 @@ export const getListingForAi = internalQuery({
       ? await resolveSession(ctx, args.sessionToken)
       : null;
 
-    const storageUrls = (
-      await Promise.all(listing.photoIds.map((id) => ctx.storage.getUrl(id)))
-    ).filter((u): u is string => Boolean(u));
-
     return {
       listing,
-      photoUrls: [...storageUrls, ...(listing.photoUrls ?? [])],
       viewerId: session?.user._id ?? null,
       viewerRole: session?.user.role ?? null,
     };
@@ -92,6 +97,8 @@ export const getListingForAi = internalQuery({
 export const saveAiResultOnListing = internalMutation({
   args: {
     listingId: v.id("listings"),
+    actorUserId: v.id("users"),
+    actorRole: userRole,
     aiStatus: v.union(
       v.literal("selesai"),
       v.literal("tertunda"),
@@ -102,7 +109,12 @@ export const saveAiResultOnListing = internalMutation({
   },
   handler: async (ctx, args) => {
     const listing = await ctx.db.get("listings", args.listingId);
-    if (!listing) return;
+    if (!listing) {
+      throw new ConvexError("Bahan tidak ditemukan.");
+    }
+    if (listing.sellerId !== args.actorUserId && args.actorRole !== "admin") {
+      throw new ConvexError("Anda tidak memiliki izin mengubah analisis bahan ini.");
+    }
 
     const safety = evaluateListingSafety({
       category: listing.category,

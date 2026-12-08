@@ -14,9 +14,11 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "convex/_generated/**",
     "ai/**",
-    "public/models/material-classifier-phase210-v1/**",
-    "public/models/material-classifier-five-v1/**",
-    "public/models/material-classifier-five-v2/**",
+    "sisajadi/**",
+    ".agents/**",
+    ".claude/**",
+    "bruno/**",
+    "public/models/**",
   ]),
 ]);
 

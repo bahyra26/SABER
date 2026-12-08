@@ -1,6 +1,12 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
-import { CATEGORY_RULES, DAY_MS, toKilograms, type SaberCategory } from "./lib/rules";
+import {
+  CATEGORY_RULES,
+  DAY_MS,
+  isListingPubliclyActive,
+  toKilograms,
+  type SaberCategory,
+} from "./lib/rules";
 import { requireRole } from "./lib/security";
 
 const periodArg = v.optional(
@@ -19,16 +25,22 @@ export const getPlatformImpact = query({
   },
   handler: async (ctx, args) => {
     const cutoff = periodCutoff(args.period);
+    // shortcut: bounded 1000-row indexed snapshots; upgrade to @convex-dev/aggregate once completed orders or active listings exceed 1000
     const [orders, listings, users] = await Promise.all([
       ctx.db
         .query("orders")
         .withIndex("by_status", (q) => q.eq("status", "selesai"))
-        .collect(),
-      ctx.db.query("listings").collect(),
+        .order("desc")
+        .take(1000),
+      ctx.db
+        .query("listings")
+        .withIndex("by_status", (q) => q.eq("status", "terbit"))
+        .order("desc")
+        .take(1000),
       ctx.db
         .query("users")
         .withIndex("by_role", (q) => q.eq("role", "seller"))
-        .collect(),
+        .take(1000),
     ]);
 
     const filteredOrders = orders.filter((o) =>
@@ -54,14 +66,11 @@ export const getPlatformImpact = query({
     };
 
     const now = Date.now();
-    for (const listing of listings) {
-      if (
-        listing.status === "terbit" &&
-        listing.stock > 0 &&
-        (!listing.expiresAt || listing.expiresAt > now)
-      ) {
-        byCategory[listing.category].activeListings += 1;
-      }
+    const activeListings = listings.filter((listing) =>
+      isListingPubliclyActive(listing, now),
+    );
+    for (const listing of activeListings) {
+      byCategory[listing.category].activeListings += 1;
     }
 
     let totalKgDiverted = 0;
@@ -98,7 +107,7 @@ export const getPlatformImpact = query({
     const activeSellersCount = users.filter((u) => u.status === "active").length;
     const isSimulation =
       filteredOrders.some((o) => o.isSimulation) ||
-      listings.some((l) => l.isSimulation);
+      activeListings.some((l) => l.isSimulation);
 
     return {
       period: args.period ?? "all",
@@ -139,11 +148,13 @@ export const getSellerImpact = query({
       ctx.db
         .query("orders")
         .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
-        .collect(),
+        .order("desc")
+        .take(500),
       ctx.db
         .query("listings")
         .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
-        .collect(),
+        .order("desc")
+        .take(500),
     ]);
 
     const completedOrders = orders.filter(
@@ -177,9 +188,7 @@ export const getSellerImpact = query({
         estimatedRevenueIdr,
       },
       operational: {
-        activeListings: listings.filter(
-          (l) => l.status === "terbit" && l.stock > 0 && (!l.expiresAt || l.expiresAt > now),
-        ).length,
+        activeListings: listings.filter((l) => isListingPubliclyActive(l, now)).length,
         pendingListings: listings.filter((l) => l.status === "menunggu_verifikasi").length,
         incomingOrders: orders.filter((o) =>
           ["dibayar", "disiapkan", "siap"].includes(o.status),

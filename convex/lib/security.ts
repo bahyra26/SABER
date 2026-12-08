@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 const PBKDF2_ITERATIONS = 100_000;
@@ -7,6 +7,103 @@ const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 hari
 export const EMAIL_VERIFICATION_TTL_MS = 15 * 60 * 1000; // 15 menit
 export const EMAIL_RESEND_COOLDOWN_MS = 60 * 1000; // 60 detik
 export const EMAIL_MAX_ATTEMPTS = 5;
+export const MAX_STORAGE_PHOTO_BYTES = 5 * 1024 * 1024;
+export const ALLOWED_IMAGE_CONTENT_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+export function isDemoAuthEnabled(): boolean {
+  return process.env.ALLOW_DEMO_AUTH === "true";
+}
+
+export function isDemoOtpPreviewEnabled(): boolean {
+  return process.env.ALLOW_DEMO_OTP_PREVIEW === "true";
+}
+
+export function isDemoPaymentEnabled(): boolean {
+  return process.env.ENABLE_DEMO_PAYMENT === "true";
+}
+
+export function isDemoSeedEnabled(): boolean {
+  return process.env.ALLOW_DEMO_SEED === "true";
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function validateSafePhotoUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 1000) {
+    throw new ConvexError("URL foto tidak valid.");
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new ConvexError("URL foto harus berupa tautan https yang valid.");
+  }
+  if (parsed.protocol !== "https:") {
+    throw new ConvexError("URL foto harus menggunakan protokol https.");
+  }
+  return trimmed;
+}
+
+export function sanitizeAvatarUrl(rawUrl: string | undefined): string | undefined {
+  if (rawUrl === undefined) return undefined;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith("https://")) {
+    if (trimmed.length > 500) {
+      throw new ConvexError("URL foto profil terlalu panjang.");
+    }
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "https:") {
+        throw new ConvexError("URL foto profil harus menggunakan https.");
+      }
+      return trimmed;
+    } catch {
+      throw new ConvexError("URL foto profil tidak valid.");
+    }
+  }
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    if (trimmed.length > 100_000) {
+      throw new ConvexError(
+        "Foto profil terlalu besar untuk disimpan langsung. Unggah melalui storage gambar.",
+      );
+    }
+    return trimmed;
+  }
+  throw new ConvexError("Format URL foto profil tidak didukung.");
+}
+
+export async function validateStoredPhotoIds(
+  ctx: MutationCtx,
+  photoIds: readonly Id<"_storage">[],
+): Promise<Id<"_storage">[]> {
+  const limited = photoIds.slice(0, 4);
+  for (const id of limited) {
+    const meta = await ctx.db.system.get("_storage", id);
+    if (!meta) {
+      throw new ConvexError("File foto tidak ditemukan di storage.");
+    }
+    if (!meta.contentType || !ALLOWED_IMAGE_CONTENT_TYPES.has(meta.contentType)) {
+      throw new ConvexError("File foto harus berupa gambar JPEG, PNG, atau WebP.");
+    }
+    if (meta.size <= 0 || meta.size > MAX_STORAGE_PHOTO_BYTES) {
+      throw new ConvexError("Ukuran setiap foto maksimal 5 MiB.");
+    }
+  }
+  return limited;
+}
 
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)
@@ -215,6 +312,19 @@ export async function requireRole(
   const resolved = await requireAuth(ctx, sessionToken);
   if (!allowedRoles.includes(resolved.user.role)) {
     throw new ConvexError("Anda tidak memiliki izin untuk aksi ini.");
+  }
+  return resolved;
+}
+
+export async function requireVerifiedSeller(
+  ctx: QueryCtx | MutationCtx,
+  sessionToken: string | null | undefined,
+): Promise<{ user: Doc<"users">; session: Doc<"sessions"> }> {
+  const resolved = await requireRole(ctx, sessionToken, ["seller", "admin"]);
+  if (resolved.user.role === "seller" && !resolved.session.sellerVerifiedAt) {
+    throw new ConvexError(
+      "Verifikasi ulang kata sandi penjual diperlukan sebelum mengubah data toko atau listing.",
+    );
   }
   return resolved;
 }

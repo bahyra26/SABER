@@ -1,4 +1,6 @@
 import { ConvexError, v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import {
   blacklistChecklist,
@@ -13,6 +15,7 @@ import {
   HOUR_MS,
   canTransitionListing,
   evaluateListingSafety,
+  isListingPubliclyActive,
   toKilograms,
 } from "./lib/rules";
 import {
@@ -29,22 +32,52 @@ export const getDashboard = query({
   handler: async (ctx, args) => {
     await requireRole(ctx, args.sessionToken, ["admin"]);
     const now = Date.now();
-    const [listings, orders, users, openReports] = await Promise.all([
-      ctx.db.query("listings").collect(),
-      ctx.db.query("orders").collect(),
-      ctx.db.query("users").collect(),
+    // shortcut: bounded 500-row indexed snapshots per table; upgrade to @convex-dev/aggregate counters once deployment exceeds ~500 rows per bucket
+    const [
+      pendingQueue,
+      publishedListings,
+      rejectedListings,
+      allListingsSample,
+      completedOrders,
+      allOrdersSample,
+      sellerUsers,
+      buyerUsers,
+      openReports,
+    ] = await Promise.all([
+      ctx.db
+        .query("listings")
+        .withIndex("by_status", (q) => q.eq("status", "menunggu_verifikasi"))
+        .take(500),
+      ctx.db
+        .query("listings")
+        .withIndex("by_status", (q) => q.eq("status", "terbit"))
+        .take(500),
+      ctx.db
+        .query("listings")
+        .withIndex("by_status", (q) => q.eq("status", "ditolak"))
+        .take(500),
+      ctx.db.query("listings").take(500),
+      ctx.db
+        .query("orders")
+        .withIndex("by_status", (q) => q.eq("status", "selesai"))
+        .take(500),
+      ctx.db.query("orders").take(500),
+      ctx.db
+        .query("users")
+        .withIndex("by_role", (q) => q.eq("role", "seller"))
+        .take(500),
+      ctx.db
+        .query("users")
+        .withIndex("by_role", (q) => q.eq("role", "buyer"))
+        .take(500),
       ctx.db
         .query("reports")
         .withIndex("by_status", (q) => q.eq("status", "terbuka"))
-        .collect(),
+        .take(200),
     ]);
 
-    const pendingQueue = listings.filter((l) => l.status === "menunggu_verifikasi");
     const priorityQueue = pendingQueue.filter((l) => l.safetyDecision !== "lolos_awal");
-    const activeListings = listings.filter(
-      (l) => l.status === "terbit" && l.stock > 0 && (!l.expiresAt || l.expiresAt > now),
-    );
-    const completedOrders = orders.filter((o) => o.status === "selesai");
+    const activeListings = publishedListings.filter((l) => isListingPubliclyActive(l, now));
 
     let totalKgDiverted = 0;
     let estimatedSellerRevenueIdr = 0;
@@ -59,11 +92,14 @@ export const getDashboard = query({
         pendingVerification: pendingQueue.length,
         priorityReview: priorityQueue.length,
         activeListings: activeListings.length,
-        totalListings: listings.length,
-        totalOrders: orders.length,
+        rejectedListings: rejectedListings.length,
+        totalListings: allListingsSample.length,
+        totalOrders: allOrdersSample.length,
         completedOrders: completedOrders.length,
-        totalUsers: users.length,
-        activeSellers: users.filter((u) => u.role === "seller" && u.status === "active").length,
+        totalUsers: sellerUsers.length + buyerUsers.length,
+        sellerCount: sellerUsers.length,
+        buyerCount: buyerUsers.length,
+        activeSellers: sellerUsers.filter((u) => u.status === "active").length,
         openReports: openReports.length,
       },
       impactPreview: {
@@ -84,14 +120,21 @@ export const listPendingQueue = query({
   },
   handler: async (ctx, args) => {
     await requireRole(ctx, args.sessionToken, ["admin"]);
-    const rows = await ctx.db
-      .query("listings")
-      .withIndex("by_status", (q) => q.eq("status", "menunggu_verifikasi"))
-      .order("asc")
-      .collect();
+    const rows = args.category
+      ? await ctx.db
+          .query("listings")
+          .withIndex("by_category_status", (q) =>
+            q.eq("category", args.category!).eq("status", "menunggu_verifikasi"),
+          )
+          .order("asc")
+          .take(200)
+      : await ctx.db
+          .query("listings")
+          .withIndex("by_status", (q) => q.eq("status", "menunggu_verifikasi"))
+          .order("asc")
+          .take(200);
 
     const filtered = rows.filter((row) => {
-      if (args.category && row.category !== args.category) return false;
       if (args.priorityOnly && row.safetyDecision === "lolos_awal") return false;
       return true;
     });
@@ -100,18 +143,32 @@ export const listPendingQueue = query({
     const weight = { diblokir: 0, tinjau_prioritas: 1, lolos_awal: 2 };
     filtered.sort((a, b) => weight[a.safetyDecision] - weight[b.safetyDecision]);
 
-    return await Promise.all(
-      filtered.map(async (row) => {
-        const [seller, profile, photoUrl] = await Promise.all([
-          ctx.db.get("users", row.sellerId),
+    const sellerIds = Array.from(new Set(filtered.map((r) => r.sellerId)));
+    const [sellers, profiles] = await Promise.all([
+      Promise.all(sellerIds.map((id) => ctx.db.get("users", id))),
+      Promise.all(
+        sellerIds.map((id) =>
           ctx.db
             .query("sellerProfiles")
-            .withIndex("by_user", (q) => q.eq("userId", row.sellerId))
+            .withIndex("by_user", (q) => q.eq("userId", id))
             .unique(),
-          row.photoIds[0]
-            ? ctx.storage.getUrl(row.photoIds[0])
-            : Promise.resolve(row.photoUrls?.[0] ?? null),
-        ]);
+        ),
+      ),
+    ]);
+    const sellerMap = new Map<Id<"users">, Doc<"users"> | null>();
+    const profileMap = new Map<Id<"users">, Doc<"sellerProfiles"> | null>();
+    sellerIds.forEach((id, idx) => {
+      sellerMap.set(id, sellers[idx]);
+      profileMap.set(id, profiles[idx]);
+    });
+
+    return await Promise.all(
+      filtered.map(async (row) => {
+        const seller = sellerMap.get(row.sellerId) ?? null;
+        const profile = profileMap.get(row.sellerId) ?? null;
+        const photoUrl = row.photoIds[0]
+          ? await ctx.storage.getUrl(row.photoIds[0])
+          : (row.photoUrls?.[0] ?? null);
 
         return {
           _id: row._id,
@@ -198,6 +255,48 @@ export const getReviewDetail = query({
   },
 });
 
+export const saveReviewNotes = mutation({
+  args: {
+    sessionToken: v.string(),
+    listingId: v.id("listings"),
+    blacklistChecklist: v.optional(blacklistChecklist),
+    reviewNotes: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireRole(ctx, args.sessionToken, ["admin"]);
+    const listing = await ctx.db.get("listings", args.listingId);
+    if (!listing) {
+      throw new ConvexError("Bahan tidak ditemukan.");
+    }
+    const now = Date.now();
+    const effectiveChecklist = args.blacklistChecklist ?? listing.blacklistChecklist;
+    const safety = evaluateListingSafety({
+      category: listing.category,
+      condition: listing.condition,
+      cleanliness: listing.cleanliness,
+      generatedAt: listing.generatedAt,
+      now,
+      declaredFreeOfProhibited: listing.declaredFreeOfProhibited,
+      blacklistChecklist: effectiveChecklist,
+      aiResult: listing.aiResult ?? null,
+      clientOnnxAnalysis: listing.clientOnnxAnalysis,
+    });
+
+    await ctx.db.patch("listings", listing._id, {
+      blacklistChecklist: effectiveChecklist,
+      reviewNotes:
+        args.reviewNotes !== undefined
+          ? cleanOptionalText(args.reviewNotes, 500)
+          : listing.reviewNotes,
+      safetyDecision: safety.decision,
+      flags: safety.flags,
+      updatedAt: now,
+    });
+
+    return { listingId: listing._id, safety };
+  },
+});
+
 export const approveMaterial = mutation({
   args: {
     sessionToken: v.string(),
@@ -211,7 +310,7 @@ export const approveMaterial = mutation({
     if (!listing) {
       throw new ConvexError("Bahan tidak ditemukan.");
     }
-    if (!canTransitionListing(listing.status, "terbit")) {
+    if (listing.status !== "menunggu_verifikasi") {
       throw new ConvexError(`Bahan berstatus ${listing.status} tidak dapat disetujui.`);
     }
     if (!listing.declaredFreeOfProhibited) {
@@ -261,6 +360,14 @@ export const approveMaterial = mutation({
       revisionNotes: undefined,
       updatedAt: now,
     });
+
+    if (ctx.scheduler) {
+      await ctx.scheduler.runAt(
+        expiresAt,
+        internal.maintenance.expireSingleListing,
+        { listingId: listing._id },
+      );
+    }
 
     await ctx.db.insert("adminLogs", {
       adminId: admin._id,
@@ -373,6 +480,9 @@ export const deactivateMaterial = mutation({
     if (!listing) {
       throw new ConvexError("Bahan tidak ditemukan.");
     }
+    if (!canTransitionListing(listing.status, "ditarik")) {
+      throw new ConvexError(`Bahan berstatus ${listing.status} tidak dapat ditarik.`);
+    }
     const reason = cleanRequiredText(args.reason, "Alasan penarikan", 400);
     const now = Date.now();
 
@@ -404,16 +514,25 @@ export const listAllMaterials = query({
   },
   handler: async (ctx, args) => {
     await requireRole(ctx, args.sessionToken, ["admin"]);
-    const rows = args.status
-      ? await ctx.db
-          .query("listings")
-          .withIndex("by_status", (q) => q.eq("status", args.status!))
-          .order("desc")
-          .take(100)
-      : await ctx.db.query("listings").order("desc").take(100);
+    const rows =
+      args.category && args.status
+        ? await ctx.db
+            .query("listings")
+            .withIndex("by_category_status", (q) =>
+              q.eq("category", args.category!).eq("status", args.status!),
+            )
+            .order("desc")
+            .take(100)
+        : args.status
+          ? await ctx.db
+              .query("listings")
+              .withIndex("by_status", (q) => q.eq("status", args.status!))
+              .order("desc")
+              .take(100)
+          : await ctx.db.query("listings").order("desc").take(100);
 
     const search = args.search?.trim().toLowerCase();
-    return rows.filter((row) => {
+    const filtered = rows.filter((row) => {
       if (args.category && row.category !== args.category) return false;
       if (
         search &&
@@ -424,6 +543,47 @@ export const listAllMaterials = query({
       }
       return true;
     });
+
+    const sellerIds = Array.from(new Set(filtered.map((r) => r.sellerId)));
+    const [sellers, profiles] = await Promise.all([
+      Promise.all(sellerIds.map((id) => ctx.db.get("users", id))),
+      Promise.all(
+        sellerIds.map((id) =>
+          ctx.db
+            .query("sellerProfiles")
+            .withIndex("by_user", (q) => q.eq("userId", id))
+            .unique(),
+        ),
+      ),
+    ]);
+    const sellerNameMap = new Map<Id<"users">, { businessName: string; operationalHours?: string; city: string }>();
+    sellerIds.forEach((id, idx) => {
+      sellerNameMap.set(id, {
+        businessName: profiles[idx]?.businessName ?? sellers[idx]?.name ?? "UMKM SABER",
+        operationalHours: profiles[idx]?.operationalHours,
+        city: profiles[idx]?.city ?? sellers[idx]?.city ?? "",
+      });
+    });
+
+    return await Promise.all(
+      filtered.map(async (row) => {
+        const storageUrls = (
+          await Promise.all(row.photoIds.slice(0, 1).map((id) => ctx.storage.getUrl(id)))
+        ).filter((u): u is string => Boolean(u));
+        const resolvedPhotoUrls = [...storageUrls, ...(row.photoUrls ?? [])];
+        const sellerInfo = sellerNameMap.get(row.sellerId);
+        return {
+          ...row,
+          resolvedPhotoUrls,
+          seller: {
+            sellerId: row.sellerId,
+            businessName: sellerInfo?.businessName ?? "UMKM SABER",
+            operationalHours: sellerInfo?.operationalHours,
+            city: sellerInfo?.city || row.city,
+          },
+        };
+      }),
+    );
   },
 });
 
@@ -441,7 +601,47 @@ export const listAllOrders = query({
           .order("desc")
           .take(100)
       : await ctx.db.query("orders").order("desc").take(100);
-    return rows;
+
+    const userIds = Array.from(new Set(rows.flatMap((o) => [o.buyerId, o.sellerId])));
+    const sellerIds = Array.from(new Set(rows.map((o) => o.sellerId)));
+    const [users, profiles] = await Promise.all([
+      Promise.all(userIds.map((id) => ctx.db.get("users", id))),
+      Promise.all(
+        sellerIds.map((id) =>
+          ctx.db
+            .query("sellerProfiles")
+            .withIndex("by_user", (q) => q.eq("userId", id))
+            .unique(),
+        ),
+      ),
+    ]);
+    const userMap = new Map<Id<"users">, Doc<"users"> | null>();
+    userIds.forEach((id, idx) => userMap.set(id, users[idx]));
+    const profileMap = new Map<Id<"users">, Doc<"sellerProfiles"> | null>();
+    sellerIds.forEach((id, idx) => profileMap.set(id, profiles[idx]));
+
+    return rows.map((order) => {
+      const buyer = userMap.get(order.buyerId);
+      const seller = userMap.get(order.sellerId);
+      const profile = profileMap.get(order.sellerId);
+      return {
+        ...order,
+        buyerInfo: {
+          name: buyer?.name ?? "Pembeli SABER",
+          city: order.buyerCity,
+          province: order.buyerProvince,
+          whatsapp: buyer?.whatsapp ?? null,
+        },
+        sellerInfo: {
+          businessName: profile?.businessName ?? seller?.name ?? "UMKM SABER",
+          city: order.sellerCitySnapshot,
+          province: order.sellerProvinceSnapshot,
+          operationalHours: profile?.operationalHours ?? "Sesuai konfirmasi penjual",
+          pickupAddress: profile?.pickupAddress ?? null,
+          whatsapp: seller?.whatsapp ?? null,
+        },
+      };
+    });
   },
 });
 
@@ -510,6 +710,23 @@ export const updateUserStatus = mutation({
       updatedAt: now,
     });
 
+    if (args.status === "suspended") {
+      // Immediately withdraw active/pending listings of a suspended seller
+      const sellerListings = await ctx.db
+        .query("listings")
+        .withIndex("by_seller", (q) => q.eq("sellerId", target._id))
+        .take(200);
+      for (const item of sellerListings) {
+        if (item.status === "terbit" || item.status === "menunggu_verifikasi") {
+          await ctx.db.patch("listings", item._id, {
+            status: "ditarik",
+            rejectionReason: `Ditarik otomatis karena akun penjual ditangguhkan: ${reason}`,
+            updatedAt: now,
+          });
+        }
+      }
+    }
+
     await ctx.db.insert("adminLogs", {
       adminId: admin._id,
       targetType: "user",
@@ -532,24 +749,46 @@ export const listAuditLogs = query({
   handler: async (ctx, args) => {
     await requireRole(ctx, args.sessionToken, ["admin"]);
     const limit = Math.min(100, Math.max(1, args.limit ?? 50));
-    const logs = await ctx.db
-      .query("adminLogs")
-      .withIndex("by_createdAt")
-      .order("desc")
-      .take(limit);
 
-    const filtered = args.targetId
-      ? logs.filter((l) => l.targetId === args.targetId)
-      : logs;
+    let logs: Doc<"adminLogs">[];
+    if (args.targetId) {
+      const targetId = args.targetId;
+      const [listingLogs, userLogs, reportLogs] = await Promise.all([
+        ctx.db
+          .query("adminLogs")
+          .withIndex("by_target", (q) => q.eq("targetType", "listing").eq("targetId", targetId))
+          .order("desc")
+          .take(limit),
+        ctx.db
+          .query("adminLogs")
+          .withIndex("by_target", (q) => q.eq("targetType", "user").eq("targetId", targetId))
+          .order("desc")
+          .take(limit),
+        ctx.db
+          .query("adminLogs")
+          .withIndex("by_target", (q) => q.eq("targetType", "report").eq("targetId", targetId))
+          .order("desc")
+          .take(limit),
+      ]);
+      logs = [...listingLogs, ...userLogs, ...reportLogs]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, limit);
+    } else {
+      logs = await ctx.db
+        .query("adminLogs")
+        .withIndex("by_createdAt")
+        .order("desc")
+        .take(limit);
+    }
 
-    return await Promise.all(
-      filtered.map(async (log) => {
-        const admin = await ctx.db.get("users", log.adminId);
-        return {
-          ...log,
-          adminName: admin?.name ?? "Admin SABER",
-        };
-      }),
-    );
+    const adminIds = Array.from(new Set(logs.map((l) => l.adminId)));
+    const admins = await Promise.all(adminIds.map((id) => ctx.db.get("users", id)));
+    const adminMap = new Map<Id<"users">, string>();
+    adminIds.forEach((id, idx) => adminMap.set(id, admins[idx]?.name ?? "Admin SABER"));
+
+    return logs.map((log) => ({
+      ...log,
+      adminName: adminMap.get(log.adminId) ?? "Admin SABER",
+    }));
   },
 });

@@ -197,8 +197,8 @@ export interface AppApi {
     }): Promise<{ ok: boolean }>;
     changePassword(currentPassword: string, newPassword: string): Promise<{ ok: boolean }>;
     getEmailVerificationStatus(): Promise<EmailVerificationStatusVM | null>;
-    verifyEmailByCode(code: string, email?: string): Promise<{ verified: boolean; user: UserVM }>;
-    verifyEmailByToken(token: string): Promise<{ verified: boolean; user: UserVM }>;
+    verifyEmailByCode(code: string, email?: string): Promise<{ verified: boolean; user: UserVM | null }>;
+    verifyEmailByToken(token: string): Promise<{ verified: boolean; user: UserVM | null }>;
     resendVerificationEmail(email?: string): Promise<EmailVerificationDeliveryVM>;
     getLastAuthNotice(): AuthDeliveryNotice | null;
   };

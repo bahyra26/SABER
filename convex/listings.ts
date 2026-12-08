@@ -2,7 +2,6 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import {
-  aiClassifierResult,
   blacklistChecklist,
   clientOnnxAnalysis,
   deliveryMethod,
@@ -18,6 +17,8 @@ import {
   canTransitionListing,
   computeDeliveryOptions,
   evaluateListingSafety,
+  isListingPubliclyActive,
+  isWeightUnit,
   mapLegacyCategoryToSaber,
   resolveCategoryTtlHours,
   sanitizeDeliveryMethods,
@@ -26,6 +27,9 @@ import {
   cleanOptionalText,
   cleanRequiredText,
   requireRole,
+  requireVerifiedSeller,
+  validateSafePhotoUrl,
+  validateStoredPhotoIds,
 } from "./lib/security";
 
 async function resolvePhotoUrls(
@@ -51,6 +55,7 @@ async function getSellerPublicMeta(
 
   return {
     sellerId,
+    active: user?.status === "active",
     businessName: profile?.businessName ?? user?.name ?? "UMKM SABER",
     businessType: profile?.businessType ?? "UMKM",
     province: profile?.province ?? user?.province ?? "",
@@ -58,6 +63,19 @@ async function getSellerPublicMeta(
     operationalHours: profile?.operationalHours ?? "Sesuai konfirmasi penjual",
     verifiedBadge: profile?.verifiedBadge ?? false,
   };
+}
+
+async function getSellerPublicMetaMap(
+  ctx: QueryCtx,
+  sellerIds: readonly Id<"users">[],
+) {
+  const uniqueIds = Array.from(new Set(sellerIds));
+  const metas = await Promise.all(uniqueIds.map((id) => getSellerPublicMeta(ctx, id)));
+  const map = new Map<Id<"users">, Awaited<ReturnType<typeof getSellerPublicMeta>>>();
+  for (let i = 0; i < uniqueIds.length; i += 1) {
+    map.set(uniqueIds[i], metas[i]);
+  }
+  return map;
 }
 
 function toPublicListingCard(
@@ -170,12 +188,20 @@ const listingInputArgs = {
   ttlHours: v.optional(v.number()),
   blacklistChecklist: v.optional(blacklistChecklist),
   declaredFreeOfProhibited: v.boolean(),
-  aiResult: v.optional(aiClassifierResult),
   clientOnnxAnalysis: v.optional(clientOnnxAnalysis),
 };
 
+function validateGeneratedAt(generatedAt: number | undefined, now: number): number | undefined {
+  if (generatedAt === undefined) return undefined;
+  if (!Number.isFinite(generatedAt) || generatedAt <= 0 || generatedAt > now + 5 * 60_000) {
+    throw new ConvexError("Waktu bahan dihasilkan tidak valid atau berada di masa depan.");
+  }
+  return generatedAt;
+}
+
 function validateListingNumbers(args: {
   quantity: number;
+  unit?: string;
   minOrder?: number;
   pricePerUnit: number;
   localShippingFeeIdr?: number;
@@ -187,6 +213,13 @@ function validateListingNumbers(args: {
   const minOrder = args.minOrder ?? 1;
   if (!Number.isFinite(minOrder) || minOrder <= 0 || minOrder > args.quantity) {
     throw new ConvexError("Minimum pemesanan tidak valid atau melebihi jumlah stok.");
+  }
+  if (args.unit && !isWeightUnit(args.unit)) {
+    if (!Number.isInteger(args.quantity) || !Number.isInteger(minOrder)) {
+      throw new ConvexError(
+        `Satuan ${args.unit} harus berupa bilangan bulat tanpa desimal.`,
+      );
+    }
   }
   if (
     !Number.isSafeInteger(args.pricePerUnit) ||
@@ -231,21 +264,22 @@ export const saveDraft = mutation({
     ...listingInputArgs,
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
-    const { minOrder, localFee, intercityFee } = validateListingNumbers(args);
+    const { user } = await requireVerifiedSeller(ctx, args.sessionToken);
+    const unit = cleanRequiredText(args.unit, "Satuan", 24);
+    const { minOrder, localFee, intercityFee } = validateListingNumbers({ ...args, unit });
     const now = Date.now();
+    const generatedAt = validateGeneratedAt(args.generatedAt, now);
 
     const title = cleanRequiredText(args.title, "Nama bahan", 120);
     const description = cleanRequiredText(args.description, "Deskripsi", 2000);
     const jenisBahan = cleanRequiredText(args.jenisBahan, "Jenis bahan", 80);
-    const unit = cleanRequiredText(args.unit, "Satuan", 24);
     const province = cleanRequiredText(args.province, "Provinsi", 80);
     const city = cleanRequiredText(args.city, "Kota/Kabupaten", 80);
     const pickupAddress = cleanRequiredText(args.pickupAddress, "Alamat pickup", 240);
     const conditionNote = cleanOptionalText(args.conditionNote, 300);
 
-    const photoIds = (args.photoIds ?? []).slice(0, 4);
-    const photoUrls = (args.photoUrls ?? []).slice(0, 4);
+    const photoIds = await validateStoredPhotoIds(ctx, args.photoIds ?? []);
+    const photoUrls = (args.photoUrls ?? []).slice(0, 4).map(validateSafePhotoUrl);
     const rule = CATEGORY_RULES[args.category];
     const ttlHours = resolveCategoryTtlHours(args.category, args.ttlHours);
     const deliveryMethods = sanitizeDeliveryMethods(args.category, args.deliveryMethods);
@@ -254,11 +288,11 @@ export const saveDraft = mutation({
       category: args.category,
       condition: args.condition,
       cleanliness: args.cleanliness,
-      generatedAt: args.generatedAt,
+      generatedAt,
       now,
       declaredFreeOfProhibited: args.declaredFreeOfProhibited,
       blacklistChecklist: args.blacklistChecklist,
-      aiResult: args.aiResult ?? null,
+      aiResult: null,
       clientOnnxAnalysis: args.clientOnnxAnalysis,
     });
 
@@ -281,7 +315,7 @@ export const saveDraft = mutation({
       pickupAddress,
       photoIds,
       photoUrls,
-      generatedAt: args.generatedAt,
+      generatedAt,
       deliveryMethods,
       localShippingFeeIdr: localFee,
       intercityShippingFeeIdr: rule.sameCityOnlyDelivery ? undefined : intercityFee,
@@ -291,12 +325,11 @@ export const saveDraft = mutation({
       blacklistChecklist: args.blacklistChecklist,
       declaredFreeOfProhibited: args.declaredFreeOfProhibited,
       declarationPolicyVersion: SABER_POLICY_VERSION,
-      aiStatus: args.aiResult ? ("selesai" as const) : ("belum" as const),
-      aiResult: args.aiResult,
+      aiStatus: "belum" as const,
       clientOnnxAnalysis: args.clientOnnxAnalysis,
       sellerCorrectedAi: detectSellerCorrectedAi(
         args.category,
-        args.aiResult,
+        undefined,
         args.clientOnnxAnalysis,
       ),
       updatedAt: now,
@@ -307,8 +340,16 @@ export const saveDraft = mutation({
       if (!existing || (existing.sellerId !== user._id && user.role !== "admin")) {
         throw new ConvexError("Bahan tidak ditemukan.");
       }
-      if (!["draf", "perlu_revisi", "ditolak"].includes(existing.status)) {
-        throw new ConvexError("Hanya draf atau bahan revisi/ditolak yang bisa disimpan sebagai draf.");
+      if (!["draf", "perlu_revisi", "ditolak", "ditarik"].includes(existing.status)) {
+        throw new ConvexError(
+          "Hanya draf, bahan revisi, ditolak, atau ditarik yang bisa disimpan sebagai draf.",
+        );
+      }
+      const nextPhotoIdSet = new Set(photoIds);
+      for (const oldId of existing.photoIds) {
+        if (!nextPhotoIdSet.has(oldId)) {
+          await ctx.storage.delete(oldId).catch(() => {});
+        }
       }
       await ctx.db.patch("listings", args.listingId, {
         ...payload,
@@ -335,23 +376,25 @@ export const createAndSubmit = mutation({
     ...listingInputArgs,
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const { user } = await requireVerifiedSeller(ctx, args.sessionToken);
     if (!args.declaredFreeOfProhibited) {
       throw new ConvexError(
         "Pernyataan bahan bebas dari bahan terlarang wajib dicentang sebelum mengirim.",
       );
     }
-    const photoIds = (args.photoIds ?? []).slice(0, 4);
-    const photoUrls = (args.photoUrls ?? []).slice(0, 4);
+    const photoIds = await validateStoredPhotoIds(ctx, args.photoIds ?? []);
+    const photoUrls = (args.photoUrls ?? []).slice(0, 4).map(validateSafePhotoUrl);
     if (photoIds.length === 0 && photoUrls.length === 0) {
       throw new ConvexError("Unggah minimal 1 foto bahan sisa sebelum mengirim.");
     }
-    if (args.category === "organik" && !args.generatedAt) {
+    const now = Date.now();
+    const generatedAt = validateGeneratedAt(args.generatedAt, now);
+    if (args.category === "organik" && !generatedAt) {
       throw new ConvexError("Waktu bahan dihasilkan wajib diisi untuk kategori organik.");
     }
 
-    const { minOrder, localFee, intercityFee } = validateListingNumbers(args);
-    const now = Date.now();
+    const unit = cleanRequiredText(args.unit, "Satuan", 24);
+    const { minOrder, localFee, intercityFee } = validateListingNumbers({ ...args, unit });
     const rule = CATEGORY_RULES[args.category];
     const ttlHours = resolveCategoryTtlHours(args.category, args.ttlHours);
     const deliveryMethods = sanitizeDeliveryMethods(args.category, args.deliveryMethods);
@@ -360,11 +403,11 @@ export const createAndSubmit = mutation({
       category: args.category,
       condition: args.condition,
       cleanliness: args.cleanliness,
-      generatedAt: args.generatedAt,
+      generatedAt,
       now,
       declaredFreeOfProhibited: true,
       blacklistChecklist: args.blacklistChecklist,
-      aiResult: args.aiResult ?? null,
+      aiResult: null,
       clientOnnxAnalysis: args.clientOnnxAnalysis,
     });
 
@@ -380,7 +423,7 @@ export const createAndSubmit = mutation({
       conditionNote: cleanOptionalText(args.conditionNote, 300),
       quantity: args.quantity,
       stock: args.quantity,
-      unit: cleanRequiredText(args.unit, "Satuan", 24),
+      unit,
       minOrder,
       pricePerUnit: args.pricePerUnit,
       province: cleanRequiredText(args.province, "Provinsi", 80),
@@ -388,7 +431,7 @@ export const createAndSubmit = mutation({
       pickupAddress: cleanRequiredText(args.pickupAddress, "Alamat pickup", 240),
       photoIds,
       photoUrls,
-      generatedAt: args.generatedAt,
+      generatedAt,
       deliveryMethods,
       localShippingFeeIdr: localFee,
       intercityShippingFeeIdr: rule.sameCityOnlyDelivery ? undefined : intercityFee,
@@ -399,12 +442,11 @@ export const createAndSubmit = mutation({
       blacklistChecklist: args.blacklistChecklist,
       declaredFreeOfProhibited: true,
       declarationPolicyVersion: SABER_POLICY_VERSION,
-      aiStatus: args.aiResult ? "selesai" : "tertunda",
-      aiResult: args.aiResult,
+      aiStatus: "tertunda",
       clientOnnxAnalysis: args.clientOnnxAnalysis,
       sellerCorrectedAi: detectSellerCorrectedAi(
         args.category,
-        args.aiResult,
+        undefined,
         args.clientOnnxAnalysis,
       ),
       isSimulation: Boolean(user.isDemoAccount),
@@ -427,7 +469,7 @@ export const submitDraft = mutation({
     declaredFreeOfProhibited: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const { user } = await requireVerifiedSeller(ctx, args.sessionToken);
     const listing = await ctx.db.get("listings", args.listingId);
     if (!listing || (listing.sellerId !== user._id && user.role !== "admin")) {
       throw new ConvexError("Bahan tidak ditemukan.");
@@ -498,7 +540,7 @@ export const updateMine = mutation({
     resubmitForReview: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const { user } = await requireVerifiedSeller(ctx, args.sessionToken);
     const listing = await ctx.db.get("listings", args.listingId);
     if (!listing || (listing.sellerId !== user._id && user.role !== "admin")) {
       throw new ConvexError("Bahan tidak ditemukan.");
@@ -517,11 +559,27 @@ export const updateMine = mutation({
       args.intercityShippingFeeIdr ?? listing.intercityShippingFeeIdr;
     validateListingNumbers({
       quantity,
+      unit: listing.unit,
       minOrder,
       pricePerUnit,
       localShippingFeeIdr,
       intercityShippingFeeIdr,
     });
+
+    const soldQty = Math.max(0, listing.quantity - listing.stock);
+    if (quantity < soldQty) {
+      throw new ConvexError(
+        `Jumlah total tidak boleh lebih kecil dari jumlah yang sudah terjual (${soldQty} ${listing.unit}).`,
+      );
+    }
+    const nextStock = isWeightUnit(listing.unit)
+      ? Math.max(0, Number((quantity - soldQty).toFixed(3)))
+      : Math.max(0, quantity - soldQty);
+    if (nextStock > 0 && nextStock < minOrder) {
+      throw new ConvexError(
+        "Sisa stok aktif harus 0 atau minimal sama dengan batas minimum pemesanan.",
+      );
+    }
 
     const now = Date.now();
     const condition = args.condition ?? listing.condition;
@@ -531,6 +589,12 @@ export const updateMine = mutation({
     const deliveryMethods = args.deliveryMethods
       ? sanitizeDeliveryMethods(listing.category, args.deliveryMethods)
       : listing.deliveryMethods;
+    const nextPhotoIds = args.photoIds
+      ? await validateStoredPhotoIds(ctx, args.photoIds)
+      : listing.photoIds;
+    const nextPhotoUrls = args.photoUrls
+      ? args.photoUrls.slice(0, 4).map(validateSafePhotoUrl)
+      : (listing.photoUrls ?? []);
 
     const safety = evaluateListingSafety({
       category: listing.category,
@@ -544,21 +608,62 @@ export const updateMine = mutation({
       clientOnnxAnalysis: listing.clientOnnxAnalysis,
     });
 
+    const modifiesPublishedContent =
+      args.title !== undefined ||
+      args.description !== undefined ||
+      args.jenisBahan !== undefined ||
+      args.condition !== undefined ||
+      args.cleanliness !== undefined ||
+      args.conditionNote !== undefined ||
+      args.pricePerUnit !== undefined ||
+      args.pickupAddress !== undefined ||
+      args.photoIds !== undefined ||
+      args.photoUrls !== undefined ||
+      args.blacklistChecklist !== undefined ||
+      args.declaredFreeOfProhibited !== undefined;
+
     let nextStatus = listing.status;
+    let nextPublishedAt = listing.publishedAt;
+
+    if (listing.status === "terbit") {
+      if (nextPhotoIds.length === 0 && nextPhotoUrls.length === 0) {
+        throw new ConvexError("Listing terbit wajib memiliki minimal 1 foto bahan.");
+      }
+      if (modifiesPublishedContent || safety.decision === "diblokir" || !declared) {
+        nextStatus = "menunggu_verifikasi";
+        nextPublishedAt = undefined;
+      } else if (nextStock === 0) {
+        nextStatus = "habis";
+      }
+    }
+
     if (args.resubmitForReview) {
       if (!declared) {
         throw new ConvexError("Centang pernyataan bebas bahan terlarang sebelum mengajukan ulang.");
       }
-      if (!canTransitionListing(listing.status, "menunggu_verifikasi") && listing.status !== "menunggu_verifikasi") {
+      if (nextPhotoIds.length === 0 && nextPhotoUrls.length === 0) {
+        throw new ConvexError("Unggah minimal 1 foto bahan sisa sebelum mengajukan ulang.");
+      }
+      if (
+        !canTransitionListing(listing.status, "menunggu_verifikasi") &&
+        listing.status !== "menunggu_verifikasi"
+      ) {
         throw new ConvexError("Status saat ini tidak mendukung pengajuan ulang.");
       }
       nextStatus = "menunggu_verifikasi";
+      nextPublishedAt = undefined;
+    }
+
+    if (args.photoIds) {
+      const nextSet = new Set(nextPhotoIds);
+      for (const oldId of listing.photoIds) {
+        if (!nextSet.has(oldId)) {
+          await ctx.storage.delete(oldId).catch(() => {});
+        }
+      }
     }
 
     // Note: expiresAt is intentionally NOT extended on edit to prevent freshness bypass
-    const stockDelta = quantity - listing.quantity;
-    const nextStock = Math.max(0, listing.stock + stockDelta);
-
     await ctx.db.patch("listings", listing._id, {
       title: args.title ? cleanRequiredText(args.title, "Nama bahan", 120) : listing.title,
       description: args.description
@@ -580,8 +685,8 @@ export const updateMine = mutation({
       pickupAddress: args.pickupAddress
         ? cleanRequiredText(args.pickupAddress, "Alamat pickup", 240)
         : listing.pickupAddress,
-      photoIds: args.photoIds ? args.photoIds.slice(0, 4) : listing.photoIds,
-      photoUrls: args.photoUrls ? args.photoUrls.slice(0, 4) : listing.photoUrls,
+      photoIds: nextPhotoIds,
+      photoUrls: nextPhotoUrls,
       deliveryMethods,
       localShippingFeeIdr,
       intercityShippingFeeIdr: CATEGORY_RULES[listing.category].sameCityOnlyDelivery
@@ -592,6 +697,7 @@ export const updateMine = mutation({
       safetyDecision: safety.decision,
       flags: safety.flags,
       status: nextStatus,
+      publishedAt: nextPublishedAt,
       rejectionReason: nextStatus === "menunggu_verifikasi" ? undefined : listing.rejectionReason,
       revisionNotes: nextStatus === "menunggu_verifikasi" ? undefined : listing.revisionNotes,
       updatedAt: now,
@@ -607,7 +713,7 @@ export const withdraw = mutation({
     listingId: v.id("listings"),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const { user } = await requireVerifiedSeller(ctx, args.sessionToken);
     const listing = await ctx.db.get("listings", args.listingId);
     if (!listing || (listing.sellerId !== user._id && user.role !== "admin")) {
       throw new ConvexError("Bahan tidak ditemukan.");
@@ -629,13 +735,16 @@ export const removeDraft = mutation({
     listingId: v.id("listings"),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const { user } = await requireVerifiedSeller(ctx, args.sessionToken);
     const listing = await ctx.db.get("listings", args.listingId);
     if (!listing || (listing.sellerId !== user._id && user.role !== "admin")) {
       throw new ConvexError("Bahan tidak ditemukan.");
     }
     if (listing.status !== "draf") {
       throw new ConvexError("Hanya draf yang dapat dihapus permanen. Gunakan tarik untuk bahan lain.");
+    }
+    for (const photoId of listing.photoIds) {
+      await ctx.storage.delete(photoId).catch(() => {});
     }
     await ctx.db.delete("listings", listing._id);
     return { ok: true };
@@ -654,7 +763,7 @@ export const listMine = query({
       .query("listings")
       .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
       .order("desc")
-      .collect();
+      .take(200);
 
     const qText = args.search?.trim().toLowerCase();
     const filtered = rows.filter((row) => {
@@ -734,6 +843,7 @@ export const listPublic = query({
   },
   handler: async (ctx, args) => {
     const now = Date.now();
+    // shortcut: bounded 250-row indexed scan for multi-filter catalog; upgrade to Convex search index + native cursor pagination above ~250 active listings per bucket
     const baseRows = args.category
       ? await ctx.db
           .query("listings")
@@ -741,20 +851,35 @@ export const listPublic = query({
             q.eq("category", args.category!).eq("status", "terbit"),
           )
           .order("desc")
-          .collect()
-      : await ctx.db
-          .query("listings")
-          .withIndex("by_status", (q) => q.eq("status", "terbit"))
-          .order("desc")
-          .collect();
+          .take(250)
+      : args.province?.trim()
+        ? await ctx.db
+            .query("listings")
+            .withIndex("by_province_status", (q) =>
+              q.eq("province", args.province!.trim()).eq("status", "terbit"),
+            )
+            .order("desc")
+            .take(250)
+        : await ctx.db
+            .query("listings")
+            .withIndex("by_status", (q) => q.eq("status", "terbit"))
+            .order("desc")
+            .take(250);
+
+    const sellerMetaMap = await getSellerPublicMetaMap(
+      ctx,
+      baseRows.map((r) => r.sellerId),
+    );
 
     const search = args.search?.trim().toLowerCase();
     const prov = args.province?.trim().toLowerCase();
     const city = args.city?.trim().toLowerCase();
 
-    const active = baseRows.filter((row) => {
-      if (row.stock <= 0) return false;
-      if (row.expiresAt !== undefined && row.expiresAt <= now) return false;
+    const liveRows = baseRows.filter(
+      (row) => isListingPubliclyActive(row, now) && sellerMetaMap.get(row.sellerId)?.active,
+    );
+
+    const active = liveRows.filter((row) => {
       if (prov && row.province.toLowerCase() !== prov) return false;
       if (city && !row.city.toLowerCase().includes(city)) return false;
       if (args.condition && row.condition !== args.condition) return false;
@@ -790,19 +915,17 @@ export const listPublic = query({
 
     const items = await Promise.all(
       slice.map(async (row) => {
-        const [photoUrls, seller] = await Promise.all([
-          resolvePhotoUrls(ctx, row),
-          getSellerPublicMeta(ctx, row.sellerId),
-        ]);
+        const photoUrls = await resolvePhotoUrls(ctx, row);
+        const seller = sellerMetaMap.get(row.sellerId)!;
         return toPublicListingCard(row, photoUrls, seller, now);
       }),
     );
 
     const availableProvinces = Array.from(
-      new Set(baseRows.filter((r) => r.stock > 0).map((r) => r.province)),
+      new Set(liveRows.map((r) => r.province)),
     ).sort();
     const availableCities = Array.from(
-      new Set(baseRows.filter((r) => r.stock > 0).map((r) => r.city)),
+      new Set(liveRows.map((r) => r.city)),
     ).sort();
 
     return {
@@ -830,25 +953,41 @@ export const listExpiredPublic = query({
   },
   handler: async (ctx, args) => {
     const now = Date.now();
-    const [expiredRows, publishedRows] = await Promise.all([
+    const limit = Math.min(30, Math.max(1, args.limit ?? 12));
+    const [expiredRows, overdueByIndex] = await Promise.all([
+      args.category
+        ? ctx.db
+            .query("listings")
+            .withIndex("by_category_status", (q) =>
+              q.eq("category", args.category!).eq("status", "kedaluwarsa"),
+            )
+            .order("desc")
+            .take(limit)
+        : ctx.db
+            .query("listings")
+            .withIndex("by_status", (q) => q.eq("status", "kedaluwarsa"))
+            .order("desc")
+            .take(limit),
       ctx.db
         .query("listings")
-        .withIndex("by_status", (q) => q.eq("status", "kedaluwarsa"))
-        .order("desc")
-        .take(50),
-      ctx.db
-        .query("listings")
-        .withIndex("by_status", (q) => q.eq("status", "terbit"))
+        .withIndex("by_expiresAt", (q) => q.lte("expiresAt", now))
         .order("desc")
         .take(50),
     ]);
 
-    const combined = [
-      ...expiredRows,
-      ...publishedRows.filter((r) => r.expiresAt !== undefined && r.expiresAt <= now),
-    ].filter((r) => (!args.category ? true : r.category === args.category));
+    const seen = new Set(expiredRows.map((r) => r._id));
+    const combined = [...expiredRows];
+    for (const row of overdueByIndex) {
+      if (
+        !seen.has(row._id) &&
+        row.status === "terbit" &&
+        (!args.category || row.category === args.category)
+      ) {
+        seen.add(row._id);
+        combined.push(row);
+      }
+    }
 
-    const limit = Math.min(30, Math.max(1, args.limit ?? 12));
     const slice = combined.slice(0, limit);
 
     return await Promise.all(
@@ -885,16 +1024,17 @@ export const getPublicDetail = query({
       return null;
     }
 
+    const [photoUrls, seller] = await Promise.all([
+      resolvePhotoUrls(ctx, listing),
+      getSellerPublicMeta(ctx, listing.sellerId),
+    ]);
+    if (!seller.active) return null;
+
     const now = Date.now();
     const isExpired = listing.expiresAt !== undefined && listing.expiresAt <= now;
     const effectiveStatus =
       listing.status === "terbit" && isExpired ? "kedaluwarsa" : listing.status;
     const purchasable = effectiveStatus === "terbit" && listing.stock > 0;
-
-    const [photoUrls, seller] = await Promise.all([
-      resolvePhotoUrls(ctx, listing),
-      getSellerPublicMeta(ctx, listing.sellerId),
-    ]);
 
     const deliveryOptions = computeDeliveryOptions({
       category: listing.category,

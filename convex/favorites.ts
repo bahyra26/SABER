@@ -1,7 +1,9 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { CATEGORY_RULES } from "./lib/rules";
-import { requireAuth } from "./lib/security";
+import { CATEGORY_RULES, isListingPubliclyActive } from "./lib/rules";
+import { requireAuth, resolveSession } from "./lib/security";
+
+const PUBLIC_LISTING_STATUSES = new Set(["terbit", "habis", "kedaluwarsa"]);
 
 export const toggle = mutation({
   args: {
@@ -10,11 +12,6 @@ export const toggle = mutation({
   },
   handler: async (ctx, args) => {
     const { user } = await requireAuth(ctx, args.sessionToken);
-    const listing = await ctx.db.get("listings", args.listingId);
-    if (!listing) {
-      throw new ConvexError("Bahan tidak ditemukan.");
-    }
-
     const existing = await ctx.db
       .query("favorites")
       .withIndex("by_user_listing", (q) =>
@@ -25,6 +22,11 @@ export const toggle = mutation({
     if (existing) {
       await ctx.db.delete("favorites", existing._id);
       return { favorited: false };
+    }
+
+    const listing = await ctx.db.get("listings", args.listingId);
+    if (!listing || listing.status !== "terbit") {
+      throw new ConvexError("Bahan tidak ditemukan atau belum tersedia.");
     }
 
     await ctx.db.insert("favorites", {
@@ -42,16 +44,13 @@ export const isFavorited = query({
     listingId: v.id("listings"),
   },
   handler: async (ctx, args) => {
-    if (!args.sessionToken) return { favorited: false };
-    const { user } = await requireAuth(ctx, args.sessionToken).catch(() => ({
-      user: null,
-    }));
-    if (!user) return { favorited: false };
+    const resolved = await resolveSession(ctx, args.sessionToken);
+    if (!resolved) return { favorited: false };
 
     const existing = await ctx.db
       .query("favorites")
       .withIndex("by_user_listing", (q) =>
-        q.eq("userId", user._id).eq("listingId", args.listingId),
+        q.eq("userId", resolved.user._id).eq("listingId", args.listingId),
       )
       .unique();
     return { favorited: Boolean(existing) };
@@ -68,13 +67,13 @@ export const listMine = query({
       .query("favorites")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
       .order("desc")
-      .collect();
+      .take(100);
 
     const now = Date.now();
     return await Promise.all(
       rows.map(async (fav) => {
         const listing = await ctx.db.get("listings", fav.listingId);
-        if (!listing) {
+        if (!listing || !PUBLIC_LISTING_STATUSES.has(listing.status)) {
           return {
             favoriteId: fav._id,
             listingId: fav.listingId,
@@ -82,10 +81,7 @@ export const listMine = query({
             listing: null,
           };
         }
-        const available =
-          listing.status === "terbit" &&
-          listing.stock > 0 &&
-          (!listing.expiresAt || listing.expiresAt > now);
+        const available = isListingPubliclyActive(listing, now);
         const photoUrl = listing.photoIds[0]
           ? await ctx.storage.getUrl(listing.photoIds[0])
           : listing.photoUrls?.[0] ?? null;

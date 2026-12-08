@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { mutation, type MutationCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 import {
   CATEGORY_RULES,
   DAY_MS,
@@ -918,6 +918,7 @@ async function runSeed(ctx: MutationCtx) {
           item.rejectionReason ??
           "Memenuhi daftar periksa verifikasi SABER (seed simulasi).",
         matchedAiSuggestion: true,
+        isSimulation: true,
         createdAt: now - 4 * HOUR_MS,
       });
     }
@@ -1034,14 +1035,14 @@ async function runSeed(ctx: MutationCtx) {
   };
 }
 
-export const seedDemoData = mutation({
+export const seedDemoData = internalMutation({
   args: {},
   handler: async (ctx) => {
     return await runSeed(ctx);
   },
 });
 
-export const resetDemoData = mutation({
+export const resetDemoData = internalMutation({
   args: {
     confirmReset: v.boolean(),
   },
@@ -1063,7 +1064,7 @@ export const resetDemoData = mutation({
       if (l.isSimulation) await ctx.db.delete("listings", l._id);
     }
     for (const log of logs) {
-      await ctx.db.delete("adminLogs", log._id);
+      if (log.isSimulation) await ctx.db.delete("adminLogs", log._id);
     }
 
     return await runSeed(ctx);

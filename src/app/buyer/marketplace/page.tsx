@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import {
   Badge,
   EmptyState,
@@ -32,7 +33,16 @@ import {
 const inputClass =
   "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
 
-export default function BuyerMarketplacePage() {
+function parseCategoryParam(raw: string | null): Category | "all" {
+  if (!raw) return "all";
+  return (materialCategories as readonly string[]).includes(raw) ? (raw as Category) : "all";
+}
+
+function BuyerMarketplaceContent({
+  initialCategory,
+}: {
+  initialCategory: Category | "all";
+}) {
   const { api, hydrated, isMock, revision, sessionUser } = useApp();
   const [activeTab, setActiveTab] = useState<"active" | "expired">("active");
   const [items, setItems] = useState<MaterialVM[]>([]);
@@ -42,7 +52,7 @@ export default function BuyerMarketplacePage() {
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
 
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<Category | "all">("all");
+  const [category, setCategory] = useState<Category | "all">(initialCategory);
   const [city, setCity] = useState("");
   const [conditionKeyword, setConditionKeyword] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -489,5 +499,19 @@ export default function BuyerMarketplacePage() {
         </>
       )}
     </div>
+  );
+}
+
+function BuyerMarketplaceRoute() {
+  const searchParams = useSearchParams();
+  const urlCategory = parseCategoryParam(searchParams.get("category"));
+  return <BuyerMarketplaceContent key={urlCategory} initialCategory={urlCategory} />;
+}
+
+export default function BuyerMarketplacePage() {
+  return (
+    <Suspense fallback={<LoadingState message="Memuat katalog bahan sisa…" />}>
+      <BuyerMarketplaceRoute />
+    </Suspense>
   );
 }

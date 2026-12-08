@@ -1,14 +1,9 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { api as convexApi } from "../../../../../convex/_generated/api";
-import type { FunctionArgs } from "convex/server";
-import { ConvexClientProvider } from "../../../convex-client-provider";
 import { MaterialAnalysisCard, type AnalysisState } from "@/components/ai/material-analysis-card";
 import { Badge, ConfirmDialog, ErrorState } from "@/components/shared/ui-states";
 import {
@@ -54,7 +49,6 @@ import {
   type ServiceError,
 } from "@/types/domain";
 
-type ConvexSubmit = (args: FunctionArgs<typeof convexApi.materials.submit>) => Promise<unknown>;
 type ObservationStatus = "observed" | "not_observed" | "unknown" | "not_observable";
 type TriStateRisk = "unknown" | "false" | "true";
 
@@ -134,69 +128,24 @@ export function SellerMaterialForm({
   aiEnabled: boolean;
   existingMaterial?: MaterialVM;
 }) {
-  const { isMock, sessionUser } = useApp();
-  if (!isMock && process.env.NEXT_PUBLIC_CONVEX_URL && !existingMaterial) {
-    return (
-      <ConvexClientProvider>
-        <ConnectedForm aiEnabled={aiEnabled} />
-      </ConvexClientProvider>
-    );
-  }
-  const canMockSave = isMock && sessionUser?.role === "seller";
+  const { sessionUser } = useApp();
+  const canSellerSave = sessionUser?.role === "seller";
   return (
     <MaterialForm
       aiEnabled={aiEnabled}
       existingMaterial={existingMaterial}
-      canSubmitMock={canMockSave}
+      canSubmit={canSellerSave}
     />
-  );
-}
-
-function ConnectedForm({ aiEnabled }: { aiEnabled: boolean }) {
-  const viewer = useQuery(convexApi.materials.viewer);
-  const submit = useMutation(convexApi.materials.submit);
-  const listings = useQuery(convexApi.materials.listMine, viewer?.signedIn ? {} : "skip");
-  return (
-    <>
-      <MaterialForm aiEnabled={aiEnabled} saveConvex={viewer?.signedIn ? submit : undefined} />
-      {listings && listings.length > 0 && (
-        <section
-          lang="id"
-          className="mx-auto mb-12 mt-8 w-full max-w-2xl"
-          aria-labelledby="seller-listings"
-        >
-          <h2 id="seller-listings" className="mb-3 text-lg font-semibold">
-            Listing terbaru Anda
-          </h2>
-          <ul className="divide-y divide-zinc-300 dark:divide-zinc-700">
-            {listings.map((listing) => (
-              <li key={listing._id} className="py-2 text-sm">
-                <strong>{listing.title}</strong> · {categoryNames[listing.category]} ·{" "}
-                {
-                  {
-                    pending_review: "Menunggu peninjauan",
-                    approved: "Disetujui",
-                    rejected: "Ditolak",
-                  }[listing.status]
-                }
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </>
   );
 }
 
 function MaterialForm({
   aiEnabled,
-  saveConvex,
-  canSubmitMock = false,
+  canSubmit = false,
   existingMaterial,
 }: {
   aiEnabled: boolean;
-  saveConvex?: ConvexSubmit;
-  canSubmitMock?: boolean;
+  canSubmit?: boolean;
   existingMaterial?: MaterialVM;
 }) {
   const router = useRouter();
@@ -318,7 +267,7 @@ function MaterialForm({
   const sending = useRef(false);
   const categoryRevision = useRef(0);
 
-  const canSave = Boolean(saveConvex) || canSubmitMock;
+  const canSave = canSubmit;
 
   useEffect(() => () => {
     currentPhoto.current?.abort();
@@ -674,7 +623,7 @@ function MaterialForm({
   }
 
   async function handleSaveDraft() {
-    if (!canSubmitMock || saving) return;
+    if (!canSave || saving) return;
     setSaving(true);
     setSubmitError("");
     setServiceError(null);
@@ -725,20 +674,18 @@ function MaterialForm({
       return;
     }
 
-    if (canSubmitMock) {
-      const parsedGen = fromDateTimeLocalString(generatedAtStr);
-      if (parsedGen === null || parsedGen > nowMs()) {
-        setSubmitError(
-          "Tanggal dan jam bahan dihasilkan wajib diisi dan tidak boleh di masa depan.",
-        );
-        return;
-      }
-      if (!declaredFree) {
-        setSubmitError(
-          "Wajib menyetujui pernyataan bebas bahan terlarang sesuai kebijakan SABER sebelum mengajukan verifikasi.",
-        );
-        return;
-      }
+    const parsedGen = fromDateTimeLocalString(generatedAtStr);
+    if (parsedGen === null || parsedGen > nowMs()) {
+      setSubmitError(
+        "Tanggal dan jam bahan dihasilkan wajib diisi dan tidak boleh di masa depan.",
+      );
+      return;
+    }
+    if (!declaredFree) {
+      setSubmitError(
+        "Wajib menyetujui pernyataan bebas bahan terlarang sesuai kebijakan SABER sebelum mengajukan verifikasi.",
+      );
+      return;
     }
 
     sending.current = true;
@@ -749,71 +696,43 @@ function MaterialForm({
 
     try {
       requestId.current ||= crypto.randomUUID();
-      if (saveConvex && file) {
-        const pickup = policyPreview.allowedDeliveryMethods.includes("pickup");
-        const localDelivery = policyPreview.allowedDeliveryMethods.some((m) => m !== "pickup");
-        await saveConvex({
-          requestId: requestId.current,
-          photo: await file.arrayBuffer(),
-          title,
-          description,
-          category,
-          materialName,
-          condition,
-          quantity: Number(quantity),
-          unit,
-          price: Number(price),
-          location,
-          pickup,
-          localDelivery,
-          analysis: "analyzedAt" in analysis ? analysis : undefined,
-          sellerReport: buildSellerReportSnapshot(),
-        });
-        requestId.current = "";
-        clearImage();
-        setNotice("Listing terkirim dan menunggu peninjauan.");
-      } else if (canSubmitMock) {
-        const imageUrls = await collectImagesForMock();
-        const payload = {
-          id: existingMaterial?.id,
-          name: title,
-          description,
-          category,
-          subtype: materialName || undefined,
-          imageUrls,
-          quantity: Number(quantity),
-          unit,
-          pricePerUnit: Number(price),
-          minimumOrder: Number(minimumOrder) || 1,
-          city,
-          pickupAddress: location,
-          availableHours,
-          generatedAt: fromDateTimeLocalString(generatedAtStr),
-          conditionNote: condition,
-          intendedUse,
-          analysis: "analyzedAt" in analysis ? analysis : undefined,
-          sellerReport: buildSellerReportSnapshot(),
-          sellerBlacklistChecklist: blacklistChecklist,
-          declaredFreeOfProhibitedMaterials: declaredFree,
-          declarationPolicyVersion: MOCK_REVISED_POLICY_CONFIG.policyVersion,
-          expectedVersion: existingMaterial?.version,
-        };
-        const saved =
-          isEditing && existingMaterial
-            ? await api.materials.update(existingMaterial.id, payload)
-            : await api.materials.createAndSubmit(payload, requestId.current);
-        requestId.current = "";
-        setDirty(false);
-        setNotice("Listing terkirim ke antrean peninjauan admin (tidak langsung tayang).");
-        router.push(`/seller/materials/${saved.id}`);
-      }
+      const imageUrls = await collectImagesForMock();
+      const payload = {
+        id: existingMaterial?.id,
+        name: title,
+        description,
+        category,
+        subtype: materialName || undefined,
+        imageUrls,
+        quantity: Number(quantity),
+        unit,
+        pricePerUnit: Number(price),
+        minimumOrder: Number(minimumOrder) || 1,
+        city,
+        pickupAddress: location,
+        availableHours,
+        generatedAt: fromDateTimeLocalString(generatedAtStr),
+        conditionNote: condition,
+        intendedUse,
+        analysis: "analyzedAt" in analysis ? analysis : undefined,
+        sellerReport: buildSellerReportSnapshot(),
+        sellerBlacklistChecklist: blacklistChecklist,
+        declaredFreeOfProhibitedMaterials: declaredFree,
+        declarationPolicyVersion: MOCK_REVISED_POLICY_CONFIG.policyVersion,
+        expectedVersion: existingMaterial?.version,
+      };
+      const saved =
+        isEditing && existingMaterial
+          ? await api.materials.update(existingMaterial.id, payload)
+          : await api.materials.createAndSubmit(payload, requestId.current);
+      requestId.current = "";
+      setDirty(false);
+      setNotice("Listing terkirim ke antrean peninjauan admin (tidak langsung tayang).");
+      router.push(`/seller/materials/${saved.id}`);
     } catch (error) {
-      if (error instanceof ConvexError && typeof error.data === "string") {
-        setSubmitError(error.data);
-      } else {
-        setServiceError(toServiceError(error));
-        setSubmitError("Listing belum terkirim. Periksa data lalu coba lagi.");
-      }
+      const normalized = toServiceError(error);
+      setServiceError(normalized);
+      setSubmitError(normalized.message || "Listing belum terkirim. Periksa data lalu coba lagi.");
     } finally {
       sending.current = false;
       setSaving(false);
@@ -1191,7 +1110,7 @@ function MaterialForm({
                     <input
                       name="generatedAt"
                       type="datetime-local"
-                      required={canSubmitMock}
+                      required={canSave}
                       value={generatedAtStr}
                       onChange={(e) => {
                         setGeneratedAtStr(e.target.value);
@@ -1590,7 +1509,7 @@ function MaterialForm({
                 <input
                   type="checkbox"
                   checked={declaredFree}
-                  required={canSubmitMock}
+                  required={canSave}
                   onChange={(e) => {
                     setDeclaredFree(e.target.checked);
                     setDirty(true);
@@ -1833,7 +1752,7 @@ function MaterialForm({
             {saving ? "Mengirim listing…" : "Kirim untuk ditinjau"}
           </button>
 
-          {canSubmitMock && (
+          {canSave && (
             <button
               type="button"
               disabled={saving}
@@ -1844,7 +1763,7 @@ function MaterialForm({
             </button>
           )}
 
-          {canSubmitMock && (
+          {canSave && (
             <button
               type="button"
               disabled={saving}

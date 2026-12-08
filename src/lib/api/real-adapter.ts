@@ -13,7 +13,7 @@ import {
   suitabilityRules,
   type RecordedMaterialReport,
 } from "../ai";
-import { categoryPlaceholderImages } from "../../mocks/fixtures";
+import { categoryPlaceholderImages } from "../utils/placeholders";
 import { evaluateRevisedPolicyOverlay } from "../policy/mock-revised-policy";
 import type { MaterialCategory, SellerCategory } from "../materials";
 import type {
@@ -401,7 +401,7 @@ function convexToFrontendDeliveryMethod(method: ConvexDeliveryMethod): DeliveryM
     case "kurir_lokal":
       return "local_courier";
     case "ekspedisi_antarkota":
-      return "same_day_local";
+      return "intercity_expedition";
   }
 }
 
@@ -409,10 +409,11 @@ function frontendToConvexDeliveryMethod(method: DeliveryMethod): ConvexDeliveryM
   switch (method) {
     case "pickup":
       return "pickup";
-    case "same_day_local":
+    case "intercity_expedition":
       return "ekspedisi_antarkota";
     case "local_courier":
     case "instant_local":
+    case "same_day_local":
       return "kurir_lokal";
   }
 }
@@ -462,7 +463,10 @@ function frontendToConvexOrderStatus(
   }
 }
 
-function convexToFrontendPaymentStatus(status: ConvexOrderStatus): PaymentStatus {
+function convexToFrontendPaymentStatus(
+  status: ConvexOrderStatus,
+  paidAt?: number,
+): PaymentStatus {
   switch (status) {
     case "dibuat":
       return "pending";
@@ -474,7 +478,7 @@ function convexToFrontendPaymentStatus(status: ConvexOrderStatus): PaymentStatus
     case "kedaluwarsa_bayar":
       return "expired";
     case "dibatalkan":
-      return "refunded";
+      return paidAt ? "refunded" : "failed";
   }
 }
 
@@ -638,6 +642,24 @@ function mapConvexListingToMaterialVM(row: {
   };
   rejectionReason?: string;
   revisionNotes?: string;
+  reviewNotes?: string;
+  safetyDecision?: "lolos_awal" | "tinjau_prioritas" | "diblokir";
+  flags?: string[];
+  liveSafety?: {
+    decision: "lolos_awal" | "tinjau_prioritas" | "diblokir";
+    flags: string[];
+    reasons: string[];
+  };
+  clientOnnxAnalysis?: {
+    modelVersion: string;
+    status: "completed" | "needs_review" | "error";
+    predictedCategory?: MaterialCategory;
+    confidence?: number;
+    scores?: { category: MaterialCategory; confidence: number }[];
+    provider?: "webgpu" | "wasm" | "gemini";
+    inferenceMs?: number;
+    analyzedAt: number;
+  };
   sellerCorrectedAi?: boolean;
   purchasable?: boolean;
 }): MaterialVM {
@@ -654,7 +676,7 @@ function mapConvexListingToMaterialVM(row: {
     reportId: row._id,
     reportedAt: new Date(createdAt).toISOString(),
   };
-  const intelligence = assessMaterialIntelligence({
+  const baseIntelligence = assessMaterialIntelligence({
     material: materialFromReports(
       {
         materialCategory: category,
@@ -665,6 +687,32 @@ function mapConvexListingToMaterialVM(row: {
     ),
     quantity: { value: Math.max(0.01, stockValue || row.quantity || 1), unit: row.unit || "kg" },
   });
+
+  const convexDecision = row.liveSafety?.decision ?? row.safetyDecision;
+  const intelligence = convexDecision
+    ? {
+        ...baseIntelligence,
+        manualReviewRequired: convexDecision !== "lolos_awal",
+        safety: {
+          ...baseIntelligence.safety,
+          status:
+            convexDecision === "diblokir"
+              ? ("blocked" as const)
+              : convexDecision === "tinjau_prioritas"
+                ? ("needs_review" as const)
+                : ("no_known_policy_trigger" as const),
+          triggers:
+            row.liveSafety?.reasons.length
+              ? row.liveSafety.reasons.map((message, idx) => ({
+                  rule: `convex_${row.liveSafety?.flags[idx] ?? idx}`,
+                  status: convexDecision === "diblokir" ? ("blocked" as const) : ("needs_review" as const),
+                  message,
+                  evidence: [provenance],
+                }))
+              : baseIntelligence.safety.triggers,
+        },
+      }
+    : baseIntelligence;
 
   const declared = row.declaredFreeOfProhibited ?? status === "published";
   const effectiveBlacklistChecklist: RevisedBlacklistChecklist | undefined =
@@ -693,7 +741,8 @@ function mapConvexListingToMaterialVM(row: {
   const resolvedCharacteristics =
     category === "organic"
       ? "perishable"
-      : policyOverlay.characteristics === "unknown" && status === "published"
+      : policyOverlay.characteristics === "unknown" &&
+          (status === "published" || convexDecision === "lolos_awal")
         ? "dry_durable"
         : policyOverlay.characteristics;
 
@@ -715,6 +764,40 @@ function mapConvexListingToMaterialVM(row: {
     row.purchasable !== undefined
       ? row.purchasable
       : status === "published" && stockValue > 0 && notExpired;
+
+  const mappedOverlayStatus =
+    convexDecision === "diblokir"
+      ? ("blocked" as const)
+      : convexDecision === "lolos_awal" && declared
+        ? ("eligible" as const)
+        : status === "published" && declared && policyOverlay.status === "needs_review"
+          ? ("eligible" as const)
+          : policyOverlay.status;
+
+  const mappedAnalysis = row.clientOnnxAnalysis
+    ? row.clientOnnxAnalysis.status === "error"
+      ? {
+          modelVersion: row.clientOnnxAnalysis.modelVersion as "material-classifier-five-v2",
+          status: "error" as const,
+          code: "model_unavailable" as const,
+          analyzedAt: row.clientOnnxAnalysis.analyzedAt,
+        }
+      : row.clientOnnxAnalysis.predictedCategory &&
+          row.clientOnnxAnalysis.confidence !== undefined &&
+          row.clientOnnxAnalysis.scores
+        ? {
+            modelVersion: row.clientOnnxAnalysis.modelVersion as "material-classifier-five-v2",
+            status: row.clientOnnxAnalysis.status,
+            predictedCategory: row.clientOnnxAnalysis.predictedCategory,
+            confidence: row.clientOnnxAnalysis.confidence,
+            scores: row.clientOnnxAnalysis.scores,
+            provider:
+              row.clientOnnxAnalysis.provider === "webgpu" ? ("webgpu" as const) : ("wasm" as const),
+            inferenceMs: row.clientOnnxAnalysis.inferenceMs ?? 0,
+            analyzedAt: row.clientOnnxAnalysis.analyzedAt,
+          }
+        : undefined
+    : undefined;
 
   return {
     id: row._id,
@@ -746,9 +829,7 @@ function mapConvexListingToMaterialVM(row: {
     policyOverlay: {
       ...policyOverlay,
       characteristics: resolvedCharacteristics,
-      ...(status === "published" && declared && policyOverlay.status === "needs_review"
-        ? { status: "eligible" as const }
-        : {}),
+      status: mappedOverlayStatus,
     },
     expiresAt: row.expiresAt ?? null,
     createdAt,
@@ -757,8 +838,9 @@ function mapConvexListingToMaterialVM(row: {
       row.conditionNote ??
       [row.condition, row.cleanliness].filter(Boolean).join(", ") ??
       "Kondisi terverifikasi",
+    analysis: mappedAnalysis,
     sellerCorrected: row.sellerCorrectedAi ?? null,
-    adminNote: row.revisionNotes,
+    adminNote: row.reviewNotes ?? row.revisionNotes,
     rejectionReason: row.rejectionReason,
     approvedPolicyVersion: status === "published" ? policyOverlay.version : undefined,
     intelligence,
@@ -812,7 +894,7 @@ function mapConvexOrderToVM(row: {
 }): OrderVM {
   const category = convexToFrontendCategory(row.categorySnapshot);
   const status = convexToFrontendOrderStatus(row.status, row.cancelledBy);
-  const paymentStatus = convexToFrontendPaymentStatus(row.status);
+  const paymentStatus = convexToFrontendPaymentStatus(row.status, row.paidAt);
   const deliveryMethod = convexToFrontendDeliveryMethod(row.deliveryMethod);
 
   const timeline: OrderTimelineEvent[] = [
@@ -872,6 +954,7 @@ function mapConvexOrderToVM(row: {
     id: row._id,
     sellerId: row.sellerId,
     sellerName,
+    sellerWhatsapp: row.sellerInfo?.whatsapp ?? null,
     buyerId: row.buyerId,
     buyerName: row.buyerInfo?.name ?? "Pembeli SABER",
     buyerPhone: row.buyerInfo?.whatsapp ?? "Terbuka setelah pembayaran",
@@ -986,35 +1069,63 @@ async function uploadDataUrlImagesToConvex(
   const photoUrls: string[] = [];
 
   for (const url of imageUrls.slice(0, 4)) {
-    if (!url.startsWith("data:image/")) {
-      photoUrls.push(url);
+    if (url.startsWith("data:image/svg+xml")) {
       continue;
     }
-    try {
-      const response = await fetch(url);
-      const blob = await response.blob();
-      const { uploadUrl } = await client.mutation(api.files.generateUploadUrl, {
-        sessionToken,
-      });
-      const uploadRes = await fetch(uploadUrl, {
-        method: "POST",
-        headers: { "Content-Type": blob.type || "image/jpeg" },
-        body: blob,
-      });
-      if (uploadRes.ok) {
-        const json = (await uploadRes.json()) as { storageId?: string };
-        if (json.storageId) {
-          photoIds.push(json.storageId as Id<"_storage">);
-          continue;
-        }
+    if (!url.startsWith("data:image/")) {
+      if (url.startsWith("https://")) {
+        photoUrls.push(url);
       }
-      // Fallback: avoid storing massive base64 inside Convex doc if upload failed
-    } catch {
-      // Ignore individual upload errors and continue
+      continue;
     }
+    const response = await fetch(url);
+    const blob = await response.blob();
+    const { uploadUrl } = await client
+      .mutation(api.files.generateUploadUrl, { sessionToken })
+      .catch(wrapConvexError);
+    const uploadRes = await fetch(uploadUrl, {
+      method: "POST",
+      headers: { "Content-Type": blob.type || "image/jpeg" },
+      body: blob,
+    });
+    if (!uploadRes.ok) {
+      throw new AppServiceError(
+        "UNAVAILABLE",
+        "Gagal mengunggah foto bahan ke storage server. Coba unggah ulang.",
+      );
+    }
+    const json = (await uploadRes.json()) as { storageId?: string };
+    if (!json.storageId) {
+      throw new AppServiceError(
+        "UNAVAILABLE",
+        "Respons storage foto tidak valid. Coba unggah ulang.",
+      );
+    }
+    photoIds.push(json.storageId as Id<"_storage">);
   }
 
   return { photoIds, photoUrls };
+}
+
+function toConvexClientOnnxAnalysis(analysis: MaterialDraftInput["analysis"]) {
+  if (!analysis || !("analyzedAt" in analysis)) return undefined;
+  if (analysis.status === "error") {
+    return {
+      modelVersion: analysis.modelVersion,
+      status: "error" as const,
+      analyzedAt: analysis.analyzedAt,
+    };
+  }
+  return {
+    modelVersion: analysis.modelVersion,
+    status: analysis.status,
+    predictedCategory: analysis.predictedCategory,
+    confidence: analysis.confidence,
+    scores: analysis.scores,
+    provider: analysis.provider,
+    inferenceMs: analysis.inferenceMs,
+    analyzedAt: analysis.analyzedAt,
+  };
 }
 
 function readCartEntries(userId: string): StoredCartEntry[] {
@@ -1107,35 +1218,37 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
       return { groups: [], totalItems: 0, totalAmount: 0 };
     }
 
-    const hydratedItems: CartItemVM[] = [];
-    for (const entry of entries) {
-      try {
-        const detail = await client.query(api.listings.getPublicDetail, {
-          listingId: entry.materialId as Id<"listings">,
-        });
-        if (!detail) continue;
-        const material = mapConvexListingToMaterialVM(detail);
-        hydratedItems.push({
-          id: entry.id,
-          materialId: material.id,
-          sellerId: material.sellerId,
-          sellerName: material.sellerName,
-          materialName: material.name,
-          category: material.category,
-          imageUrl: material.imageUrls[0] ?? categoryPlaceholderImages[material.category],
-          quantity: entry.quantity,
-          unit: material.unit,
-          pricePerUnit: material.pricePerUnit,
-          minimumOrder: material.minimumOrder,
-          availableStock: material.quantity,
-          city: material.city,
-          status: material.status,
-          expiresAt: material.expiresAt,
-        });
-      } catch {
-        // Skip invalid/deleted listings from cart
-      }
-    }
+    const settled = await Promise.all(
+      entries.map(async (entry): Promise<CartItemVM | null> => {
+        try {
+          const detail = await client.query(api.listings.getPublicDetail, {
+            listingId: entry.materialId as Id<"listings">,
+          });
+          if (!detail) return null;
+          const material = mapConvexListingToMaterialVM(detail);
+          return {
+            id: entry.id,
+            materialId: material.id,
+            sellerId: material.sellerId,
+            sellerName: material.sellerName,
+            materialName: material.name,
+            category: material.category,
+            imageUrl: material.imageUrls[0] ?? categoryPlaceholderImages[material.category],
+            quantity: entry.quantity,
+            unit: material.unit,
+            pricePerUnit: material.pricePerUnit,
+            minimumOrder: material.minimumOrder,
+            availableStock: material.quantity,
+            city: material.city,
+            status: material.status,
+            expiresAt: material.expiresAt,
+          };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const hydratedItems = settled.filter((item): item is CartItemVM => item !== null);
 
     const bySeller = new Map<string, CartItemVM[]>();
     for (const item of hydratedItems) {
@@ -1234,6 +1347,10 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             clearRealSessionStorage();
             return null;
           }
+          writeSessionOnly(
+            SELLER_VERIFIED_USER_KEY,
+            res.sellerSessionVerified ? res.user._id : null,
+          );
           return mapConvexUserToVM(res.user, res.sellerProfile);
         } catch {
           return null;
@@ -1395,6 +1512,8 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             newPassword: input.newPassword,
           })
           .catch(wrapConvexError);
+        clearRealSessionStorage();
+        notifyUser(null);
         return res;
       },
       async changePassword(currentPassword, newPassword) {
@@ -1429,8 +1548,8 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           })
           .catch(wrapConvexError);
         setAuthNotice(null);
-        const mapped = mapConvexUserToVM(res.user, null);
-        if (token) notifyUser(mapped);
+        const mapped = res.user ? mapConvexUserToVM(res.user, res.sellerProfile ?? null) : null;
+        if (token && mapped) notifyUser(mapped);
         else notifyChange();
         return { verified: res.verified, user: mapped };
       },
@@ -1440,10 +1559,14 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           .mutation(api.auth.verifyEmailByToken, { token: verifyToken })
           .catch(wrapConvexError);
         setAuthNotice(null);
-        const mapped = mapConvexUserToVM(res.user, null);
-        if (getStoredRealSessionToken()) notifyUser(mapped);
-        else notifyChange();
-        return { verified: res.verified, user: mapped };
+        const token = getStoredRealSessionToken();
+        if (token) {
+          const refreshed = await this.me();
+          if (refreshed) notifyUser(refreshed);
+          return { verified: res.verified, user: refreshed };
+        }
+        notifyChange();
+        return { verified: res.verified, user: null };
       },
       async resendVerificationEmail(email) {
         const client = requireClient("auth.resendVerificationEmail");
@@ -1537,7 +1660,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             buyerInterests: patch.materialInterests?.map(frontendToConvexCategory),
           })
           .catch(wrapConvexError);
-        const mapped = mapConvexUserToVM(updated, null);
+        const mapped = mapConvexUserToVM(updated, updated.sellerProfile ?? null);
         notifyUser(mapped);
         return mapped;
       },
@@ -1797,6 +1920,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             generatedAt: input.generatedAt ?? undefined,
             blacklistChecklist: mapFrontendBlacklistToConvex(input.sellerBlacklistChecklist),
             declaredFreeOfProhibited: input.declaredFreeOfProhibitedMaterials,
+            clientOnnxAnalysis: toConvexClientOnnxAnalysis(input.analysis),
           })
           .catch(wrapConvexError);
         notifyChange();
@@ -1814,7 +1938,6 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           .mutation(api.listings.submitDraft, {
             sessionToken: token,
             listingId: id as Id<"listings">,
-            declaredFreeOfProhibited: true,
           })
           .catch(wrapConvexError);
         notifyChange();
@@ -1851,12 +1974,11 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             city: input.city,
             pickupAddress: input.pickupAddress,
             photoIds,
-            photoUrls: photoIds.length === 0 && photoUrls.length === 0
-              ? [categoryPlaceholderImages[input.category === "unknown" ? "textile" : input.category]]
-              : photoUrls,
+            photoUrls,
             generatedAt: input.generatedAt ?? undefined,
             blacklistChecklist: mapFrontendBlacklistToConvex(input.sellerBlacklistChecklist),
             declaredFreeOfProhibited: input.declaredFreeOfProhibitedMaterials,
+            clientOnnxAnalysis: toConvexClientOnnxAnalysis(input.analysis),
           })
           .catch(wrapConvexError);
         notifyChange();
@@ -2176,23 +2298,8 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             reason: opt.reason ?? undefined,
             scheduleHint: opt.estimatedEta,
           }));
-        } catch {
-          return [
-            {
-              method: "pickup",
-              label: "Ambil Langsung (Pickup)",
-              allowed: true,
-              fee: 0,
-              scheduleHint: "Sesuai jam operasional penjual",
-            },
-            {
-              method: "local_courier",
-              label: "Kurir Lokal Satu Kota",
-              allowed: true,
-              fee: 12_000,
-              scheduleHint: "Pengantaran 1 hari kerja",
-            },
-          ];
+        } catch (err) {
+          wrapConvexError(err);
         }
       },
       async listPaymentMethods(): Promise<PaymentMethodVM[]> {
@@ -2207,6 +2314,12 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         const draft = drafts[input.checkoutId];
         if (!draft || draft.items.length === 0) {
           throw new AppServiceError("NOT_FOUND", "Draf checkout tidak ditemukan atau sudah diproses.");
+        }
+        if (draft.items.length > 1) {
+          throw new AppServiceError(
+            "VALIDATION",
+            "Checkout Mode Real memproses 1 jenis bahan per pesanan agar pembayaran dan pengembalian stok atomik. Silakan checkout item satu per satu.",
+          );
         }
 
         const buyerCity = user.city || draft.city || "Surabaya";
@@ -2227,27 +2340,14 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           })
           .catch(wrapConvexError);
 
-        // Process any additional items from same seller as separate orders
-        for (let i = 1; i < draft.items.length; i += 1) {
-          const item = draft.items[i];
-          await client
-            .mutation(api.orders.createOrder, {
-              sessionToken: token,
-              requestId: `${input.requestId}-${i}`,
-              listingId: item.materialId as Id<"listings">,
-              qty: item.quantity,
-              deliveryMethod: frontendToConvexDeliveryMethod(input.deliveryMethod),
-              buyerProvince,
-              buyerCity,
-              shippingAddress: input.deliveryAddress,
-              notes: input.pickupSchedule,
-            })
-            .catch(() => {});
+        if ("ok" in created && created.ok === false) {
+          throw new AppServiceError("CONFLICT", created.message);
         }
 
-        // Remove ordered items from local cart
-        const orderedIds = new Set(draft.items.map((item) => item.materialId));
-        const remaining = readCartEntries(user.id).filter((e) => !orderedIds.has(e.materialId));
+        // Remove only the successfully ordered item from local cart
+        const remaining = readCartEntries(user.id).filter(
+          (e) => e.materialId !== firstItem.materialId,
+        );
         writeCartEntries(user.id, remaining);
         delete drafts[input.checkoutId];
         writeCheckoutDrafts(user.id, drafts);
@@ -2265,13 +2365,16 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
       async simulatePayment(orderId: string): Promise<OrderVM> {
         const client = requireClient("orders.simulatePayment");
         const token = requireToken();
-        await client
+        const payRes = await client
           .mutation(api.orders.simulatePay, {
             sessionToken: token,
             orderId: orderId as Id<"orders">,
           })
           .catch(wrapConvexError);
         notifyChange();
+        if ("ok" in payRes && payRes.ok === false) {
+          throw new AppServiceError("CONFLICT", payRes.message);
+        }
         const detail = await client
           .query(api.orders.getOrderDetail, {
             sessionToken: token,
@@ -2329,7 +2432,17 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         return { items, nextCursor: null, total: items.length };
       },
       async getSellerOrder(orderId: string): Promise<OrderVM | null> {
-        return this.getBuyerOrder(orderId);
+        const client = requireClient("orders.getSellerOrder");
+        const { token, user } = await requireCurrentUser(client);
+        const detail = await client
+          .query(api.orders.getOrderDetail, {
+            sessionToken: token,
+            orderId: orderId as Id<"orders">,
+          })
+          .catch(() => null);
+        if (!detail) return null;
+        if (detail.sellerId !== user.id && user.role !== "admin") return null;
+        return mapConvexOrderToVM(detail);
       },
       async accept(orderId: string): Promise<OrderVM> {
         return this.markPreparing(orderId);
@@ -2597,14 +2710,11 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         );
 
         return {
-          sellerCount: users.filter((u) => u.role === "seller").length,
-          buyerCount: users.filter((u) => u.role === "buyer").length,
+          sellerCount: dash.counts.sellerCount ?? users.filter((u) => u.role === "seller").length,
+          buyerCount: dash.counts.buyerCount ?? users.filter((u) => u.role === "buyer").length,
           pendingCount: dash.counts.pendingVerification,
           publishedCount: dash.counts.activeListings,
-          rejectedCount: Math.max(
-            0,
-            dash.counts.totalListings - dash.counts.activeListings - dash.counts.pendingVerification,
-          ),
+          rejectedCount: dash.counts.rejectedListings ?? 0,
           openReportsCount: dash.counts.openReports,
           impact: {
             completedOrderCount: impactRes.summary.completedOrdersCount,
@@ -2657,6 +2767,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         return mapConvexListingToMaterialVM({
           ...res.listing,
           resolvedPhotoUrls: res.resolvedPhotoUrls,
+          liveSafety: res.liveSafety,
           seller: {
             sellerId: res.listing.sellerId,
             businessName: res.sellerProfile?.businessName ?? res.seller?.name ?? "UMKM SABER",
@@ -2666,12 +2777,23 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         });
       },
       async saveReviewEvidence(input): Promise<MaterialVM> {
-        const current = await this.getMaterialReview(input.materialId);
-        if (!current) throw new AppServiceError("NOT_FOUND", "Material tidak ditemukan.");
+        const client = requireClient("admin.saveReviewEvidence");
+        const token = requireToken();
+        await client
+          .mutation(api.admin.saveReviewNotes, {
+            sessionToken: token,
+            listingId: input.materialId as Id<"listings">,
+            blacklistChecklist: mapFrontendBlacklistToConvex(input.blacklistChecklist),
+            reviewNotes: input.notes,
+          })
+          .catch(wrapConvexError);
+        notifyChange();
+        const updated = await this.getMaterialReview(input.materialId);
+        if (!updated) throw new AppServiceError("NOT_FOUND", "Material tidak ditemukan.");
         return {
-          ...current,
+          ...updated,
           reviewerBlacklistChecklist: input.blacklistChecklist,
-          adminNote: input.notes,
+          adminNote: input.notes ?? updated.adminNote,
         };
       },
       async approveMaterial(input): Promise<MaterialVM> {

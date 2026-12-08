@@ -3,7 +3,12 @@ import type { MaterialCategory, SellerCategory } from "../lib/materials";
 
 export type Role = "seller" | "buyer" | "admin";
 export type Category = SellerCategory;
-export type DeliveryMethod = "pickup" | "local_courier" | "instant_local" | "same_day_local";
+export type DeliveryMethod =
+  | "pickup"
+  | "local_courier"
+  | "instant_local"
+  | "same_day_local"
+  | "intercity_expedition";
 export type MaterialCharacteristics = "perishable" | "dry_durable" | "prohibited" | "unknown";
 export type ImpactPeriod = "all" | "7d" | "30d";
 export type BlacklistKey =
@@ -275,6 +280,7 @@ export type OrderVM = {
   id: string;
   sellerId: string;
   sellerName: string;
+  sellerWhatsapp?: string | null;
   buyerId: string;
   buyerName: string;
   buyerPhone: string;

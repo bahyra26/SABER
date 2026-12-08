@@ -1,18 +1,47 @@
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { AUTO_COMPLETE_READY_MS, DAY_MS } from "./lib/rules";
+import { restoreStockForOrder } from "./orders";
+
+const BATCH_SIZE = 100;
+const CLEANUP_BATCH_SIZE = 200;
+
+export const expireSingleListing = internalMutation({
+  args: {
+    listingId: v.id("listings"),
+  },
+  handler: async (ctx, args) => {
+    const listing = await ctx.db.get("listings", args.listingId);
+    const now = Date.now();
+    if (
+      !listing ||
+      listing.status !== "terbit" ||
+      listing.expiresAt === undefined ||
+      listing.expiresAt > now
+    ) {
+      return { expired: false };
+    }
+    await ctx.db.patch("listings", listing._id, {
+      status: "kedaluwarsa",
+      updatedAt: now,
+    });
+    return { expired: true };
+  },
+});
 
 export const expireOverdueListings = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    const published = await ctx.db
+    const overdue = await ctx.db
       .query("listings")
-      .withIndex("by_status", (q) => q.eq("status", "terbit"))
-      .collect();
+      .withIndex("by_expiresAt", (q) => q.lte("expiresAt", now))
+      .take(BATCH_SIZE);
 
     let expiredCount = 0;
-    for (const listing of published) {
-      if (listing.expiresAt !== undefined && listing.expiresAt <= now) {
+    for (const listing of overdue) {
+      if (listing.status === "terbit") {
         await ctx.db.patch("listings", listing._id, {
           status: "kedaluwarsa",
           updatedAt: now,
@@ -20,6 +49,11 @@ export const expireOverdueListings = internalMutation({
         expiredCount += 1;
       }
     }
+
+    if (overdue.length === BATCH_SIZE && expiredCount > 0) {
+      await ctx.scheduler.runAfter(0, internal.maintenance.expireOverdueListings, {});
+    }
+
     return { expiredCount, checkedAt: now };
   },
 });
@@ -35,7 +69,7 @@ export const sweepOverdueOrders = internalMutation({
     const unpaid = await ctx.db
       .query("orders")
       .withIndex("by_status", (q) => q.eq("status", "dibuat"))
-      .collect();
+      .take(BATCH_SIZE);
 
     for (const order of unpaid) {
       if (order.paymentExpiresAt <= now) {
@@ -45,16 +79,7 @@ export const sweepOverdueOrders = internalMutation({
           cancelledBy: "system",
           cancelReason: "Batas waktu pembayaran berakhir otomatis.",
         });
-        const listing = await ctx.db.get("listings", order.listingId);
-        if (listing) {
-          const nextStock = listing.stock + order.qty;
-          const notExpired = !listing.expiresAt || listing.expiresAt > now;
-          await ctx.db.patch("listings", listing._id, {
-            stock: nextStock,
-            status: listing.status === "habis" && notExpired ? "terbit" : listing.status,
-            updatedAt: now,
-          });
-        }
+        await restoreStockForOrder(ctx, order);
         expiredPayments += 1;
       }
     }
@@ -63,7 +88,7 @@ export const sweepOverdueOrders = internalMutation({
     const ready = await ctx.db
       .query("orders")
       .withIndex("by_status", (q) => q.eq("status", "siap"))
-      .collect();
+      .take(BATCH_SIZE);
 
     for (const order of ready) {
       if (order.readyAt && now - order.readyAt >= AUTO_COMPLETE_READY_MS) {
@@ -75,6 +100,13 @@ export const sweepOverdueOrders = internalMutation({
       }
     }
 
+    if (
+      (unpaid.length === BATCH_SIZE && expiredPayments > 0) ||
+      (ready.length === BATCH_SIZE && autoCompleted > 0)
+    ) {
+      await ctx.scheduler.runAfter(0, internal.maintenance.sweepOverdueOrders, {});
+    }
+
     return { expiredPayments, autoCompleted, checkedAt: now };
   },
 });
@@ -83,35 +115,52 @@ export const cleanupExpiredSessions = internalMutation({
   args: {},
   handler: async (ctx) => {
     const cutoff = Date.now() - DAY_MS;
-    const oldSessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
-      .take(200);
+    const [oldSessions, oldVerifications, oldResets, oldAiUsage] = await Promise.all([
+      ctx.db
+        .query("sessions")
+        .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
+        .take(CLEANUP_BATCH_SIZE),
+      ctx.db
+        .query("emailVerifications")
+        .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
+        .take(CLEANUP_BATCH_SIZE),
+      ctx.db
+        .query("passwordResets")
+        .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
+        .take(CLEANUP_BATCH_SIZE),
+      ctx.db
+        .query("aiUsage")
+        .withIndex("by_windowStart", (q) => q.lt("windowStart", cutoff))
+        .take(CLEANUP_BATCH_SIZE),
+    ]);
 
     for (const s of oldSessions) {
       await ctx.db.delete("sessions", s._id);
     }
-
-    const oldVerifications = await ctx.db
-      .query("emailVerifications")
-      .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
-      .take(200);
     for (const row of oldVerifications) {
       await ctx.db.delete("emailVerifications", row._id);
     }
-
-    const oldResets = await ctx.db
-      .query("passwordResets")
-      .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
-      .take(200);
     for (const row of oldResets) {
       await ctx.db.delete("passwordResets", row._id);
+    }
+    for (const row of oldAiUsage) {
+      await ctx.db.delete("aiUsage", row._id);
+    }
+
+    if (
+      oldSessions.length === CLEANUP_BATCH_SIZE ||
+      oldVerifications.length === CLEANUP_BATCH_SIZE ||
+      oldResets.length === CLEANUP_BATCH_SIZE ||
+      oldAiUsage.length === CLEANUP_BATCH_SIZE
+    ) {
+      await ctx.scheduler.runAfter(0, internal.maintenance.cleanupExpiredSessions, {});
     }
 
     return {
       deletedSessions: oldSessions.length,
       deletedVerifications: oldVerifications.length,
       deletedPasswordResets: oldResets.length,
+      deletedAiUsage: oldAiUsage.length,
     };
   },
 });
@@ -119,7 +168,7 @@ export const cleanupExpiredSessions = internalMutation({
 export const cleanupE2eTestAccounts = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const users = await ctx.db.query("users").collect();
+    const users = await ctx.db.query("users").take(500);
     const e2eUsers = users.filter(
       (u) => u.email.startsWith("e2e.saber.") && u.email.endsWith("@example.com"),
     );
@@ -128,45 +177,65 @@ export const cleanupE2eTestAccounts = internalMutation({
     let deletedOrders = 0;
     let deletedSessions = 0;
     let deletedVerifications = 0;
-    const now = Date.now();
 
     for (const user of e2eUsers) {
-      const orders = await ctx.db
-        .query("orders")
-        .withIndex("by_buyer", (q) => q.eq("buyerId", user._id))
-        .collect();
+      const [orders, sessions, verifs, resets, favs, reports, usage, profile] =
+        await Promise.all([
+          ctx.db
+            .query("orders")
+            .withIndex("by_buyer", (q) => q.eq("buyerId", user._id))
+            .take(200),
+          ctx.db
+            .query("sessions")
+            .withIndex("by_user", (q) => q.eq("userId", user._id))
+            .take(200),
+          ctx.db
+            .query("emailVerifications")
+            .withIndex("by_user", (q) => q.eq("userId", user._id))
+            .take(200),
+          ctx.db
+            .query("passwordResets")
+            .withIndex("by_user", (q) => q.eq("userId", user._id))
+            .take(200),
+          ctx.db
+            .query("favorites")
+            .withIndex("by_user", (q) => q.eq("userId", user._id))
+            .take(200),
+          ctx.db
+            .query("reports")
+            .withIndex("by_reporter", (q) => q.eq("reporterId", user._id))
+            .take(200),
+          ctx.db
+            .query("aiUsage")
+            .withIndex("by_user_window", (q) => q.eq("userId", user._id))
+            .take(200),
+          ctx.db
+            .query("sellerProfiles")
+            .withIndex("by_user", (q) => q.eq("userId", user._id))
+            .unique(),
+        ]);
+
       for (const order of orders) {
-        if (!["dibatalkan", "kedaluwarsa_bayar"].includes(order.status)) {
-          const listing = await ctx.db.get("listings", order.listingId);
-          if (listing) {
-            await ctx.db.patch("listings", listing._id, {
-              stock: listing.stock + order.qty,
-              status: listing.status === "habis" ? "terbit" : listing.status,
-              updatedAt: now,
-            });
-          }
+        if (!["selesai", "dibatalkan", "kedaluwarsa_bayar"].includes(order.status)) {
+          await restoreStockForOrder(ctx, order);
         }
         await ctx.db.delete("orders", order._id);
         deletedOrders += 1;
       }
 
-      const sessions = await ctx.db
-        .query("sessions")
-        .withIndex("by_user", (q) => q.eq("userId", user._id))
-        .collect();
       for (const s of sessions) {
         await ctx.db.delete("sessions", s._id);
         deletedSessions += 1;
       }
-
-      const verifs = await ctx.db
-        .query("emailVerifications")
-        .withIndex("by_user", (q) => q.eq("userId", user._id))
-        .collect();
-      for (const v of verifs) {
-        await ctx.db.delete("emailVerifications", v._id);
+      for (const row of verifs) {
+        await ctx.db.delete("emailVerifications", row._id);
         deletedVerifications += 1;
       }
+      for (const row of resets) await ctx.db.delete("passwordResets", row._id);
+      for (const row of favs) await ctx.db.delete("favorites", row._id);
+      for (const row of reports) await ctx.db.delete("reports", row._id);
+      for (const row of usage) await ctx.db.delete("aiUsage", row._id);
+      if (profile) await ctx.db.delete("sellerProfiles", profile._id);
 
       await ctx.db.delete("users", user._id);
       deletedUsers += 1;

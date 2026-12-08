@@ -1,40 +1,41 @@
-import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { ConvexError, v } from "convex/values";
+import { mutation } from "./_generated/server";
+import { HOUR_MS } from "./lib/rules";
 import { requireAuth } from "./lib/security";
+
+const MAX_UPLOADS_PER_HOUR = 30;
 
 export const generateUploadUrl = mutation({
   args: {
     sessionToken: v.string(),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.sessionToken);
+    const { user } = await requireAuth(ctx, args.sessionToken);
+    if (user.role !== "admin") {
+      const windowStart = Math.floor(Date.now() / HOUR_MS) * HOUR_MS + 1; // offset +1ms to separate upload quota from AI quota
+      const existing = await ctx.db
+        .query("aiUsage")
+        .withIndex("by_user_window", (q) =>
+          q.eq("userId", user._id).eq("windowStart", windowStart),
+        )
+        .unique();
+      const count = existing?.count ?? 0;
+      if (count >= MAX_UPLOADS_PER_HOUR) {
+        throw new ConvexError(
+          `Batas unggah foto (${MAX_UPLOADS_PER_HOUR}x/jam) tercapai. Coba lagi sebentar.`,
+        );
+      }
+      if (existing) {
+        await ctx.db.patch("aiUsage", existing._id, { count: count + 1 });
+      } else {
+        await ctx.db.insert("aiUsage", {
+          userId: user._id,
+          windowStart,
+          count: 1,
+        });
+      }
+    }
     const uploadUrl = await ctx.storage.generateUploadUrl();
     return { uploadUrl };
-  },
-});
-
-export const getFileUrl = query({
-  args: {
-    storageId: v.id("_storage"),
-  },
-  handler: async (ctx, args) => {
-    const url = await ctx.storage.getUrl(args.storageId);
-    return { storageId: args.storageId, url };
-  },
-});
-
-export const getFileUrls = query({
-  args: {
-    storageIds: v.array(v.id("_storage")),
-  },
-  handler: async (ctx, args) => {
-    const limited = args.storageIds.slice(0, 12);
-    const urls = await Promise.all(
-      limited.map(async (id) => ({
-        storageId: id,
-        url: await ctx.storage.getUrl(id),
-      })),
-    );
-    return urls;
   },
 });

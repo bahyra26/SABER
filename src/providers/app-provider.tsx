@@ -12,23 +12,23 @@ import {
   type ReactNode,
 } from "react";
 import type { AppApi, DataMode } from "@/lib/api/contracts";
-import { createMockApi } from "@/lib/api/mock-adapter";
 import {
   createRealApi,
   getStoredRealSellerVerifiedUserId,
 } from "@/lib/api/real-adapter";
 import { roleLabels } from "@/lib/utils/format";
-import {
-  createInitialMockStore,
-  fromPersistedSnapshot,
-  toPersistedSnapshot,
-  type MockStoreState,
-  type PersistedMockSnapshot,
-} from "@/mocks/store";
+import type { MockStoreState, PersistedMockSnapshot } from "@/mocks/store";
 import type { UserVM } from "@/types/domain";
 
 const STORAGE_KEY = "saber.dev.mock.v2";
 const MODE_KEY = "saber.dev.mode.v1";
+
+type MockModuleBundle = {
+  createMockApi: typeof import("@/lib/api/mock-adapter").createMockApi;
+  createInitialMockStore: typeof import("@/mocks/store").createInitialMockStore;
+  fromPersistedSnapshot: typeof import("@/mocks/store").fromPersistedSnapshot;
+  toPersistedSnapshot: typeof import("@/mocks/store").toPersistedSnapshot;
+};
 
 type AppContextValue = {
   canUseMock: boolean;
@@ -61,7 +61,8 @@ export function AppProvider({
       ? "mock"
       : "real";
 
-  const [store, setStore] = useState<MockStoreState>(() => createInitialMockStore());
+  const [mockModules, setMockModules] = useState<MockModuleBundle | null>(null);
+  const [store, setStore] = useState<MockStoreState | null>(null);
   const [mode, setModeState] = useState<DataMode>(defaultMode);
   const [mockHydrated, setMockHydrated] = useState(!canUseMock);
   const [realHydrated, setRealHydrated] = useState(!hasConvexBackend);
@@ -71,49 +72,67 @@ export function AppProvider({
   const [realRefreshTick, setRealRefreshTick] = useState(0);
 
   const persistSnapshot = useCallback(
-    (targetStore: MockStoreState) => {
-      if (!canUseMock || typeof window === "undefined") return;
+    (targetStore: MockStoreState | null) => {
+      if (!canUseMock || !targetStore || !mockModules || typeof window === "undefined") return;
       try {
-        const snap = toPersistedSnapshot(targetStore);
+        const snap = mockModules.toPersistedSnapshot(targetStore);
         window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
       } catch {
         // Ignore storage quota issues in restricted browser contexts.
       }
     },
-    [canUseMock],
+    [canUseMock, mockModules],
   );
 
   const bumpRevision = useCallback(() => {
     persistSnapshot(store);
     setRevision((n) => n + 1);
-    setRealRefreshTick((n) => n + 1);
   }, [persistSnapshot, store]);
 
   useEffect(() => {
     if (!canUseMock || typeof window === "undefined") return;
     let cancelled = false;
-    queueMicrotask(() => {
-      if (cancelled) return;
+    void (async () => {
       try {
+        const [adapterMod, storeMod] = await Promise.all([
+          import("@/lib/api/mock-adapter"),
+          import("@/mocks/store"),
+        ]);
+        if (cancelled) return;
+        setMockModules({
+          createMockApi: adapterMod.createMockApi,
+          createInitialMockStore: storeMod.createInitialMockStore,
+          fromPersistedSnapshot: storeMod.fromPersistedSnapshot,
+          toPersistedSnapshot: storeMod.toPersistedSnapshot,
+        });
         const savedMode = window.sessionStorage.getItem(MODE_KEY);
         if (savedMode === "real" || savedMode === "mock") {
           setModeState(savedMode);
         }
-        const raw = window.sessionStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as PersistedMockSnapshot;
-          if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.materials)) {
-            setStore(fromPersistedSnapshot(parsed));
+        try {
+          const raw = window.sessionStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as PersistedMockSnapshot;
+            if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.materials)) {
+              setStore(storeMod.fromPersistedSnapshot(parsed));
+            } else {
+              setStore(storeMod.createInitialMockStore(Date.now()));
+            }
+          } else {
+            setStore(storeMod.createInitialMockStore(Date.now()));
           }
-        } else {
-          setStore(createInitialMockStore(Date.now()));
+        } catch {
+          setStore(storeMod.createInitialMockStore(Date.now()));
         }
       } catch {
-        setStore(createInitialMockStore());
+        // Mock modules unavailable in restricted context.
+      } finally {
+        if (!cancelled) {
+          setRevision((n) => n + 1);
+          setMockHydrated(true);
+        }
       }
-      setRevision((n) => n + 1);
-      setMockHydrated(true);
-    });
+    })();
     return () => {
       cancelled = true;
     };
@@ -137,28 +156,28 @@ export function AppProvider({
   );
 
   const resetDemoData = useCallback(() => {
-    if (!canUseMock) return;
-    setStore(createInitialMockStore(Date.now()));
+    if (!canUseMock || !mockModules) return;
+    setStore(mockModules.createInitialMockStore(Date.now()));
     try {
       window.sessionStorage.removeItem(STORAGE_KEY);
     } catch {
       // Ignore storage failures.
     }
     setRevision((n) => n + 1);
-  }, [canUseMock]);
+  }, [canUseMock, mockModules]);
 
   const isMock = canUseMock && mode === "mock";
 
   const mockApi = useMemo(() => {
-    if (!canUseMock) return null;
-    return createMockApi({
+    if (!canUseMock || !store || !mockModules) return null;
+    return mockModules.createMockApi({
       store,
       onMutate: () => {
         persistSnapshot(store);
         setRevision((n) => n + 1);
       },
     });
-  }, [canUseMock, store, persistSnapshot]);
+  }, [canUseMock, store, mockModules, persistSnapshot]);
 
   const realApi = useMemo(
     () =>
@@ -170,7 +189,6 @@ export function AppProvider({
         },
         onMutate: () => {
           setRealSellerVerifiedUserId(getStoredRealSellerVerifiedUserId());
-          setRealRefreshTick((n) => n + 1);
           setRevision((n) => n + 1);
         },
       }),
@@ -205,7 +223,7 @@ export function AppProvider({
     void revision;
     if (!hydrated) return null;
     if (!isMock) return realSessionUser;
-    if (!store.currentUserId) return null;
+    if (!store || !store.currentUserId) return null;
     return store.users.find((u) => u.id === store.currentUserId) ?? null;
   }, [isMock, hydrated, revision, store, realSessionUser]);
 
@@ -215,7 +233,7 @@ export function AppProvider({
     if (!isMock) {
       return realSellerVerifiedUserId === sessionUser.id;
     }
-    return store.sellerSessionVerifiedForUserId === sessionUser.id;
+    return store?.sellerSessionVerifiedForUserId === sessionUser.id;
   }, [isMock, hydrated, revision, sessionUser, store, realSellerVerifiedUserId]);
 
   const value = useMemo<AppContextValue>(

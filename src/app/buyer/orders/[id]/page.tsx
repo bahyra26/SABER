@@ -164,7 +164,7 @@ function BuyerOrderDetailContent() {
             Konfirmasi Diterima
           </button>
         )}
-        {["pending_payment", "paid"].includes(order.status) && (
+        {order.status === "pending_payment" && (
           <button
             type="button"
             disabled={busy}
@@ -225,7 +225,12 @@ function BuyerOrderDetailContent() {
             )}
             {order.deliveryAddress && (
               <p>
-                <strong>Alamat Pengantaran:</strong> {order.deliveryAddress}
+                <strong>Alamat Pengantaran / Pickup:</strong> {order.deliveryAddress}
+              </p>
+            )}
+            {order.sellerWhatsapp && (
+              <p>
+                <strong>WhatsApp Penjual:</strong> {order.sellerWhatsapp}
               </p>
             )}
             {order.cancelReason && (

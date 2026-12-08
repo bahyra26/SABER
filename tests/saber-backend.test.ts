@@ -21,15 +21,23 @@ import {
 } from "../convex/lib/rules";
 import {
   constantTimeEqualHex,
+  escapeHtml,
   generateOtpCode,
   hashPassword,
+  sanitizeAvatarUrl,
   sha256Hex,
+  validateSafePhotoUrl,
   verifyPassword,
 } from "../convex/lib/security";
-import { analyzeMaterial, type AnalyzeMaterialOutput } from "../convex/ai";
-import { saveDraft, createAndSubmit } from "../convex/listings";
-import { saveAiResultOnListing } from "../convex/aiInternal";
+import { analyzeMaterial, generateUpcycling, type AnalyzeMaterialOutput, type GenerateUpcyclingOutput } from "../convex/ai";
+import { saveDraft, createAndSubmit, updateMine } from "../convex/listings";
+import { resolveUserAndRateLimit, saveAiResultOnListing } from "../convex/aiInternal";
 import { approveMaterial } from "../convex/admin";
+import { loginDemo, requestPasswordReset, verifyEmailByCode } from "../convex/auth";
+import { cancelOrder, simulatePay } from "../convex/orders";
+import { toggle as toggleFavorite } from "../convex/favorites";
+import { resetDemoData } from "../convex/seed";
+import { detectImageMagicMime } from "../src/lib/server/ai-route-guard";
 import { materialModelVersion } from "../src/lib/materials";
 import { assessClassification, type ClassificationEvidence } from "../src/lib/ai/classification-policy";
 
@@ -100,7 +108,7 @@ test("SABER analysis forwards all five ONNX results to listing persistence witho
       const ctx = {
         runMutation: async (_reference: unknown, args: unknown) => {
           writes.push(args);
-          return { remaining: 14 };
+          return { userId: "seller-1", role: "seller", remaining: 14 };
         },
       } as unknown as ActionCtx;
       const args = {
@@ -127,9 +135,11 @@ test("SABER analysis forwards all five ONNX results to listing persistence witho
       assert.equal(result.result.kebersihan, "tidak_jelas");
       assert.equal(result.remainingQuota, 14);
       assert.deepEqual(writes, [
-        { sessionToken: args.sessionToken },
+        { sessionToken: args.sessionToken, listingId: args.listingId },
         {
           listingId: args.listingId,
+          actorUserId: "seller-1",
+          actorRole: "seller",
           aiStatus: "selesai",
           aiResult: result.result,
           clientOnnxAnalysis: args.clientOnnxAnalysis,
@@ -397,4 +407,379 @@ test("Email verification OTP code is 6 numeric digits and SHA-256 hash matches c
   const h3 = await sha256Hex("482914");
   assert.equal(constantTimeEqualHex(h1, h2), true);
   assert.equal(constantTimeEqualHex(h1, h3), false);
+});
+
+test("Security: loginDemo and requestPasswordReset fail closed without explicit demo env flags", async () => {
+  const prevDemoAuth = process.env.ALLOW_DEMO_AUTH;
+  const prevDemoOtp = process.env.ALLOW_DEMO_OTP_PREVIEW;
+  const prevResend = process.env.RESEND_API_KEY;
+  delete process.env.ALLOW_DEMO_AUTH;
+  delete process.env.ALLOW_DEMO_OTP_PREVIEW;
+  delete process.env.RESEND_API_KEY;
+  try {
+    const loginDemoHandler = (loginDemo as unknown as {
+      _handler: (ctx: MutationCtx, args: { demoKey: string }) => Promise<unknown>;
+    })._handler;
+    await assert.rejects(
+      () => loginDemoHandler({} as MutationCtx, { demoKey: "demo-admin" }),
+      /dinonaktifkan/i,
+    );
+
+    const resetHandler = (requestPasswordReset as unknown as {
+      _handler: (ctx: MutationCtx, args: { email: string }) => Promise<unknown>;
+    })._handler;
+    await assert.rejects(
+      () => resetHandler({} as MutationCtx, { email: "admin@saber.id" }),
+      /belum dikonfigurasi/i,
+    );
+  } finally {
+    if (prevDemoAuth !== undefined) process.env.ALLOW_DEMO_AUTH = prevDemoAuth;
+    if (prevDemoOtp !== undefined) process.env.ALLOW_DEMO_OTP_PREVIEW = prevDemoOtp;
+    if (prevResend !== undefined) process.env.RESEND_API_KEY = prevResend;
+  }
+});
+
+test("Security: verifyEmailByCode does not leak PII for verified users on unauthenticated lookup", async () => {
+  const verifyHandler = (verifyEmailByCode as unknown as {
+    _handler: (ctx: MutationCtx, args: { email?: string; code: string }) => Promise<unknown>;
+  })._handler;
+  const fakeCtx = {
+    db: {
+      query: () => ({
+        withIndex: () => ({
+          unique: async () => ({
+            _id: "user-1",
+            name: "Korban",
+            email: "victim@example.com",
+            whatsapp: "08123456789",
+            role: "seller",
+            status: "active",
+            emailVerified: true,
+          }),
+        }),
+      }),
+    },
+  } as unknown as MutationCtx;
+
+  await assert.rejects(
+    () => verifyHandler(fakeCtx, { email: "victim@example.com", code: "000000" }),
+    /tidak valid/i,
+  );
+});
+
+test("Security: listings.updateMine forces published listing edits back to menunggu_verifikasi and rejects unsafe URLs", async () => {
+  const updateHandler = (updateMine as unknown as {
+    _handler: (ctx: MutationCtx, args: Record<string, unknown>) => Promise<{ status: string }>;
+  })._handler;
+
+  const patches: Record<string, unknown>[] = [];
+  const publishedListing = {
+    _id: "listing-1",
+    sellerId: "seller-1",
+    title: "Kayu Bersih",
+    description: "Potongan kayu kering bersih",
+    category: "kayu",
+    jenisBahan: "Kayu jati",
+    condition: "kering",
+    cleanliness: "bersih",
+    quantity: 10,
+    stock: 10,
+    unit: "kg",
+    minOrder: 1,
+    pricePerUnit: 10_000,
+    pickupAddress: "Jl. Mawar 1",
+    photoIds: [],
+    photoUrls: ["https://cdn.example.com/wood.jpg"],
+    deliveryMethods: ["pickup", "kurir_lokal"],
+    localShippingFeeIdr: 12_000,
+    declaredFreeOfProhibited: true,
+    status: "terbit",
+    publishedAt: Date.now() - 10_000,
+  };
+  const fakeCtx = {
+    db: {
+      query: () => ({
+        withIndex: () => ({
+          unique: async () => ({
+            userId: "seller-1",
+            expiresAt: Date.now() + 60_000,
+            sellerVerifiedAt: Date.now() - 1_000,
+          }),
+        }),
+      }),
+      get: async (table: string) =>
+        table === "users"
+          ? { _id: "seller-1", role: "seller", status: "active" }
+          : publishedListing,
+      patch: async (_table: string, _id: string, data: Record<string, unknown>) => {
+        patches.push(data);
+      },
+    },
+  } as unknown as MutationCtx;
+
+  const res = await updateHandler(fakeCtx, {
+    sessionToken: "valid-seller-token-123456",
+    listingId: "listing-1",
+    title: "Kayu Diubah Jadi B3",
+    blacklistChecklist: { kemasan_b3: "ada" },
+  });
+  assert.equal(res.status, "menunggu_verifikasi");
+  assert.equal(patches[0]?.status, "menunggu_verifikasi");
+  assert.equal(patches[0]?.publishedAt, undefined);
+
+  await assert.rejects(
+    () =>
+      updateHandler(fakeCtx, {
+        sessionToken: "valid-seller-token-123456",
+        listingId: "listing-1",
+        photoUrls: ["javascript:alert(1)"],
+      }),
+    /https/i,
+  );
+});
+
+test("Security: AI mutations block buyer role and cross-owner IDOR, and generateUpcycling blocks private/hazardous listings", async () => {
+  const rateHandler = (resolveUserAndRateLimit as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; listingId?: string }) => Promise<unknown>;
+  })._handler;
+
+  const buyerCtx = {
+    db: {
+      query: () => ({
+        withIndex: () => ({
+          unique: async () => ({ userId: "buyer-1", expiresAt: Date.now() + 60_000 }),
+        }),
+      }),
+      get: async () => ({ _id: "buyer-1", role: "buyer", status: "active" }),
+    },
+  } as unknown as MutationCtx;
+  await assert.rejects(
+    () => rateHandler(buyerCtx, { sessionToken: "valid-buyer-token-123456" }),
+    /tidak memiliki izin/i,
+  );
+
+  const saveAiHandler = (saveAiResultOnListing as unknown as {
+    _handler: (ctx: MutationCtx, args: Record<string, unknown>) => Promise<unknown>;
+  })._handler;
+  const crossOwnerCtx = {
+    db: {
+      get: async () => ({ _id: "listing-victim", sellerId: "seller-victim" }),
+    },
+  } as unknown as MutationCtx;
+  await assert.rejects(
+    () =>
+      saveAiHandler(crossOwnerCtx, {
+        listingId: "listing-victim",
+        actorUserId: "seller-attacker",
+        actorRole: "seller",
+        aiStatus: "selesai",
+      }),
+    /tidak memiliki izin/i,
+  );
+
+  const upcyclingHandler = (generateUpcycling as unknown as {
+    _handler: (ctx: ActionCtx, args: Record<string, unknown>) => Promise<GenerateUpcyclingOutput>;
+  })._handler;
+
+  // Private draft rejected for unauthenticated caller
+  const draftCtx = {
+    runQuery: async () => ({
+      listing: {
+        _id: "draft-1",
+        sellerId: "seller-1",
+        status: "draf",
+        category: "kayu",
+        condition: "kering",
+        cleanliness: "bersih",
+        declaredFreeOfProhibited: true,
+        safetyDecision: "lolos_awal",
+      },
+      viewerId: null,
+      viewerRole: null,
+    }),
+  } as unknown as ActionCtx;
+  await assert.rejects(() => upcyclingHandler(draftCtx, { listingId: "draft-1" }), /tidak ditemukan/i);
+
+  // Blocked published listing returns empty ideas even when stale cache exists
+  const blockedCtx = {
+    runQuery: async () => ({
+      listing: {
+        _id: "blocked-1",
+        sellerId: "seller-1",
+        status: "terbit",
+        category: "kayu",
+        condition: "tampak_busuk",
+        cleanliness: "kotor_berat",
+        declaredFreeOfProhibited: true,
+        safetyDecision: "diblokir",
+        upcycling: {
+          provider: "cache",
+          disclaimer: "stale",
+          ide: [{ nama_produk: "Stale Idea" }],
+          generatedAt: 1,
+        },
+      },
+      viewerId: null,
+      viewerRole: null,
+    }),
+  } as unknown as ActionCtx;
+  const blockedOut = await upcyclingHandler(blockedCtx, { listingId: "blocked-1" });
+  assert.deepEqual(blockedOut.ide, []);
+});
+
+test("Security & Data Loss: orders.simulatePay commits expired rollback-free and cancelOrder blocks paid buyer cancel", async () => {
+  const prevPay = process.env.ENABLE_DEMO_PAYMENT;
+  delete process.env.ENABLE_DEMO_PAYMENT;
+  const payHandler = (simulatePay as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; orderId: string }) => Promise<Record<string, unknown>>;
+  })._handler;
+  const cancelHandler = (cancelOrder as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; orderId: string; reason: string }) => Promise<unknown>;
+  })._handler;
+
+  try {
+    await assert.rejects(
+      () => payHandler({} as MutationCtx, { sessionToken: "tok-1234567890123456", orderId: "ord-1" }),
+      /dinonaktifkan/i,
+    );
+
+    process.env.ENABLE_DEMO_PAYMENT = "true";
+    const patches: Array<{ table: string; data: Record<string, unknown> }> = [];
+    const expiredOrder = {
+      _id: "ord-1",
+      buyerId: "buyer-1",
+      sellerId: "seller-1",
+      listingId: "listing-1",
+      qty: 3,
+      status: "dibuat",
+      paymentExpiresAt: Date.now() - 5_000,
+    };
+    const listing = {
+      _id: "listing-1",
+      quantity: 10,
+      stock: 0,
+      unit: "kg",
+      status: "habis",
+      expiresAt: Date.now() + 60_000,
+    };
+    const expiredCtx = {
+      db: {
+        query: () => ({
+          withIndex: () => ({
+            unique: async () => ({ userId: "buyer-1", expiresAt: Date.now() + 60_000 }),
+          }),
+        }),
+        get: async (table: string) =>
+          table === "users"
+            ? { _id: "buyer-1", role: "buyer", status: "active" }
+            : table === "orders"
+              ? expiredOrder
+              : listing,
+        patch: async (table: string, _id: string, data: Record<string, unknown>) => {
+          patches.push({ table, data });
+        },
+      },
+    } as unknown as MutationCtx;
+
+    // Must return typed failure without throwing so both order expiry and stock restoration commit!
+    const payRes = await payHandler(expiredCtx, {
+      sessionToken: "tok-1234567890123456",
+      orderId: "ord-1",
+    });
+    assert.equal(payRes.ok, false);
+    assert.equal(payRes.expired, true);
+    assert.equal(patches.length, 2);
+    assert.equal(patches[0].data.status, "kedaluwarsa_bayar");
+    assert.equal(patches[1].data.stock, 3);
+    assert.equal(patches[1].data.status, "terbit");
+
+    // Paid order cannot be self-cancelled by buyer (prevents scraping seller WhatsApp/pickup for free)
+    const paidCtx = {
+      db: {
+        query: () => ({
+          withIndex: () => ({
+            unique: async () => ({ userId: "buyer-1", expiresAt: Date.now() + 60_000 }),
+          }),
+        }),
+        get: async (table: string) =>
+          table === "users"
+            ? { _id: "buyer-1", role: "buyer", status: "active" }
+            : { ...expiredOrder, status: "dibayar" },
+      },
+    } as unknown as MutationCtx;
+    await assert.rejects(
+      () =>
+        cancelHandler(paidCtx, {
+          sessionToken: "tok-1234567890123456",
+          orderId: "ord-1",
+          reason: "Sudah dapat WA penjual",
+        }),
+      /sudah dibayar tidak dapat dibatalkan sepihak/i,
+    );
+  } finally {
+    if (prevPay === undefined) delete process.env.ENABLE_DEMO_PAYMENT;
+    else process.env.ENABLE_DEMO_PAYMENT = prevPay;
+  }
+});
+
+test("Security: favorites blocks non-public listings, resetDemoData preserves real adminLogs, and sanitizers block XSS/unsafe URLs", async () => {
+  const favHandler = (toggleFavorite as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; listingId: string }) => Promise<unknown>;
+  })._handler;
+  const favCtx = {
+    db: {
+      query: (table: string) => ({
+        withIndex: () => ({
+          unique: async () =>
+            table === "sessions" ? { userId: "buyer-1", expiresAt: Date.now() + 60_000 } : null,
+        }),
+      }),
+      get: async (table: string) =>
+        table === "users"
+          ? { _id: "buyer-1", role: "buyer", status: "active" }
+          : { _id: "draft-1", status: "draf" },
+    },
+  } as unknown as MutationCtx;
+  await assert.rejects(
+    () => favHandler(favCtx, { sessionToken: "tok-1234567890123456", listingId: "draft-1" }),
+    /tidak ditemukan atau belum tersedia/i,
+  );
+
+  // resetDemoData only deletes isSimulation adminLogs
+  const deletedLogs: string[] = [];
+  const resetHandler = (resetDemoData as unknown as {
+    _handler: (ctx: MutationCtx, args: { confirmReset: boolean }) => Promise<unknown>;
+  })._handler;
+  const seedCtx = {
+    db: {
+      query: (table: string) => ({
+        collect: async () =>
+          table === "adminLogs"
+            ? [
+                { _id: "log-sim", isSimulation: true },
+                { _id: "log-real", isSimulation: false },
+                { _id: "log-legacy-real" },
+              ]
+            : [],
+        withIndex: () => ({ unique: async () => ({ _id: "existing-id" }) }),
+      }),
+      delete: async (table: string, id: string) => {
+        if (table === "adminLogs") deletedLogs.push(id);
+      },
+      get: async () => null,
+      insert: async () => "inserted-id",
+    },
+  } as unknown as MutationCtx;
+  await resetHandler(seedCtx, { confirmReset: true });
+  assert.deepEqual(deletedLogs, ["log-sim"]);
+
+  assert.equal(escapeHtml('<img src=x onerror="alert(1)">'), "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+  assert.throws(() => validateSafePhotoUrl("javascript:alert(1)"), /https/i);
+  assert.throws(() => sanitizeAvatarUrl("data:text/html;base64,PHNjcmlwdD4="), /tidak didukung/i);
+  assert.equal(sanitizeAvatarUrl(""), undefined);
+  assert.equal(sanitizeAvatarUrl("https://cdn.example.com/a.png"), "https://cdn.example.com/a.png");
+
+  // Image magic byte detection rejects spoofed text payload
+  assert.equal(detectImageMagicMime(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])), "image/jpeg");
+  assert.equal(detectImageMagicMime(new TextEncoder().encode("<html>not an image</html>")), null);
 });

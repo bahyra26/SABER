@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
+import { escapeHtml } from "./lib/security";
 
 export const sendVerificationEmail = internalAction({
   args: {
@@ -23,10 +24,11 @@ export const sendVerificationEmail = internalAction({
       return { delivered: false, provider: "demo_log" };
     }
 
+    const safeName = escapeHtml(args.name);
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #24231d;">
         <h2 style="color: #807d4a;">Verifikasi Email Akun SABER</h2>
-        <p>Halo ${args.name},</p>
+        <p>Halo ${safeName},</p>
         <p>Gunakan kode OTP berikut untuk memverifikasi alamat email akun SABER Anda:</p>
         <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; padding: 16px 24px; background: #fbf7e8; border-radius: 12px; display: inline-block; color: #24231d;">
           ${args.code}
@@ -86,10 +88,11 @@ export const sendPasswordResetEmail = internalAction({
       return { delivered: false, provider: "demo_log" };
     }
 
+    const safeName = escapeHtml(args.name);
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #24231d;">
         <h2 style="color: #807d4a;">Atur Ulang Kata Sandi Akun SABER</h2>
-        <p>Halo ${args.name},</p>
+        <p>Halo ${safeName},</p>
         <p>Kami menerima permintaan pengaturan ulang kata sandi untuk akun SABER Anda. Gunakan kode OTP berikut:</p>
         <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; padding: 16px 24px; background: #fbf7e8; border-radius: 12px; display: inline-block; color: #24231d;">
           ${args.code}

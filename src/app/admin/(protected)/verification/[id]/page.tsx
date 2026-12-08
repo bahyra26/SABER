@@ -233,7 +233,11 @@ function AdminReviewDetailContent() {
           notes: reviewNotes,
           expectedVersion: item.version,
         });
-        setNotice("Material disetujui untuk penayangan pada mode demo.");
+        setNotice(
+          isMock
+            ? "Material disetujui untuk penayangan pada mode demo."
+            : "Material disetujui dan diterbitkan ke katalog SABER.",
+        );
       } else if (dialog === "revision") {
         updated = await api.admin.requestRevision({
           materialId: item.id,
@@ -275,13 +279,16 @@ function AdminReviewDetailContent() {
   const expiredNow = isMaterialExpired(item, checkedAt || item.updatedAt);
   const verdict = evaluateAdminSafetyVerdict(item, checkedAt || item.updatedAt);
   const blocked = verdict.level === "danger";
-  const needsReview =
-    item.intelligence.manualReviewRequired ||
-    item.intelligence.safety.status === "needs_review" ||
-    item.policyOverlay.status !== "eligible" ||
-    item.characteristics === "unknown" ||
-    !item.declaredFreeOfProhibitedMaterials ||
-    item.generatedAt === null;
+  const hasRealReviewNote = Boolean(reviewNotes.trim() || item.adminNote?.trim());
+  const needsReview = isMock
+    ? item.intelligence.manualReviewRequired ||
+      item.intelligence.safety.status === "needs_review" ||
+      item.policyOverlay.status !== "eligible" ||
+      item.characteristics === "unknown" ||
+      !item.declaredFreeOfProhibitedMaterials ||
+      item.generatedAt === null
+    : !item.declaredFreeOfProhibitedMaterials ||
+      (item.intelligence.safety.status === "needs_review" && !hasRealReviewNote);
   const canApprove = item.status === "pending_review" && !expiredNow && !blocked && !needsReview;
 
   return (
@@ -317,11 +324,6 @@ function AdminReviewDetailContent() {
             : safetyStatusLabels[item.intelligence.safety.status]}
         </Badge>
         {expiredNow && <Badge tone="danger">Masa Tayang Habis Sebelum Review</Badge>}
-        {!isMock && (
-          <Badge tone="danger">
-            Policy Aktivasi Server Nonaktif (Mode Real tidak bisa bypass)
-          </Badge>
-        )}
       </div>
 
       <section

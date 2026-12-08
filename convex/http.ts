@@ -1,23 +1,26 @@
 import { httpRouter } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
+import { isDemoSeedEnabled } from "./lib/security";
 
 const http = httpRouter();
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-};
+function getCorsHeaders(): Record<string, string> {
+  return {
+    "Access-Control-Allow-Origin": process.env.APP_BASE_URL || "*",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  };
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      ...CORS_HEADERS,
+      ...getCorsHeaders(),
     },
   });
 }
@@ -67,7 +70,7 @@ function handleError(error: unknown) {
 http.route({
   pathPrefix: "/api/",
   method: "OPTIONS",
-  handler: httpAction(async () => new Response(null, { status: 204, headers: CORS_HEADERS })),
+  handler: httpAction(async () => new Response(null, { status: 204, headers: getCorsHeaders() })),
 });
 
 // ---------------------------------------------------------------------------
@@ -462,10 +465,11 @@ http.route({
       const sessionToken = getBearerToken(req);
       if (!sessionToken) return fail("Token sesi diperlukan.", 401);
       const body = await readJsonBody<Record<string, unknown>>(req);
-      return ok(
-        await ctx.runMutation(api.orders.createOrder, { ...body, sessionToken } as never),
-        201,
-      );
+      const res = await ctx.runMutation(api.orders.createOrder, { ...body, sessionToken } as never);
+      if ("ok" in res && res.ok === false) {
+        return fail(res.message, 400);
+      }
+      return ok(res, 201);
     } catch (e) {
       return handleError(e);
     }
@@ -480,12 +484,14 @@ http.route({
       const sessionToken = getBearerToken(req);
       if (!sessionToken) return fail("Token sesi diperlukan.", 401);
       const body = await readJsonBody<{ orderId: Id<"orders"> }>(req);
-      return ok(
-        await ctx.runMutation(api.orders.simulatePay, {
-          sessionToken,
-          orderId: body.orderId,
-        }),
-      );
+      const res = await ctx.runMutation(api.orders.simulatePay, {
+        sessionToken,
+        orderId: body.orderId,
+      });
+      if ("ok" in res && res.ok === false) {
+        return fail(res.message, 400);
+      }
+      return ok(res);
     } catch (e) {
       return handleError(e);
     }
@@ -709,8 +715,15 @@ http.route({
   method: "POST",
   handler: httpAction(async (ctx, req) => {
     try {
+      const sessionToken = getBearerToken(req);
       const body = await readJsonBody<{ listingId: Id<"listings">; forceRefresh?: boolean }>(req);
-      return ok(await ctx.runAction(api.ai.generateUpcycling, body));
+      return ok(
+        await ctx.runAction(api.ai.generateUpcycling, {
+          listingId: body.listingId,
+          forceRefresh: body.forceRefresh,
+          sessionToken,
+        }),
+      );
     } catch (e) {
       return handleError(e);
     }
@@ -789,9 +802,18 @@ http.route({
 http.route({
   path: "/api/seed",
   method: "POST",
-  handler: httpAction(async (ctx) => {
+  handler: httpAction(async (ctx, req) => {
     try {
-      return ok(await ctx.runMutation(api.seed.seedDemoData, {}));
+      if (!isDemoSeedEnabled()) {
+        return fail("Seeding demo dinonaktifkan di lingkungan ini.", 403);
+      }
+      const sessionToken = getBearerToken(req);
+      if (!sessionToken) return fail("Token sesi admin diperlukan.", 401);
+      const me = await ctx.runQuery(api.auth.me, { sessionToken });
+      if (!me || me.user.role !== "admin") {
+        return fail("Anda tidak memiliki izin untuk aksi ini.", 403);
+      }
+      return ok(await ctx.runMutation(internal.seed.seedDemoData, {}));
     } catch (e) {
       return handleError(e);
     }

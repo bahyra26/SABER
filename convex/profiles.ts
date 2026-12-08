@@ -1,34 +1,15 @@
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { saberCategory } from "./lib/validators";
+import { isListingPubliclyActive } from "./lib/rules";
 import {
   cleanOptionalText,
   cleanRequiredText,
   requireAuth,
-  requireRole,
+  requireVerifiedSeller,
+  sanitizeAvatarUrl,
   sanitizeUserPublic,
 } from "./lib/security";
-
-export const getMyProfile = query({
-  args: {
-    sessionToken: v.string(),
-  },
-  handler: async (ctx, args) => {
-    const { user } = await requireAuth(ctx, args.sessionToken);
-    const sellerProfile =
-      user.role === "seller"
-        ? await ctx.db
-            .query("sellerProfiles")
-            .withIndex("by_user", (q) => q.eq("userId", user._id))
-            .unique()
-        : null;
-
-    return {
-      user: sanitizeUserPublic(user),
-      sellerProfile,
-    };
-  },
-});
 
 export const updateBuyerProfile = mutation({
   args: {
@@ -52,10 +33,14 @@ export const updateBuyerProfile = mutation({
     buyerInterests: v.optional(v.array(saberCategory)),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "seller", "admin"]);
+    const { user } = await requireAuth(ctx, args.sessionToken);
     const now = Date.now();
+
     await ctx.db.patch("users", user._id, {
-      name: args.name ? cleanRequiredText(args.name, "Nama", 100) : user.name,
+      name:
+        args.name !== undefined
+          ? cleanRequiredText(args.name, "Nama", 100)
+          : user.name,
       province:
         args.province !== undefined
           ? cleanRequiredText(args.province, "Provinsi", 80)
@@ -70,7 +55,7 @@ export const updateBuyerProfile = mutation({
           : user.whatsapp,
       avatarUrl:
         args.avatarUrl !== undefined
-          ? cleanOptionalText(args.avatarUrl, 500_000)
+          ? sanitizeAvatarUrl(args.avatarUrl)
           : user.avatarUrl,
       buyerType: args.buyerType ?? user.buyerType,
       address:
@@ -87,7 +72,14 @@ export const updateBuyerProfile = mutation({
     });
 
     const updated = (await ctx.db.get("users", user._id))!;
-    return sanitizeUserPublic(updated);
+    const sellerProfile =
+      updated.role === "seller"
+        ? await ctx.db
+            .query("sellerProfiles")
+            .withIndex("by_user", (q) => q.eq("userId", updated._id))
+            .unique()
+        : null;
+    return { ...sanitizeUserPublic(updated), sellerProfile };
   },
 });
 
@@ -107,7 +99,7 @@ export const updateSellerProfile = mutation({
     description: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    const { user } = await requireVerifiedSeller(ctx, args.sessionToken);
     const now = Date.now();
     const province = cleanRequiredText(args.province, "Provinsi", 80);
     const city = cleanRequiredText(args.city, "Kota/Kabupaten", 80);
@@ -125,7 +117,7 @@ export const updateSellerProfile = mutation({
         : user.whatsapp,
       avatarUrl:
         args.avatarUrl !== undefined
-          ? cleanOptionalText(args.avatarUrl, 500)
+          ? sanitizeAvatarUrl(args.avatarUrl)
           : user.avatarUrl,
       province,
       city,
@@ -196,24 +188,24 @@ export const getPublicSeller = query({
       .unique();
 
     const now = Date.now();
-    const sellerListings = await ctx.db
-      .query("listings")
-      .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
-      .collect();
-
-    const activeListingsCount = sellerListings.filter(
-      (l) =>
-        l.status === "terbit" &&
-        l.stock > 0 &&
-        (!l.expiresAt || l.expiresAt > now),
-    ).length;
-
-    const completedOrders = (
-      await ctx.db
+    const [sellerListings, sellerOrders] = await Promise.all([
+      ctx.db
+        .query("listings")
+        .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
+        .take(500),
+      ctx.db
         .query("orders")
         .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
-        .collect()
-    ).filter((o) => o.status === "selesai").length;
+        .take(500),
+    ]);
+
+    const activeListingsCount = sellerListings.filter((l) =>
+      isListingPubliclyActive(l, now),
+    ).length;
+
+    const completedOrdersCount = sellerOrders.filter(
+      (o) => o.status === "selesai",
+    ).length;
 
     // Note: pickupAddress and whatsapp are intentionally withheld from public view
     return {
@@ -226,67 +218,8 @@ export const getPublicSeller = query({
       description: profile?.description ?? null,
       verifiedBadge: profile?.verifiedBadge ?? false,
       activeListingsCount,
-      completedOrdersCount: completedOrders,
+      completedOrdersCount,
       joinedAt: user.createdAt,
     };
-  },
-});
-
-export const listPublicSellers = query({
-  args: {
-    province: v.optional(v.string()),
-    city: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    const profiles = await ctx.db.query("sellerProfiles").collect();
-    const provFilter = args.province?.trim().toLowerCase();
-    const cityFilter = args.city?.trim().toLowerCase();
-
-    const filtered = profiles.filter((p) => {
-      if (provFilter && p.province.toLowerCase() !== provFilter) return false;
-      if (cityFilter && !p.city.toLowerCase().includes(cityFilter)) return false;
-      return true;
-    });
-
-    const results = await Promise.all(
-      filtered.map(async (p) => {
-        const user = await ctx.db.get("users", p.userId);
-        if (!user || user.status !== "active") return null;
-        return {
-          sellerId: p.userId,
-          businessName: p.businessName,
-          businessType: p.businessType,
-          province: p.province,
-          city: p.city,
-          verifiedBadge: p.verifiedBadge,
-          description: p.description ?? null,
-        };
-      }),
-    );
-
-    return results.filter((item): item is NonNullable<typeof item> => item !== null);
-  },
-});
-
-export const verifySellerBadge = mutation({
-  args: {
-    sessionToken: v.string(),
-    sellerId: v.id("users"),
-    verified: v.boolean(),
-  },
-  handler: async (ctx, args) => {
-    await requireRole(ctx, args.sessionToken, ["admin"]);
-    const profile = await ctx.db
-      .query("sellerProfiles")
-      .withIndex("by_user", (q) => q.eq("userId", args.sellerId))
-      .unique();
-    if (!profile) {
-      throw new ConvexError("Profil penjual tidak ditemukan.");
-    }
-    await ctx.db.patch("sellerProfiles", profile._id, {
-      verifiedBadge: args.verified,
-      updatedAt: Date.now(),
-    });
-    return { ok: true, verifiedBadge: args.verified };
   },
 });

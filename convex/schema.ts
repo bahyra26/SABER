@@ -100,6 +100,7 @@ export default defineSchema({
     tokenHash: v.string(),
     expiresAt: v.number(),
     revokedAt: v.optional(v.number()),
+    sellerVerifiedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_tokenHash", ["tokenHash"])
@@ -193,6 +194,7 @@ export default defineSchema({
     sellerCorrectedAi: v.optional(v.boolean()),
     rejectionReason: v.optional(v.string()),
     revisionNotes: v.optional(v.string()),
+    reviewNotes: v.optional(v.string()),
     upcycling: v.optional(upcyclingCache),
     isSimulation: v.boolean(),
     publishedAt: v.optional(v.number()),
@@ -255,6 +257,7 @@ export default defineSchema({
     decision: adminDecision,
     reason: v.string(),
     matchedAiSuggestion: v.optional(v.boolean()),
+    isSimulation: v.optional(v.boolean()),
     createdAt: v.number(),
   })
     .index("by_target", ["targetType", "targetId"])
@@ -265,7 +268,9 @@ export default defineSchema({
     userId: v.id("users"),
     windowStart: v.number(),
     count: v.number(),
-  }).index("by_user_window", ["userId", "windowStart"]),
+  })
+    .index("by_user_window", ["userId", "windowStart"])
+    .index("by_windowStart", ["windowStart"]),
 
   favorites: defineTable({
     userId: v.id("users"),
@@ -288,5 +293,6 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_status", ["status"])
-    .index("by_reporter", ["reporterId"]),
+    .index("by_reporter", ["reporterId"])
+    .index("by_reporter_target", ["reporterId", "targetType", "targetId"]),
 });

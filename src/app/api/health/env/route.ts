@@ -1,8 +1,19 @@
 import { headers } from "next/headers";
 
-export async function GET() {
-  // Access request headers so Next.js evaluates live runtime environment variables per request.
+export async function GET(request: Request) {
+  // Access request headers so Next.js evaluates live runtime state per request.
   await headers();
+
+  const secret = process.env.HEALTH_CHECK_SECRET?.trim();
+  const provided = request.headers.get("x-health-secret")?.trim();
+  const authorizedDetails = Boolean(secret && provided && provided === secret);
+
+  if (!authorizedDetails) {
+    return Response.json(
+      { ok: true },
+      { status: 200, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
   const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
   const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL?.trim() ?? "";

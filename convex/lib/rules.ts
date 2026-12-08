@@ -354,11 +354,19 @@ export function evaluateListingSafety(input: {
       flags.add("waktu_dihasilkan_kosong");
       reasons.push("Bahan organik wajib mencantumkan waktu bahan dihasilkan.");
       priorityReview = true;
+    } else if (input.generatedAt > now + 5 * 60_000) {
+      flags.add("waktu_dihasilkan_tidak_valid");
+      reasons.push("Waktu bahan dihasilkan berada di masa depan; perlu pemeriksaan admin.");
+      priorityReview = true;
     } else if (now - input.generatedAt > 24 * HOUR_MS) {
       flags.add("organik_lebih_dari_24_jam");
       reasons.push("Bahan organik dihasilkan lebih dari 24 jam lalu; perlu pengecekan kesegaran.");
       priorityReview = true;
     }
+  } else if (input.generatedAt && input.generatedAt > now + 5 * 60_000) {
+    flags.add("waktu_dihasilkan_tidak_valid");
+    reasons.push("Waktu bahan dihasilkan berada di masa depan; perlu pemeriksaan admin.");
+    priorityReview = true;
   }
 
   if (input.condition === "tampak_busuk") {
@@ -435,7 +443,7 @@ export const LISTING_TRANSITIONS: Record<SaberListingStatus, readonly SaberListi
   draf: ["menunggu_analisis", "menunggu_verifikasi", "ditarik"],
   menunggu_analisis: ["menunggu_verifikasi", "draf"],
   menunggu_verifikasi: ["terbit", "perlu_revisi", "ditolak", "ditarik"],
-  terbit: ["habis", "kedaluwarsa", "ditarik", "ditolak"],
+  terbit: ["menunggu_verifikasi", "habis", "kedaluwarsa", "ditarik", "ditolak"],
   perlu_revisi: ["menunggu_analisis", "menunggu_verifikasi", "draf", "ditarik"],
   ditolak: ["draf", "menunggu_verifikasi"],
   habis: ["terbit", "kedaluwarsa", "ditarik"], // can return to terbit if unpaid order cancels and restores stock
@@ -473,10 +481,36 @@ export function shouldRevealSellerContact(status: OrderStatus): boolean {
   );
 }
 
+export function isListingPubliclyActive(
+  listing: { status: SaberListingStatus; stock: number; expiresAt?: number },
+  now = Date.now(),
+): boolean {
+  return (
+    listing.status === "terbit" &&
+    listing.stock > 0 &&
+    (listing.expiresAt === undefined || listing.expiresAt > now)
+  );
+}
+
+export function isWeightUnit(unit: string): boolean {
+  const u = unit.trim().toLowerCase();
+  return (
+    u === "kg" ||
+    u === "kgs" ||
+    u === "kilogram" ||
+    u === "g" ||
+    u === "gr" ||
+    u === "gram" ||
+    u === "ton" ||
+    u === "kwintal" ||
+    u === "kuintal"
+  );
+}
+
 export function toKilograms(quantity: number, unit: string): number | null {
   if (!Number.isFinite(quantity) || quantity <= 0) return null;
   const u = unit.trim().toLowerCase();
-  if (u === "kg" || u === "kilogram") return quantity;
+  if (u === "kg" || u === "kgs" || u === "kilogram") return quantity;
   if (u === "g" || u === "gr" || u === "gram") return quantity / 1000;
   if (u === "ton") return quantity * 1000;
   if (u === "kwintal" || u === "kuintal") return quantity * 100;
@@ -516,7 +550,7 @@ export function mapSaberCategoryToLegacy(
     case "kayu":
       return "wood";
     case "kardus":
-      return null;
+      return "paper";
   }
 }
 
