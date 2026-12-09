@@ -1,9 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
 import { Badge, ErrorState, LoadingState } from "@/components/shared/ui-states";
+import {
+  authPromptReasonMessages,
+  buildAuthHref,
+  parseAuthReason,
+  sanitizeNextPath,
+} from "@/lib/utils/auth-redirect";
 import { roleLabels } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ServiceError, type UserVM } from "@/types/domain";
@@ -11,15 +17,21 @@ import { toServiceError, type ServiceError, type UserVM } from "@/types/domain";
 const inputClass =
   "w-full rounded-lg border border-zinc-500 bg-background px-3 py-2 text-sm text-foreground dark:border-zinc-400";
 
-function targetRouteAfterLogin(user: UserVM): string {
+function targetRouteAfterLogin(user: UserVM, nextPath: string | null): string {
   if (user.role === "admin") return "/admin/dashboard";
   const buyerDone =
     user.buyerProfileCompleted ?? (user.role === "seller" ? true : user.profileCompleted);
-  return buyerDone ? "/buyer/marketplace" : "/buyer/onboarding";
+  if (buyerDone) return nextPath ?? "/buyer/marketplace";
+  return nextPath
+    ? `/buyer/onboarding?next=${encodeURIComponent(nextPath)}`
+    : "/buyer/onboarding";
 }
 
-export default function LoginPage() {
+function LoginPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
+  const reason = parseAuthReason(searchParams.get("reason"));
   const { api, hydrated, isMock, sessionUser, sellerSessionVerified } = useApp();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +54,7 @@ export default function LoginPage() {
     setError(null);
     try {
       const user = await api.auth.signIn(email, password, "buyer");
-      router.push(targetRouteAfterLogin(user));
+      router.push(targetRouteAfterLogin(user, nextPath));
     } catch (err) {
       setError(toServiceError(err));
     } finally {
@@ -56,7 +68,7 @@ export default function LoginPage() {
     setError(null);
     try {
       const user = await api.auth.signInDemo(userId);
-      router.push(targetRouteAfterLogin(user));
+      router.push(targetRouteAfterLogin(user, nextPath));
     } catch (err) {
       setError(toServiceError(err));
     } finally {
@@ -69,12 +81,20 @@ export default function LoginPage() {
       <section className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link
-              href="/"
-              className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
-            >
-              Beranda SABER
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/"
+                className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
+              >
+                Beranda SABER
+              </Link>
+              <Link
+                href="/buyer/marketplace"
+                className="text-sm font-medium text-zinc-600 underline underline-offset-4 hover:text-foreground dark:text-zinc-400 dark:hover:text-foreground"
+              >
+                Katalog
+              </Link>
+            </div>
             {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">Login Pembeli (Buyer)</h1>
@@ -83,6 +103,15 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {reason && !sessionUser && (
+          <p
+            role="status"
+            className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            {authPromptReasonMessages[reason]}
+          </p>
+        )}
+
         {sessionUser && (
           <div className="space-y-2.5 rounded-lg border border-zinc-300 bg-zinc-50 p-3.5 text-sm dark:border-zinc-700 dark:bg-zinc-900">
             <p>
@@ -90,7 +119,7 @@ export default function LoginPage() {
             </p>
             <div className="flex flex-wrap gap-2">
               <Link
-                href={targetRouteAfterLogin(sessionUser)}
+                href={targetRouteAfterLogin(sessionUser, nextPath)}
                 className="inline-flex min-h-9 items-center rounded-md bg-foreground px-3 py-1.5 text-xs font-medium text-background"
               >
                 {sessionUser.role === "admin" ? "Ke Area Admin" : "Ke Area Pembeli"}
@@ -172,7 +201,10 @@ export default function LoginPage() {
         </form>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 pt-4 text-sm dark:border-zinc-800">
-          <Link href="/register/buyer" className="font-medium underline underline-offset-4">
+          <Link
+            href={buildAuthHref("/register/buyer", nextPath, reason)}
+            className="font-medium underline underline-offset-4"
+          >
             Sign Up Pembeli Baru
           </Link>
           <Link href="/forgot-password" className="text-zinc-600 underline underline-offset-4 dark:text-zinc-400">
@@ -242,5 +274,19 @@ export default function LoginPage() {
         )}
       </section>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <main lang="id" className="mx-auto my-12 w-full max-w-md px-4">
+          <LoadingState message="Memuat halaman login..." />
+        </main>
+      }
+    >
+      <LoginPageContent />
+    </Suspense>
   );
 }

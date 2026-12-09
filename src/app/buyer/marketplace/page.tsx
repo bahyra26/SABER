@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import {
   Badge,
@@ -12,6 +12,7 @@ import {
   PageHeader,
 } from "@/components/shared/ui-states";
 import { materialCategories } from "@/lib/materials";
+import { buildAuthHref } from "@/lib/utils/auth-redirect";
 import {
   categoryLabels,
   deliveryMethodLabels,
@@ -43,6 +44,7 @@ function BuyerMarketplaceContent({
 }: {
   initialCategory: Category | "all";
 }) {
+  const router = useRouter();
   const { api, hydrated, isMock, revision, sessionUser } = useApp();
   const [activeTab, setActiveTab] = useState<"active" | "expired">("active");
   const [items, setItems] = useState<MaterialVM[]>([]);
@@ -93,8 +95,12 @@ function BuyerMarketplaceContent({
         }
         setCheckedAt(Date.now());
 
-        const favs = await api.favorites.listMine().catch(() => []);
-        setFavoriteIds(new Set(favs.map((f) => f.materialId)));
+        if (sessionUser) {
+          const favs = await api.favorites.listMine().catch(() => []);
+          setFavoriteIds(new Set(favs.map((f) => f.materialId)));
+        } else {
+          setFavoriteIds(new Set());
+        }
       } catch (err) {
         setError(toServiceError(err));
       } finally {
@@ -113,6 +119,7 @@ function BuyerMarketplaceContent({
       minStock,
       deliveryMethod,
       sort,
+      sessionUser,
     ],
   );
 
@@ -138,7 +145,16 @@ function BuyerMarketplaceContent({
     setSort("newest");
   }
 
+  const catalogReturnPath =
+    category !== "all"
+      ? `/buyer/marketplace?category=${encodeURIComponent(category)}`
+      : "/buyer/marketplace";
+
   async function toggleFavorite(id: string) {
+    if (!sessionUser) {
+      router.push(buildAuthHref("/login", catalogReturnPath, "favorite"));
+      return;
+    }
     try {
       const res = await api.favorites.toggle(id);
       setFavoriteIds((prev) => {
@@ -158,6 +174,28 @@ function BuyerMarketplaceContent({
         title="Marketplace Bahan Sisa Produksi"
         description="Hanya menampilkan material yang lolos verifikasi kebijakan, belum kedaluwarsa, dan memiliki stok tersedia."
       />
+
+      {!sessionUser && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-xs text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+          <p>
+            Anda melihat katalog sebagai tamu. Masuk atau daftar akun saat ingin membeli, menyimpan favorit, atau memakai AI Upcycling.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={buildAuthHref("/login", catalogReturnPath)}
+              className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-3.5 py-2 text-xs font-medium text-background hover:opacity-90"
+            >
+              Masuk
+            </Link>
+            <Link
+              href={buildAuthHref("/register/buyer", catalogReturnPath)}
+              className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-3.5 py-2 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+            >
+              Daftar
+            </Link>
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         <button
@@ -466,7 +504,11 @@ function BuyerMarketplaceContent({
                       Lihat Detail
                     </Link>
                     <Link
-                      href={`/buyer/upcycling/${item.id}`}
+                      href={
+                        sessionUser
+                          ? `/buyer/upcycling/${item.id}`
+                          : buildAuthHref("/login", `/buyer/upcycling/${item.id}`, "ai")
+                      }
                       className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-500 px-3 py-2 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
                     >
                       AI Upcycling

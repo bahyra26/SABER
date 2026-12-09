@@ -22,6 +22,7 @@ import {
   evaluateAdminSafetyVerdict,
 } from "../src/lib/policy/mock-revised-policy";
 import { createInitialMockStore } from "../src/mocks/store";
+import { buildAuthHref, sanitizeNextPath } from "../src/lib/utils/auth-redirect";
 import { AppServiceError, cleanBackendErrorMessage } from "../src/types/domain";
 
 const HOUR_MS = 3_600_000;
@@ -1255,4 +1256,56 @@ test("cleanBackendErrorMessage extracts clean Indonesian ConvexError text", () =
     cleanBackendErrorMessage("Pesan biasa tanpa prefix"),
     "Pesan biasa tanpa prefix",
   );
+});
+
+test("guest can browse public catalog & detail without login, while buy, favorite, report, and AI require auth", async () => {
+  const { api } = makeHarness();
+
+  // Guest browsing works without signing in
+  const catalog = await api.materials.listPublished({ limit: 20 });
+  assert(catalog.items.length > 0);
+  const first = catalog.items[0];
+  const detail = await api.materials.getMaterialForBuyerView(first.id);
+  assert(detail !== null);
+  assert.equal(detail.id, first.id);
+  assert(detail.pickupAddress.includes("setelah pesanan dibuat"));
+  const seller = await api.profiles.getPublicSeller(first.sellerId);
+  assert(seller !== null);
+  const expired = await api.materials.listExpiredPublic({ limit: 10 });
+  assert(Array.isArray(expired.items));
+
+  // Guest mutations & AI calls are rejected with UNAUTHENTICATED
+  const isUnauth = (err: unknown) =>
+    err instanceof AppServiceError && err.code === "UNAUTHENTICATED";
+  await assert.rejects(() => api.cart.addItem(first.id, first.minimumOrder), isUnauth);
+  await assert.rejects(() => api.favorites.toggle(first.id), isUnauth);
+  await assert.rejects(
+    () =>
+      api.reports.create({
+        targetType: "material",
+        targetId: first.id,
+        targetLabel: first.name,
+        reason: "Uji guest",
+      }),
+    isUnauth,
+  );
+  await assert.rejects(() => api.ai.getRecommendations(first.id), isUnauth);
+  await assert.rejects(() => api.ai.consult(first.id, { kind: "products" }), isUnauth);
+  await assert.rejects(
+    () => api.ai.estimateBatchEconomics({ yieldUnit: "pcs" }),
+    isUnauth,
+  );
+
+  // Return-path sanitizer preserves safe buyer routes and rejects open redirects/loops
+  assert.equal(sanitizeNextPath("/buyer/marketplace/mat-1"), "/buyer/marketplace/mat-1");
+  assert.equal(sanitizeNextPath("/buyer/upcycling/mat-1"), "/buyer/upcycling/mat-1");
+  assert.equal(sanitizeNextPath("//evil.example/phish"), null);
+  assert.equal(sanitizeNextPath("https://evil.example"), null);
+  assert.equal(sanitizeNextPath("/admin/dashboard"), null);
+  assert.equal(sanitizeNextPath("/buyer/onboarding"), null);
+  assert.equal(
+    buildAuthHref("/login", "/buyer/upcycling/mat-1", "ai"),
+    "/login?next=%2Fbuyer%2Fupcycling%2Fmat-1&reason=ai",
+  );
+  assert.equal(buildAuthHref("/login", "//evil.example", "buy"), "/login?reason=buy");
 });

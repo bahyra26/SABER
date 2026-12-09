@@ -1,17 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { Badge, ErrorState } from "@/components/shared/ui-states";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
+import { Badge, ErrorState, LoadingState } from "@/components/shared/ui-states";
+import {
+  authPromptReasonMessages,
+  buildAuthHref,
+  parseAuthReason,
+  sanitizeNextPath,
+} from "@/lib/utils/auth-redirect";
 import { useApp } from "@/providers/app-provider";
 import { AppServiceError, toServiceError, type ServiceError } from "@/types/domain";
 
 const inputClass =
   "w-full rounded-lg border border-zinc-500 bg-background px-3 py-2 text-sm text-foreground dark:border-zinc-400";
 
-export default function RegisterBuyerPage() {
+function RegisterBuyerContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
+  const reason = parseAuthReason(searchParams.get("reason"));
   const { api, isMock } = useApp();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -37,7 +46,16 @@ export default function RegisterBuyerPage() {
     setError(null);
     try {
       await api.auth.signUpBuyer({ name, email, phone, password });
-      router.push(isMock ? "/buyer/onboarding" : "/verifikasi-email?from=register");
+      const nextSuffix = nextPath ? `next=${encodeURIComponent(nextPath)}` : "";
+      if (isMock) {
+        router.push(nextSuffix ? `/buyer/onboarding?${nextSuffix}` : "/buyer/onboarding");
+      } else {
+        router.push(
+          nextSuffix
+            ? `/verifikasi-email?from=register&${nextSuffix}`
+            : "/verifikasi-email?from=register",
+        );
+      }
     } catch (err) {
       const normalized =
         err instanceof AppServiceError ? err : toServiceError(err);
@@ -52,12 +70,20 @@ export default function RegisterBuyerPage() {
       <section className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link
-              href="/"
-              className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
-            >
-              Beranda SABER
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/"
+                className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
+              >
+                Beranda SABER
+              </Link>
+              <Link
+                href="/buyer/marketplace"
+                className="text-sm font-medium text-zinc-600 underline underline-offset-4 hover:text-foreground dark:text-zinc-400 dark:hover:text-foreground"
+              >
+                Katalog
+              </Link>
+            </div>
             {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">Sign Up Pembeli (Buyer)</h1>
@@ -65,6 +91,15 @@ export default function RegisterBuyerPage() {
             Setiap akun SABER dimulai sebagai Pembeli. Setelah masuk ke area Pembeli, Anda dapat memverifikasi akun dan mengisi data toko untuk menjadi Penjual kapan saja.
           </p>
         </div>
+
+        {reason && (
+          <p
+            role="status"
+            className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            {authPromptReasonMessages[reason]}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <label className="block space-y-1 text-sm font-medium">
@@ -151,7 +186,7 @@ export default function RegisterBuyerPage() {
               {submitting ? "Mendaftarkan akun..." : "Sign Up sebagai Pembeli"}
             </button>
             <Link
-              href="/login"
+              href={buildAuthHref("/login", nextPath, reason)}
               className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-zinc-500 px-4 py-2 text-center text-sm font-medium dark:border-zinc-400"
             >
               Sudah punya akun? Login
@@ -160,5 +195,19 @@ export default function RegisterBuyerPage() {
         </form>
       </section>
     </main>
+  );
+}
+
+export default function RegisterBuyerPage() {
+  return (
+    <Suspense
+      fallback={
+        <main lang="id" className="mx-auto my-12 w-full max-w-md px-4">
+          <LoadingState message="Memuat halaman pendaftaran..." />
+        </main>
+      }
+    >
+      <RegisterBuyerContent />
+    </Suspense>
   );
 }

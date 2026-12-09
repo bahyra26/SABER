@@ -2129,6 +2129,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
     ai: {
       async getRecommendations(materialId, preferences) {
         const client = requireClient("ai.getRecommendations");
+        requireToken();
         const detail = await client
           .query(api.listings.getPublicDetail, {
             listingId: materialId as Id<"listings">,
@@ -2146,6 +2147,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
       },
       async consult(materialId, request, preferences) {
         const client = requireClient("ai.consult");
+        requireToken();
         const detail = await client
           .query(api.listings.getPublicDetail, {
             listingId: materialId as Id<"listings">,
@@ -2165,6 +2167,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         );
       },
       async estimateBatchEconomics(input) {
+        requireToken();
         const { yieldUnit, ...rest } = input;
         return estimateEconomics(rest, yieldUnit);
       },

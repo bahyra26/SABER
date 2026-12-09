@@ -716,6 +716,7 @@ http.route({
   handler: httpAction(async (ctx, req) => {
     try {
       const sessionToken = getBearerToken(req);
+      if (!sessionToken) return fail("Token sesi diperlukan untuk menggunakan layanan AI.", 401);
       const body = await readJsonBody<{ listingId: Id<"listings">; forceRefresh?: boolean }>(req);
       return ok(
         await ctx.runAction(api.ai.generateUpcycling, {

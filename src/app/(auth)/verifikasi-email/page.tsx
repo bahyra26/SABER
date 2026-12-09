@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Badge, ErrorState, LoadingState } from "@/components/shared/ui-states";
+import { buildAuthHref, sanitizeNextPath } from "@/lib/utils/auth-redirect";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ServiceError } from "@/types/domain";
 
@@ -17,6 +18,7 @@ function VerifyEmailContent() {
 
   const tokenFromUrl = searchParams.get("token")?.trim() ?? "";
   const fromRegister = searchParams.get("from") === "register";
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
 
   const initialNotice = useMemo(
     () => (hydrated ? api.auth.getLastAuthNotice() : null),
@@ -142,9 +144,11 @@ function VerifyEmailContent() {
 
   const nextDestination = sessionUser
     ? sessionUser.buyerProfileCompleted || sessionUser.profileCompleted
-      ? "/buyer/marketplace"
-      : "/buyer/onboarding"
-    : "/login";
+      ? (nextPath ?? "/buyer/marketplace")
+      : nextPath
+        ? `/buyer/onboarding?next=${encodeURIComponent(nextPath)}`
+        : "/buyer/onboarding"
+    : buildAuthHref("/login", nextPath);
 
   return (
     <main lang="id" className="mx-auto my-8 w-full max-w-md px-4 sm:my-12">

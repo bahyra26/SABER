@@ -1256,6 +1256,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
     },
     ai: {
       async getRecommendations(materialId, preferences) {
+        requireUser(["buyer", "admin"]);
         const material = store.materials.find((m) => m.id === materialId);
         if (!material) throw new AppServiceError("NOT_FOUND", "Material tidak ditemukan.");
         try {
@@ -1274,6 +1275,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         }
       },
       async consult(materialId, request: ConsultationRequest, preferences): Promise<ConsultationResult> {
+        requireUser(["buyer", "admin"]);
         const material = store.materials.find((m) => m.id === materialId);
         if (!material) throw new AppServiceError("NOT_FOUND", "Material tidak ditemukan.");
         try {
@@ -1317,6 +1319,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         }
       },
       async estimateBatchEconomics(input: EconomicSimulationInput) {
+        requireUser(["buyer", "admin"]);
         try {
           const { yieldUnit, ...rest } = input;
           return estimateEconomics(rest, yieldUnit);

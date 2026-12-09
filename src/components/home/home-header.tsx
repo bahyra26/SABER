@@ -67,6 +67,14 @@ export function HomeHeader() {
               {item.label}
             </a>
           ))}
+          {(!hydrated || !sessionUser) && (
+            <Link
+              href="/buyer/marketplace"
+              className="inline-flex min-h-11 items-center rounded-full px-2 text-lg font-medium text-white transition-opacity duration-200 hover:opacity-80 focus-visible:outline-white lg:text-[22px]"
+            >
+              Katalog
+            </Link>
+          )}
           <Link
             href={primaryHref}
             className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#f1f0ea] px-5 py-2 text-sm font-semibold text-[#24231d] transition-[background-color,transform] duration-200 hover:bg-white active:scale-[0.98] motion-reduce:active:scale-100"
@@ -104,6 +112,15 @@ export function HomeHeader() {
                 {item.label}
               </a>
             ))}
+            {(!hydrated || !sessionUser) && (
+              <Link
+                href="/buyer/marketplace"
+                onClick={() => setMenuOpen(false)}
+                className="inline-flex min-h-11 items-center rounded-2xl px-4 py-2 text-base font-medium text-white hover:bg-white/10"
+              >
+                Katalog
+              </Link>
+            )}
             <div className="mt-2 flex flex-col gap-2 border-t border-white/15 pt-3">
               <Link
                 href={primaryHref}

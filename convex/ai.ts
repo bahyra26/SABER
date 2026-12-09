@@ -429,7 +429,7 @@ export interface GenerateUpcyclingOutput {
 export const generateUpcycling = action({
   args: {
     listingId: v.id("listings"),
-    sessionToken: v.optional(v.string()),
+    sessionToken: v.string(),
     forceRefresh: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<GenerateUpcyclingOutput> => {
@@ -445,8 +445,10 @@ export const generateUpcycling = action({
       throw new ConvexError("Bahan tidak ditemukan.");
     }
     const { listing, viewerId, viewerRole } = data;
-    const isOwnerOrAdmin =
-      (viewerId !== null && listing.sellerId === viewerId) || viewerRole === "admin";
+    if (!viewerId) {
+      throw new ConvexError("Silakan masuk terlebih dahulu untuk menggunakan fitur AI Upcycling.");
+    }
+    const isOwnerOrAdmin = listing.sellerId === viewerId || viewerRole === "admin";
 
     if (!PUBLIC_UPCYCLING_STATUSES.has(listing.status) && !isOwnerOrAdmin) {
       throw new ConvexError("Bahan tidak ditemukan.");

@@ -12,6 +12,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { buildAuthHref } from "@/lib/utils/auth-redirect";
 import {
   categoryLabels,
   deliveryMethodLabels,
@@ -33,7 +34,8 @@ import {
 function BuyerMaterialDetailContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { api, hydrated, revision } = useApp();
+  const { api, hydrated, revision, sessionUser } = useApp();
+  const detailPath = `/buyer/marketplace/${params.id}`;
   const [item, setItem] = useState<MaterialVM | null>(null);
   const [seller, setSeller] = useState<PublicSellerVM | null>(null);
   const [favorited, setFavorited] = useState(false);
@@ -56,7 +58,7 @@ function BuyerMaterialDetailContent() {
         setQuantity(mat.minimumOrder);
         const [pubSeller, isFav] = await Promise.all([
           api.profiles.getPublicSeller(mat.sellerId),
-          api.favorites.isFavorited(mat.id),
+          sessionUser ? api.favorites.isFavorited(mat.id) : Promise.resolve(false),
         ]);
         setSeller(pubSeller);
         setFavorited(isFav);
@@ -66,7 +68,7 @@ function BuyerMaterialDetailContent() {
     } finally {
       setLoading(false);
     }
-  }, [api, params.id]);
+  }, [api, params.id, sessionUser]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -81,6 +83,10 @@ function BuyerMaterialDetailContent() {
 
   async function handleAddToCart(redirectToCheckout: boolean) {
     if (!item || busy) return;
+    if (!sessionUser) {
+      router.push(buildAuthHref("/login", detailPath, "buy"));
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice("");
@@ -101,6 +107,10 @@ function BuyerMaterialDetailContent() {
 
   async function handleToggleFavorite() {
     if (!item) return;
+    if (!sessionUser) {
+      router.push(buildAuthHref("/login", detailPath, "favorite"));
+      return;
+    }
     try {
       const res = await api.favorites.toggle(item.id);
       setFavorited(res.favorited);
@@ -177,21 +187,27 @@ function BuyerMaterialDetailContent() {
             <button
               type="button"
               onClick={() => void handleToggleFavorite()}
-              className="rounded-lg border border-zinc-400 px-3 py-2 text-sm font-medium"
+              className="min-h-11 rounded-lg border border-zinc-400 px-3 py-2 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
             >
               {favorited ? "Hapus dari Favorit" : "Favorit"}
             </button>
             <button
               type="button"
               onClick={() => void handleShare()}
-              className="rounded-lg border border-zinc-400 px-3 py-2 text-sm font-medium"
+              className="min-h-11 rounded-lg border border-zinc-400 px-3 py-2 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
             >
               Bagikan
             </button>
             <button
               type="button"
-              onClick={() => setReportOpen(true)}
-              className="rounded-lg border border-zinc-400 px-3 py-2 text-sm font-medium"
+              onClick={() => {
+                if (!sessionUser) {
+                  router.push(buildAuthHref("/login", detailPath, "report"));
+                  return;
+                }
+                setReportOpen(true);
+              }}
+              className="min-h-11 rounded-lg border border-zinc-400 px-3 py-2 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
             >
               Laporkan
             </button>
@@ -334,7 +350,7 @@ function BuyerMaterialDetailContent() {
                 type="button"
                 disabled={!eligible || busy}
                 onClick={() => void handleAddToCart(false)}
-                className="flex-1 rounded-lg border border-zinc-500 px-4 py-2.5 text-sm font-medium disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg border border-zinc-500 px-4 py-2.5 text-sm font-medium hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
               >
                 Tambah Keranjang
               </button>
@@ -342,18 +358,28 @@ function BuyerMaterialDetailContent() {
                 type="button"
                 disabled={!eligible || busy}
                 onClick={() => void handleAddToCart(true)}
-                className="flex-1 rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background hover:opacity-90 disabled:opacity-50"
               >
                 Beli Sekarang
               </button>
             </div>
 
             <Link
-              href={`/buyer/upcycling/${item.id}`}
+              href={
+                sessionUser
+                  ? `/buyer/upcycling/${item.id}`
+                  : buildAuthHref("/login", `/buyer/upcycling/${item.id}`, "ai")
+              }
               className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-zinc-500 px-4 py-2.5 text-center text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
             >
               Diskusi AI Upcycling & Ide Usaha
             </Link>
+
+            {!sessionUser && (
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                Masuk atau daftar akun saat ingin membeli, menyimpan favorit, atau memakai AI Upcycling.
+              </p>
+            )}
           </div>
 
           <div className="space-y-2 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">

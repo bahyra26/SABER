@@ -581,7 +581,29 @@ test("Security: AI mutations block buyer role and cross-owner IDOR, and generate
     _handler: (ctx: ActionCtx, args: Record<string, unknown>) => Promise<GenerateUpcyclingOutput>;
   })._handler;
 
-  // Private draft rejected for unauthenticated caller
+  // Unauthenticated caller rejected on generateUpcycling
+  const guestCtx = {
+    runQuery: async () => ({
+      listing: {
+        _id: "pub-1",
+        sellerId: "seller-1",
+        status: "terbit",
+        category: "kayu",
+        condition: "kering",
+        cleanliness: "bersih",
+        declaredFreeOfProhibited: true,
+        safetyDecision: "lolos_awal",
+      },
+      viewerId: null,
+      viewerRole: null,
+    }),
+  } as unknown as ActionCtx;
+  await assert.rejects(
+    () => upcyclingHandler(guestCtx, { listingId: "pub-1", sessionToken: "invalid-token" }),
+    /masuk terlebih dahulu/i,
+  );
+
+  // Private draft rejected for authenticated non-owner buyer
   const draftCtx = {
     runQuery: async () => ({
       listing: {
@@ -594,11 +616,14 @@ test("Security: AI mutations block buyer role and cross-owner IDOR, and generate
         declaredFreeOfProhibited: true,
         safetyDecision: "lolos_awal",
       },
-      viewerId: null,
-      viewerRole: null,
+      viewerId: "buyer-1",
+      viewerRole: "buyer",
     }),
   } as unknown as ActionCtx;
-  await assert.rejects(() => upcyclingHandler(draftCtx, { listingId: "draft-1" }), /tidak ditemukan/i);
+  await assert.rejects(
+    () => upcyclingHandler(draftCtx, { listingId: "draft-1", sessionToken: "valid-buyer-token" }),
+    /tidak ditemukan/i,
+  );
 
   // Blocked published listing returns empty ideas even when stale cache exists
   const blockedCtx = {
@@ -619,11 +644,14 @@ test("Security: AI mutations block buyer role and cross-owner IDOR, and generate
           generatedAt: 1,
         },
       },
-      viewerId: null,
-      viewerRole: null,
+      viewerId: "buyer-1",
+      viewerRole: "buyer",
     }),
   } as unknown as ActionCtx;
-  const blockedOut = await upcyclingHandler(blockedCtx, { listingId: "blocked-1" });
+  const blockedOut = await upcyclingHandler(blockedCtx, {
+    listingId: "blocked-1",
+    sessionToken: "valid-buyer-token",
+  });
   assert.deepEqual(blockedOut.ide, []);
 });
 

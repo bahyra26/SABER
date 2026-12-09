@@ -1,10 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { useState, type ChangeEvent, type FormEvent } from "react";
-import { ErrorState, PageHeader } from "@/components/shared/ui-states";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState, type ChangeEvent, type FormEvent } from "react";
+import { ErrorState, LoadingState, PageHeader } from "@/components/shared/ui-states";
 import { materialCategories, type MaterialCategory } from "@/lib/materials";
+import { sanitizeNextPath } from "@/lib/utils/auth-redirect";
 import { buyerTypeLabels, categoryLabels } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type BuyerType, type ServiceError, type UserVM } from "@/types/domain";
@@ -12,12 +13,34 @@ import { toServiceError, type BuyerType, type ServiceError, type UserVM } from "
 const inputClass =
   "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
 
-export default function BuyerOnboardingPage() {
+function BuyerOnboardingRoute() {
+  const searchParams = useSearchParams();
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
   const { sessionUser } = useApp();
-  return <OnboardingForm key={sessionUser?.id ?? "guest"} initialUser={sessionUser} />;
+  return (
+    <OnboardingForm
+      key={sessionUser?.id ?? "guest"}
+      initialUser={sessionUser}
+      nextPath={nextPath}
+    />
+  );
 }
 
-function OnboardingForm({ initialUser }: { initialUser: UserVM | null }) {
+export default function BuyerOnboardingPage() {
+  return (
+    <Suspense fallback={<LoadingState message="Memuat formulir profil pembeli..." />}>
+      <BuyerOnboardingRoute />
+    </Suspense>
+  );
+}
+
+function OnboardingForm({
+  initialUser,
+  nextPath,
+}: {
+  initialUser: UserVM | null;
+  nextPath: string | null;
+}) {
   const router = useRouter();
   const { api } = useApp();
   const [name, setName] = useState(initialUser?.name ?? "");
@@ -72,7 +95,7 @@ function OnboardingForm({ initialUser }: { initialUser: UserVM | null }) {
         address,
         materialInterests: interests,
       });
-      router.push("/buyer/marketplace");
+      router.push(nextPath ?? "/buyer/marketplace");
     } catch (err) {
       setError(toServiceError(err));
     } finally {

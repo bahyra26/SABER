@@ -1,11 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { AuthGuardState, Badge, LoadingState } from "@/components/shared/ui-states";
+import { buildAuthHref, sanitizeNextPath, type AuthPromptReason } from "@/lib/utils/auth-redirect";
 import { roleLabels } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
+
+function isPublicCatalogPath(pathname: string): boolean {
+  return pathname === "/buyer/marketplace" || pathname.startsWith("/buyer/marketplace/");
+}
+
+function isAiUpcyclingPath(pathname: string): boolean {
+  return pathname === "/buyer/upcycling" || pathname.startsWith("/buyer/upcycling/");
+}
 
 type NavItem = { href: string; label: string; badge?: string };
 
@@ -80,8 +89,6 @@ function SellerShellContent({ children }: { children: ReactNode }) {
   const { hydrated, sessionUser, sellerSessionVerified, api, isMock } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const isGuestNewMaterial = pathname === "/seller/materials/new";
-
   useEffect(() => {
     if (
       hydrated &&
@@ -94,7 +101,7 @@ function SellerShellContent({ children }: { children: ReactNode }) {
     }
   }, [hydrated, sessionUser, sellerSessionVerified, pathname, router]);
 
-  if (!hydrated && !isGuestNewMaterial) {
+  if (!hydrated) {
     return (
       <div className="mx-auto w-full max-w-5xl p-6">
         <LoadingState message="Memuat sesi penjual..." />
@@ -170,12 +177,15 @@ function SellerShellContent({ children }: { children: ReactNode }) {
     );
   }
 
-  if (hydrated && !sessionUser && !isGuestNewMaterial) {
+  if (hydrated && !sessionUser) {
     return (
       <AuthGuardState
         kind="unauthenticated"
         loginHref="/login"
+        registerHref="/register/buyer"
         expectedRoleLabel="Pembeli lalu Verifikasi Penjual"
+        backHref="/buyer/marketplace"
+        backLabel="Lihat Katalog Publik"
       />
     );
   }
@@ -262,10 +272,16 @@ export function SellerShell({ children }: { children: ReactNode }) {
 
 function BuyerShellContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { hydrated, sessionUser, sellerSessionVerified, api, isMock, revision } = useApp();
   const [cartCount, setCartCount] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
+
+  const queryString = searchParams.toString();
+  const currentPath = queryString ? `${pathname}?${queryString}` : pathname;
+  const isPublicCatalog = isPublicCatalogPath(pathname);
+  const isAiRoute = isAiUpcyclingPath(pathname);
 
   const isBuyerCapable =
     sessionUser?.role === "buyer" || sessionUser?.role === "seller";
@@ -303,26 +319,108 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
       !buyerProfileDone &&
       pathname !== "/buyer/onboarding"
     ) {
-      router.replace("/buyer/onboarding");
+      const safeNext = sanitizeNextPath(currentPath);
+      router.replace(
+        safeNext
+          ? `/buyer/onboarding?next=${encodeURIComponent(safeNext)}`
+          : "/buyer/onboarding",
+      );
     }
-  }, [hydrated, sessionUser, isBuyerCapable, buyerProfileDone, pathname, router]);
+  }, [hydrated, sessionUser, isBuyerCapable, buyerProfileDone, pathname, currentPath, router]);
 
   if (!hydrated) {
     return (
       <div className="mx-auto w-full max-w-5xl p-6">
-        <LoadingState message="Memuat sesi pembeli..." />
+        <LoadingState
+          message={isPublicCatalog ? "Memuat katalog bahan sisa..." : "Memuat sesi pembeli..."}
+        />
+      </div>
+    );
+  }
+
+  if (!sessionUser && !isPublicCatalog) {
+    const reason: AuthPromptReason = isAiRoute ? "ai" : "account";
+    return (
+      <AuthGuardState
+        kind="unauthenticated"
+        loginHref={buildAuthHref("/login", currentPath, reason)}
+        registerHref={buildAuthHref("/register/buyer", currentPath, reason)}
+        expectedRoleLabel="Pembeli"
+        title={
+          isAiRoute
+            ? "Masuk atau Daftar untuk Memakai AI Upcycling"
+            : "Masuk atau Daftar sebagai Pembeli"
+        }
+        description={
+          isAiRoute
+            ? "Fitur AI Upcycling, konsultasi ide usaha, dan simulasi ekonomi hanya tersedia setelah Anda masuk atau membuat akun."
+            : "Masuk atau buat akun Pembeli untuk mengakses keranjang, favorit, pesanan, dan pengaturan akun."
+        }
+        backHref="/buyer/marketplace"
+        backLabel="Kembali ke Katalog"
+      />
+    );
+  }
+
+  if (!sessionUser && isPublicCatalog) {
+    const loginHref = buildAuthHref("/login", currentPath);
+    const registerHref = buildAuthHref("/register/buyer", currentPath);
+    return (
+      <div lang="id" className="flex min-h-full flex-1 flex-col">
+        <header className="border-b border-zinc-200 bg-background dark:border-zinc-800">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/"
+                className="inline-flex min-h-11 items-center gap-1.5 text-lg font-bold tracking-tight"
+              >
+                <span>SABER</span>
+                <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">
+                  Sisa Bermanfaat
+                </span>
+              </Link>
+              <Badge tone="neutral">Katalog Publik</Badge>
+              {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
+            </div>
+
+            <nav aria-label="Navigasi Katalog Publik" className="flex flex-wrap items-center gap-2 text-sm">
+              <Link
+                href="/"
+                className="inline-flex min-h-11 items-center rounded-lg px-3 py-1.5 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                Beranda
+              </Link>
+              <Link
+                href="/buyer/marketplace"
+                className="inline-flex min-h-11 items-center rounded-lg bg-zinc-900 px-3 py-1.5 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                Katalog
+              </Link>
+              <Link
+                href={registerHref}
+                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+              >
+                Daftar
+              </Link>
+              <Link
+                href={loginHref}
+                className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-3.5 py-1.5 font-medium text-background hover:opacity-90"
+              >
+                Masuk
+              </Link>
+            </nav>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 sm:p-6">
+          {children}
+        </main>
       </div>
     );
   }
 
   if (!sessionUser) {
-    return (
-      <AuthGuardState
-        kind="unauthenticated"
-        loginHref="/login"
-        expectedRoleLabel="Pembeli"
-      />
-    );
+    return null;
   }
 
   if (!isBuyerCapable) {

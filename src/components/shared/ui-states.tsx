@@ -147,43 +147,73 @@ export function ErrorState({
 export function AuthGuardState({
   kind,
   loginHref,
+  registerHref,
   expectedRoleLabel,
   currentRoleLabel,
+  title,
+  description,
+  backHref,
+  backLabel,
 }: {
   kind: "unauthenticated" | "forbidden";
   loginHref: string;
+  registerHref?: string;
   expectedRoleLabel: string;
   currentRoleLabel?: string;
+  title?: string;
+  description?: string;
+  backHref?: string;
+  backLabel?: string;
 }) {
+  const resolvedTitle =
+    title ??
+    (kind === "forbidden"
+      ? "Peran akun tidak sesuai untuk area ini"
+      : `Masuk sebagai ${expectedRoleLabel}`);
+  const resolvedDescription =
+    description ??
+    (kind === "forbidden"
+      ? `Halaman ini khusus ${expectedRoleLabel}. Akun Anda saat ini masuk sebagai ${currentRoleLabel ?? "peran lain"}.`
+      : `Anda harus masuk sebagai ${expectedRoleLabel} untuk mengakses halaman ini.`);
+
   return (
     <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
       <section className="space-y-4 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
         <Badge tone={kind === "forbidden" ? "danger" : "warning"}>
           {kind === "forbidden" ? "Akses Ditolak" : "Perlu Masuk"}
         </Badge>
-        <h1 className="text-xl font-semibold">
-          {kind === "forbidden"
-            ? "Peran akun tidak sesuai untuk area ini"
-            : `Masuk sebagai ${expectedRoleLabel}`}
-        </h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          {kind === "forbidden"
-            ? `Halaman ini khusus ${expectedRoleLabel}. Akun Anda saat ini masuk sebagai ${currentRoleLabel ?? "peran lain"}.`
-            : `Anda harus masuk sebagai ${expectedRoleLabel} untuk mengakses halaman ini.`}
-        </p>
+        <h1 className="text-xl font-semibold">{resolvedTitle}</h1>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">{resolvedDescription}</p>
         <div className="flex flex-wrap gap-3">
           <Link
             href={loginHref}
-            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90"
           >
-            Ke Halaman Masuk
+            {kind === "unauthenticated" && registerHref ? "Masuk" : "Ke Halaman Masuk"}
           </Link>
-          <Link
-            href="/login"
-            className="rounded-lg border border-zinc-400 px-4 py-2 text-sm font-medium"
-          >
-            Ganti Akun
-          </Link>
+          {kind === "unauthenticated" && registerHref ? (
+            <Link
+              href={registerHref}
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+            >
+              Daftar Akun Baru
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-400 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            >
+              Ganti Akun
+            </Link>
+          )}
+          {backHref && (
+            <Link
+              href={backHref}
+              className="inline-flex min-h-11 items-center justify-center rounded-lg px-2 py-2 text-sm font-medium text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300"
+            >
+              {backLabel ?? "Kembali ke Katalog"}
+            </Link>
+          )}
         </div>
       </section>
     </main>
