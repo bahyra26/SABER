@@ -94,24 +94,6 @@ const rightCategories: CategoryCardData[] = [
   },
 ];
 
-const keunggulanItems = [
-  {
-    title: "Skrining Aman & Bebas B3",
-    detail:
-      "Setiap unggahan material melalui pengecekan klasifikasi awal, deklarasi bebas bahan terlarang, serta peninjauan admin sebelum tayang.",
-  },
-  {
-    title: "Rekomendasi AI Upcycling",
-    detail:
-      "Dapatkan ide produk olahan ulang, estimasi kebutuhan bahan, dan konsultasi bisnis langsung dari setiap halaman material.",
-  },
-  {
-    title: "Penyaluran Lokal & Masa Tayang Jelas",
-    detail:
-      "Masa tayang dihitung otomatis sesuai karakter bahan, dengan opsi ambil langsung atau kurir lokal untuk material cepat rusak.",
-  },
-];
-
 function CategoryPhotoCard({
   item,
   tall = false,
@@ -434,77 +416,95 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Section 3: Keunggulan */}
+        {/* Section 3: Keunggulan (exact Figma 50:206 composition) */}
         <section
           id="keunggulan"
           aria-labelledby="keunggulan-heading"
-          className="relative overflow-hidden bg-[#ebd67b] px-4 py-20 text-white sm:px-8 sm:py-28 lg:px-[102px] lg:py-36"
+          className="relative overflow-hidden bg-[#ebd67b] text-white"
         >
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
-            <Image
-              src="/images/home/keunggulan-glow-1.svg"
-              alt=""
-              width={1880}
-              height={1568}
-              unoptimized
-              className="absolute left-[-24%] top-[18%] w-[75%] max-w-none -rotate-[5deg]"
-            />
-            <Image
-              src="/images/home/keunggulan-glow-2.svg"
-              alt=""
-              width={1642}
-              height={1486}
-              unoptimized
-              className="absolute left-[50%] top-[22%] w-[56%] max-w-none -rotate-[5deg]"
-            />
-            <Image
-              src="/images/home/keunggulan-glow-3.svg"
-              alt=""
-              width={1642}
-              height={1486}
-              unoptimized
-              className="absolute left-[22%] top-[-40%] w-[56%] max-w-none -rotate-[5deg]"
-            />
-            <Image
-              src="/images/home/keunggulan-glow-4.svg"
-              alt=""
-              width={2018}
-              height={1486}
-              unoptimized
-              className="absolute left-[-12%] bottom-[-42%] w-[84%] max-w-none -rotate-[5deg]"
-            />
+            <div className="mx-auto relative h-full w-full max-w-[1440px]">
+              <div className="absolute left-[-338px] top-[205px] flex h-[645px] w-[928px] items-center justify-center">
+                <div className="flex-none -rotate-[5.19deg]">
+                  <div className="relative h-[568px] w-[880px]">
+                    <div className="absolute inset-[-88.09%_-56.83%]">
+                      <Image
+                        src="/images/home/keunggulan-glow-1.svg"
+                        alt=""
+                        width={1880}
+                        height={1568}
+                        unoptimized
+                        className="block size-full max-w-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="absolute left-[calc(50%+15px)] top-[251px] flex h-[542px] w-[684px] items-center justify-center">
+                <div className="flex-none -rotate-[5.19deg]">
+                  <div className="relative h-[486px] w-[642px]">
+                    <div className="absolute inset-[-102.81%_-77.86%]">
+                      <Image
+                        src="/images/home/keunggulan-glow-2.svg"
+                        alt=""
+                        width={1642}
+                        height={1486}
+                        unoptimized
+                        className="block size-full max-w-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="absolute left-[calc(16.67%+77px)] top-[-411px] flex h-[542px] w-[684px] items-center justify-center">
+                <div className="flex-none -rotate-[5.19deg]">
+                  <div className="relative h-[486px] w-[642px]">
+                    <div className="absolute inset-[-102.81%_-77.86%]">
+                      <Image
+                        src="/images/home/keunggulan-glow-3.svg"
+                        alt=""
+                        width={1642}
+                        height={1486}
+                        unoptimized
+                        className="block size-full max-w-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="absolute left-[-160px] top-[734px] flex h-[576px] w-[1058px] items-center justify-center">
+                <div className="flex-none -rotate-[5.19deg]">
+                  <div className="relative h-[486px] w-[1018px]">
+                    <div className="absolute inset-[-102.81%_-49.13%]">
+                      <Image
+                        src="/images/home/keunggulan-glow-4.svg"
+                        alt=""
+                        width={2018}
+                        height={1486}
+                        unoptimized
+                        className="block size-full max-w-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="relative z-10 mx-auto grid w-full max-w-[1236px] grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-10">
-            <div data-reveal="" className="flex flex-col items-start gap-5 lg:col-span-6">
-              <span className="inline-flex min-h-[46px] items-center justify-center rounded-[24px] bg-[#fbf7e8] px-[18px] py-1 text-base font-semibold text-[#24231d]">
+          <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 py-24 sm:px-8 sm:py-32 lg:min-h-[1024px] lg:px-[102px] lg:pt-[184px] lg:pb-24">
+            <div data-reveal="" className="flex flex-col items-start gap-4">
+              <span className="inline-flex h-[46px] min-w-[195px] items-center justify-center rounded-[24px] bg-[#fbf7e8] px-[18px] py-1 text-base font-semibold text-[#24231d]">
                 Nilai Lebih SABER
               </span>
               <h2 id="keunggulan-heading" className="flex flex-col gap-3">
-                <span className="max-w-[460px] text-4xl font-bold leading-[1.08] text-white [text-shadow:0_1px_12px_rgba(36,35,29,0.18)] sm:text-5xl lg:text-[62px] xl:text-[70px]">
+                <span className="max-w-[445px] text-4xl font-bold leading-[1.15] text-white [text-shadow:0_1px_10px_rgba(36,35,29,0.14)] sm:text-5xl lg:text-[70px] lg:leading-[1.16]">
                   Bukan Sekadar Bahan Sisa.
                 </span>
-                <span className="max-w-[420px] text-3xl font-medium leading-[1.1] text-white/95 [text-shadow:0_1px_12px_rgba(36,35,29,0.18)] sm:text-5xl lg:text-[56px] xl:text-[65px]">
+                <span className="max-w-[369px] text-3xl font-medium leading-[1.18] text-white/95 [text-shadow:0_1px_10px_rgba(36,35,29,0.14)] sm:text-5xl lg:text-[65px] lg:leading-[1.18]">
                   Ada Peluang di Dalamnya.
                 </span>
               </h2>
             </div>
-
-            <ul className="flex flex-col gap-4 lg:col-span-6">
-              {keunggulanItems.map((item, idx) => (
-                <li
-                  key={item.title}
-                  data-reveal=""
-                  style={idx > 0 ? delayStyle("--reveal-delay", idx * 90) : undefined}
-                  className="rounded-[24px] border border-[#e9e8d9]/80 bg-[#24231d]/25 p-6 backdrop-blur-[4px] hover:border-[#fbf7e8] hover:bg-[#24231d]/35"
-                >
-                  <h3 className="text-lg font-bold text-white sm:text-xl">{item.title}</h3>
-                  <p className="mt-2 text-sm font-medium leading-relaxed text-white/95 sm:text-base">
-                    {item.detail}
-                  </p>
-                </li>
-              ))}
-            </ul>
           </div>
         </section>
 

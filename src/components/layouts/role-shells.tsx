@@ -363,6 +363,15 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
   }
 
   if (!sessionUser && isPublicCatalog) {
+    const isCatalogGrid = pathname === "/buyer/marketplace";
+    if (isCatalogGrid) {
+      return (
+        <div lang="id" className="flex min-h-full flex-1 flex-col bg-white text-[#24231d]">
+          <main className="min-w-0 flex-1">{children}</main>
+        </div>
+      );
+    }
+
     const loginHref = buildAuthHref("/login", currentPath);
     const registerHref = buildAuthHref("/register/buyer", currentPath);
     return (
@@ -453,14 +462,30 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
     router.push("/login");
   }
 
+  const isCatalogGrid = pathname === "/buyer/marketplace";
+
   return (
     <div lang="id" className="flex min-h-full flex-1 flex-col">
-      <header className="border-b border-zinc-200 bg-background dark:border-zinc-800">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <header
+        className={
+          isCatalogGrid
+            ? "border-b border-[#e9e8d9] bg-[#fbf7e8]/90 text-[#24231d] backdrop-blur-sm"
+            : "border-b border-zinc-200 bg-background dark:border-zinc-800"
+        }
+      >
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8 lg:px-20">
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/buyer/marketplace" className="inline-flex items-baseline gap-1.5 text-lg font-bold tracking-tight">
               <span>SABER</span>
-              <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">Sisa Bermanfaat</span>
+              <span
+                className={
+                  isCatalogGrid
+                    ? "text-xs font-normal text-[#73716a]"
+                    : "text-xs font-normal text-zinc-600 dark:text-zinc-400"
+                }
+              >
+                Sisa Bermanfaat
+              </span>
             </Link>
             <Badge tone="info">Pembeli</Badge>
             {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
@@ -473,10 +498,14 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`rounded-lg px-2.5 py-1.5 ${
-                    active
-                      ? "bg-zinc-900 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-                      : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className={`rounded-lg px-2.5 py-1.5 transition-colors ${
+                    isCatalogGrid
+                      ? active
+                        ? "bg-[#807d4a] font-medium text-white"
+                        : "text-[#24231d] hover:bg-[#e9e8d9]"
+                      : active
+                        ? "bg-zinc-900 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+                        : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                   }`}
                 >
                   {item.label}
@@ -490,7 +519,11 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
                   ? "/seller/dashboard"
                   : "/register/seller"
               }
-              className="rounded-lg bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90"
+              className={
+                isCatalogGrid
+                  ? "rounded-lg bg-[#24231d] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#3a382f]"
+                  : "rounded-lg bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90"
+              }
             >
               {sessionUser.role === "seller"
                 ? sellerSessionVerified
@@ -501,7 +534,11 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="rounded-lg border border-zinc-500 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+              className={
+                isCatalogGrid
+                  ? "rounded-lg border border-[#807d4a] px-3 py-1.5 text-sm font-medium text-[#24231d] hover:bg-[#e9e8d9]"
+                  : "rounded-lg border border-zinc-500 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+              }
             >
               Keluar
             </button>
@@ -509,18 +546,32 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 sm:p-6">
+      <main
+        className={
+          isCatalogGrid
+            ? "min-w-0 flex-1 bg-white text-[#24231d]"
+            : "mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 sm:p-6"
+        }
+      >
         {!isMock && sessionUser.emailVerified === false && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            <span>
-              Alamat email <strong>{sessionUser.email}</strong> belum diverifikasi. Masukkan kode OTP 6 digit dari kotak masuk Anda.
-            </span>
-            <Link
-              href="/verifikasi-email"
-              className="inline-flex min-h-9 items-center rounded-md bg-amber-900 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 dark:bg-amber-300 dark:text-zinc-950"
-            >
-              Verifikasi Email
-            </Link>
+          <div
+            className={
+              isCatalogGrid
+                ? "mx-auto max-w-[1440px] px-4 pt-4 sm:px-8 lg:px-20"
+                : ""
+            }
+          >
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              <span>
+                Alamat email <strong>{sessionUser.email}</strong> belum diverifikasi. Masukkan kode OTP 6 digit dari kotak masuk Anda.
+              </span>
+              <Link
+                href="/verifikasi-email"
+                className="inline-flex min-h-9 items-center rounded-md bg-amber-900 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 dark:bg-amber-300 dark:text-zinc-950"
+              >
+                Verifikasi Email
+              </Link>
+            </div>
           </div>
         )}
         {children}
