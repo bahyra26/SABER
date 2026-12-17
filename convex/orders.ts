@@ -148,7 +148,9 @@ async function enrichOrdersBatch(
         whatsapp: revealContact ? (seller?.whatsapp ?? null) : null,
       },
       contactUnlocked: revealContact,
-      paymentLabel: "MODE DEMO: simulasi pembayaran tanpa transfer uang sungguhan",
+      paymentLabel: order.paymentMethodLabel
+        ? `${order.paymentMethodLabel} (Mode Demo)`
+        : "MODE DEMO: simulasi pembayaran tanpa transfer uang sungguhan",
     };
   });
 }
@@ -160,6 +162,7 @@ export const previewCheckout = query({
     buyerCity: v.optional(v.string()),
     buyerProvince: v.optional(v.string()),
     selectedMethod: v.optional(deliveryMethod),
+    estimatedDistanceKm: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const listing = await ctx.db.get("listings", args.listingId);
@@ -194,6 +197,7 @@ export const previewCheckout = query({
       unit: listing.unit,
       localShippingFeeIdr: listing.localShippingFeeIdr,
       intercityShippingFeeIdr: listing.intercityShippingFeeIdr,
+      estimatedDistanceKm: args.estimatedDistanceKm,
     });
 
     const chosen =
@@ -236,6 +240,8 @@ export const createOrder = mutation({
     buyerCity: v.string(),
     shippingAddress: v.optional(v.string()),
     notes: v.optional(v.string()),
+    paymentMethodLabel: v.optional(v.string()),
+    estimatedDistanceKm: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const { user } = await requireRole(ctx, args.sessionToken, ["buyer", "seller", "admin"]);
@@ -309,6 +315,16 @@ export const createOrder = mutation({
 
     const buyerProvince = cleanRequiredText(args.buyerProvince, "Provinsi pembeli", 80);
     const buyerCity = cleanRequiredText(args.buyerCity, "Kota/Kabupaten pembeli", 80);
+    const estimatedDistanceKm =
+      args.estimatedDistanceKm !== undefined
+        ? Number.isFinite(args.estimatedDistanceKm) &&
+          args.estimatedDistanceKm >= 0 &&
+          args.estimatedDistanceKm <= 5000
+          ? Number(args.estimatedDistanceKm.toFixed(1))
+          : (() => {
+              throw new ConvexError("Estimasi jarak pengiriman tidak valid.");
+            })()
+        : undefined;
 
     const options = computeDeliveryOptions({
       category: listing.category,
@@ -321,6 +337,7 @@ export const createOrder = mutation({
       unit: listing.unit,
       localShippingFeeIdr: listing.localShippingFeeIdr,
       intercityShippingFeeIdr: listing.intercityShippingFeeIdr,
+      estimatedDistanceKm,
     });
 
     const chosen = options.find((opt) => opt.method === args.deliveryMethod);
@@ -379,6 +396,8 @@ export const createOrder = mutation({
       buyerProvince,
       shippingAddress,
       notes: cleanOptionalText(args.notes, 300),
+      paymentMethodLabel: cleanOptionalText(args.paymentMethodLabel, 120),
+      estimatedDistanceKm,
       paymentMode: "demo",
       status: "dibuat",
       paymentExpiresAt,

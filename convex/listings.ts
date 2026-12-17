@@ -124,6 +124,8 @@ function toPublicListingCard(
     pricePerUnit: listing.pricePerUnit,
     province: listing.province,
     city: listing.city,
+    availableHours: listing.availableHours ?? null,
+    intendedUse: listing.intendedUse ?? null,
     photoUrls,
     generatedAt: listing.generatedAt ?? null,
     deliveryMethods: listing.deliveryMethods,
@@ -193,6 +195,8 @@ const listingInputArgs = {
   province: v.string(),
   city: v.string(),
   pickupAddress: v.string(),
+  availableHours: v.optional(v.string()),
+  intendedUse: v.optional(v.string()),
   photoIds: v.optional(v.array(v.id("_storage"))),
   photoUrls: v.optional(v.array(v.string())),
   generatedAt: v.optional(v.number()),
@@ -290,6 +294,8 @@ export const saveDraft = mutation({
     const province = cleanRequiredText(args.province, "Provinsi", 80);
     const city = cleanRequiredText(args.city, "Kota/Kabupaten", 80);
     const pickupAddress = cleanRequiredText(args.pickupAddress, "Alamat pickup", 240);
+    const availableHours = cleanOptionalText(args.availableHours, 160);
+    const intendedUse = cleanOptionalText(args.intendedUse, 300);
     const conditionNote = cleanOptionalText(args.conditionNote, 300);
 
     const photoIds = await validateStoredPhotoIds(ctx, args.photoIds ?? [], user._id, user.role);
@@ -327,6 +333,8 @@ export const saveDraft = mutation({
       province,
       city,
       pickupAddress,
+      availableHours,
+      intendedUse,
       photoIds,
       photoUrls,
       generatedAt,
@@ -471,6 +479,8 @@ export const createAndSubmit = mutation({
       province: cleanRequiredText(args.province, "Provinsi", 80),
       city: cleanRequiredText(args.city, "Kota/Kabupaten", 80),
       pickupAddress: cleanRequiredText(args.pickupAddress, "Alamat pickup", 240),
+      availableHours: cleanOptionalText(args.availableHours, 160),
+      intendedUse: cleanOptionalText(args.intendedUse, 300),
       photoIds,
       photoUrls,
       generatedAt,
@@ -572,6 +582,8 @@ export const updateMine = mutation({
     minOrder: v.optional(v.number()),
     pricePerUnit: v.optional(v.number()),
     pickupAddress: v.optional(v.string()),
+    availableHours: v.optional(v.string()),
+    intendedUse: v.optional(v.string()),
     photoIds: v.optional(v.array(v.id("_storage"))),
     photoUrls: v.optional(v.array(v.string())),
     deliveryMethods: v.optional(v.array(deliveryMethod)),
@@ -727,6 +739,14 @@ export const updateMine = mutation({
       pickupAddress: args.pickupAddress
         ? cleanRequiredText(args.pickupAddress, "Alamat pickup", 240)
         : listing.pickupAddress,
+      availableHours:
+        args.availableHours !== undefined
+          ? cleanOptionalText(args.availableHours, 160)
+          : listing.availableHours,
+      intendedUse:
+        args.intendedUse !== undefined
+          ? cleanOptionalText(args.intendedUse, 300)
+          : listing.intendedUse,
       photoIds: nextPhotoIds,
       photoUrls: nextPhotoUrls,
       deliveryMethods,
@@ -1074,11 +1094,39 @@ export const getPublicDetail = query({
       return null;
     }
 
-    const [photoUrls, seller] = await Promise.all([
+    const [photoUrls, seller, listingReviews, listingOrders] = await Promise.all([
       resolvePhotoUrls(ctx, listing),
       getSellerPublicMeta(ctx, listing.sellerId),
+      ctx.db
+        .query("reviews")
+        .withIndex("by_listing", (q) => q.eq("listingId", listing._id))
+        .take(200),
+      ctx.db
+        .query("orders")
+        .withIndex("by_listing", (q) => q.eq("listingId", listing._id))
+        .take(500),
     ]);
     if (!seller.active) return null;
+
+    const soldRaw = listingOrders
+      .filter((o) =>
+        o.status === "dibayar" ||
+        o.status === "disiapkan" ||
+        o.status === "siap" ||
+        o.status === "selesai",
+      )
+      .reduce((acc, o) => acc + o.qty, 0);
+    const soldCount = Number(soldRaw.toFixed(2));
+    const reviewCount = listingReviews.length;
+    const averageRating =
+      reviewCount > 0
+        ? Number(
+            (
+              listingReviews.reduce((acc, item) => acc + item.rating, 0) /
+              reviewCount
+            ).toFixed(1),
+          )
+        : null;
 
     const now = Date.now();
     const isExpired = listing.expiresAt !== undefined && listing.expiresAt <= now;
@@ -1126,6 +1174,9 @@ export const getPublicDetail = query({
       declaredFreeOfProhibited: listing.declaredFreeOfProhibited,
       deliveryOptions,
       upcycling,
+      soldCount,
+      averageRating,
+      reviewCount,
       contactNotice:
         "Alamat lengkap pengambilan dan nomor WhatsApp penjual akan terbuka otomatis setelah pembayaran (mode demo) dikonfirmasi.",
     };

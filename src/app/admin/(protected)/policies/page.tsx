@@ -49,7 +49,7 @@ export default function AdminPoliciesPage() {
     <div className="max-w-3xl space-y-6">
       <PageHeader
         title="Kebijakan Keselamatan & Status Aktivasi"
-        description="Tampilan baca-saja untuk versi aturan guardrail dan status aktivasi kebijakan server (Phase 10)."
+        description="Status aturan keselamatan bahan sisa, masa tayang otomatis, dan daftar larangan B3 SABER."
       />
 
       {loading && <LoadingState message="Memuat status kebijakan…" />}
@@ -59,8 +59,11 @@ export default function AdminPoliciesPage() {
         <>
           <section className="space-y-3 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="warning">
-                Aktivasi Server: {policy.activationEnabled ? "Aktif" : "Nonaktif (Read-only)"}
+              <Badge tone={policy.activationEnabled ? "success" : "warning"}>
+                Aktivasi Server:{" "}
+                {policy.activationEnabled
+                  ? `Aktif (${policy.activeServerPolicyVersion ?? "Convex Cloud"})`
+                  : "Nonaktif (Read-only Mock)"}
               </Badge>
               <Badge tone="neutral">Versi Safety: {policy.safetyPolicyVersion}</Badge>
             </div>
@@ -88,21 +91,35 @@ export default function AdminPoliciesPage() {
           <section className="space-y-3 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">
-                Overlay Kebijakan Revisi Demo ({MOCK_REVISED_POLICY_CONFIG.policyVersion})
+                {policy.activationEnabled
+                  ? `Aturan Keselamatan Aktif Convex (${policy.activeServerPolicyVersion ?? "saber-policy-2026-v1"})`
+                  : `Overlay Kebijakan Revisi Demo (${MOCK_REVISED_POLICY_CONFIG.policyVersion})`}
               </h2>
-              <Badge tone="warning">Provisional Mock Only</Badge>
+              <Badge tone={policy.activationEnabled ? "success" : "warning"}>
+                {policy.activationEnabled ? "Aktif di Backend Convex" : "Provisional Mock Only"}
+              </Badge>
             </div>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Dokumen revisi (YOH_MENANG_revisi.docx) menambahkan aturan masa tayang, radius lokal, dan 6 daftar hitam yang belum direkonsiliasi sepenuhnya dengan Phase 8/10 Convex:
-            </p>
-            <ul className="list-disc space-y-1 pl-5 text-xs">
-              <li>Masa tayang mock: cepat rusak 24 jam, kering/tahan lama 7 hari sejak upload pertama.</li>
-              <li>Radius pengantaran cepat rusak: usulan ~{MOCK_REVISED_POLICY_CONFIG.perishableMaxRadiusKm} km satu kota ({MOCK_REVISED_POLICY_CONFIG.demoCityPlaceholder} sebagai kota demo, bukan kota pilot resmi).</li>
-              <li>Selisih ruleset vs Phase 8: Phase 8 memberi skor kompos tinggi meski ada pelapukan/jamur dan menandai plastik eks kimia sebagai needs_review, sedangkan daftar hitam revisi memblokir bahan busuk berat/berjamur serta bekas kemasan bahan berbahaya.</li>
-              <li>Gap kapabilitas AI: model visual kondisi, B3/kimia, benda tajam, dan jamur belum tersedia secara andal (`{materialCapabilities.visualConditionClassification.status}`).</li>
-            </ul>
+            {policy.activationEnabled ? (
+              <ul className="list-disc space-y-1 pl-5 text-xs text-zinc-700 dark:text-zinc-300">
+                <li>Masa tayang otomatis aktif via scheduled job &amp; cron: bahan organik 24 jam, bahan kering/tahan lama (kain, kayu, kardus, plastik) 7 hari sejak diterbitkan.</li>
+                <li>Pengiriman bahan organik dibatasi khusus satu kota (pickup atau kurir lokal maksimal 15 km); ekspedisi antarkota ditolak otomatis di server.</li>
+                <li>Moderasi manusia wajib: pendaftaran akun penjual UMKM baru dan setiap unggahan bahan sisa wajib ditinjau admin sebelum aktif di katalog.</li>
+                <li>Skrining foto memakai Gemini Vision AI (fail-closed untuk 6 kategori B3) dengan keputusan akhir tetap di tangan admin.</li>
+              </ul>
+            ) : (
+              <>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Mode demo lokal memakai overlay kebijakan revisi terisolasi:
+                </p>
+                <ul className="list-disc space-y-1 pl-5 text-xs">
+                  <li>Masa tayang mock: cepat rusak 24 jam, kering/tahan lama 7 hari sejak upload pertama.</li>
+                  <li>Radius pengantaran cepat rusak: usulan ~{MOCK_REVISED_POLICY_CONFIG.perishableMaxRadiusKm} km satu kota ({MOCK_REVISED_POLICY_CONFIG.demoCityPlaceholder} sebagai kota demo).</li>
+                  <li>Status model visual lokal: {materialCapabilities.visualConditionClassification.status}.</li>
+                </ul>
+              </>
+            )}
             <h3 className="pt-2 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
-              6 Daftar Hitam Dokumen Revisi
+              6 Daftar Hitam Bahan Terlarang SABER
             </h3>
             <ul className="divide-y divide-zinc-200 text-xs dark:divide-zinc-800">
               {REVISED_BLACKLIST_ITEMS.map((entry) => (

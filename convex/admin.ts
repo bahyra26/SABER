@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
+import { materialReport } from "./materialIntelligence";
 import { mutation, query } from "./_generated/server";
 import {
   blacklistChecklist,
@@ -271,6 +272,7 @@ export const saveReviewNotes = mutation({
     listingId: v.id("listings"),
     blacklistChecklist: v.optional(blacklistChecklist),
     reviewNotes: v.optional(v.string()),
+    reviewerObservation: v.optional(materialReport),
   },
   handler: async (ctx, args) => {
     const { user: admin } = await requireRole(ctx, args.sessionToken, ["admin"]);
@@ -307,6 +309,10 @@ export const saveReviewNotes = mutation({
     await ctx.db.patch("listings", listing._id, {
       blacklistChecklist: effectiveChecklist,
       reviewNotes: cleanedReviewNotes,
+      reviewerObservation:
+        args.reviewerObservation !== undefined
+          ? args.reviewerObservation
+          : listing.reviewerObservation,
       safetyDecision: safety.decision,
       flags: safety.flags,
       ...(autoWithdraw

@@ -25,6 +25,7 @@ import type {
   EmailVerificationStatusVM,
   ImpactPeriod,
   ImpactSummary,
+  ListingReviewsSummaryVM,
   ListingStatus,
   MaterialVM,
   NotificationVM,
@@ -37,6 +38,7 @@ import type {
   PublicExpiredMaterialVM,
   PublicSellerVM,
   ReportVM,
+  ReviewVM,
   RevisedBlacklistChecklist,
   Role,
   SellerApplicationVM,
@@ -263,7 +265,7 @@ export interface AppApi {
     removeItem(itemId: string): Promise<CartVM>;
   };
   checkout: {
-    createDraft(sellerId: string): Promise<CheckoutDraftVM>;
+    createDraft(sellerId: string, materialId?: string): Promise<CheckoutDraftVM>;
     getDraft(checkoutId: string): Promise<CheckoutDraftVM | null>;
     getDeliveryOptions(
       checkoutId: string,
@@ -306,6 +308,11 @@ export interface AppApi {
       targetLabel: string;
       reason: string;
     }): Promise<ReportVM>;
+  };
+  reviews: {
+    listByListing(listingId: string, limit?: number): Promise<ListingReviewsSummaryVM>;
+    getOrderReview(orderId: string): Promise<ReviewVM | null>;
+    create(input: { orderId: string; rating: number; comment: string }): Promise<ReviewVM>;
   };
   admin: {
     getDashboard(period?: ImpactPeriod): Promise<AdminDashboardVM>;

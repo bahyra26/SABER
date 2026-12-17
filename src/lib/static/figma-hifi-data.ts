@@ -28,6 +28,9 @@ export type DetailMaterialView = Pick<
   | "conditionNote"
   | "canPurchase"
   | "reviewerReport"
+  | "soldCount"
+  | "averageRating"
+  | "reviewCount"
 >;
 
 export const STATIC_PREVIEW_MATERIAL: DetailMaterialView = {
@@ -58,15 +61,26 @@ export const STATIC_PREVIEW_MATERIAL: DetailMaterialView = {
   status: "published",
   canPurchase: false,
   createdAt: Date.UTC(2026, 11, 10, 9, 0, 0),
+  soldCount: 132,
+  averageRating: 4.9,
+  reviewCount: 28,
 };
 
 export const STATIC_PREVIEW_SELLER: PublicSellerVM = {
   id: "seller-pratinjau",
   businessName: "Mebel Jati Lestari",
+  businessType: "UMKM Furnitur",
+  province: "Jawa Tengah",
   city: "Jepara, Jawa Tengah",
   operationalHours: "08.00-17.00 WIB",
   description: "Pengrajin furnitur lokal Jepara yang menyalurkan potongan kayu kering layak pakai.",
+  verifiedBadge: true,
   activeListingsCount: 6,
+  completedOrdersCount: 132,
+  successRatePercent: 95,
+  averageRating: 4.9,
+  reviewCount: 28,
+  joinedAt: Date.UTC(2025, 0, 15),
 };
 
 export type UpcyclingProductIdea = {

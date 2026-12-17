@@ -1357,3 +1357,49 @@ test("Figma Hi-Fi static preview data stays non-purchasable and covers all 5 upc
     }
   }
 });
+
+test("buyer review flow and single-item cart checkout work end-to-end", async () => {
+  const { api } = makeHarness();
+  await api.auth.signInDemo("buyer-1");
+
+  // Single-item checkout draft selection from multi-item seller cart group
+  await api.cart.addItem("mat-textile-1", 2);
+  await api.cart.addItem("mat-organic-1", 2);
+  const singleDraft = await api.checkout.createDraft("seller-1", "mat-textile-1");
+  assert.equal(singleDraft.items.length, 1);
+  assert.equal(singleDraft.items[0].materialId, "mat-textile-1");
+
+  // Completed fixture order can be reviewed once and updates listing/seller review summaries
+  const orders = await api.orders.listBuyer("completed");
+  assert(orders.items.length > 0);
+  const completedOrder = orders.items[0];
+  const listingId = completedOrder.items[0].materialId;
+
+  const created = await api.reviews.create({
+    orderId: completedOrder.id,
+    rating: 5,
+    comment: "Material bersih sesuai deskripsi dan cepat diambil.",
+  });
+  assert.equal(created.rating, 5);
+  assert.equal(created.verifiedPurchase, true);
+
+  await assert.rejects(
+    () =>
+      api.reviews.create({
+        orderId: completedOrder.id,
+        rating: 4,
+        comment: "Ulasan duplikat harus ditolak.",
+      }),
+    (err: unknown) => err instanceof AppServiceError && err.code === "CONFLICT",
+  );
+
+  const summary = await api.reviews.listByListing(listingId);
+  assert.equal(summary.reviewCount, 1);
+  assert.equal(summary.averageRating, 5);
+  assert.equal(summary.items[0].comment, created.comment);
+
+  const pubSeller = await api.profiles.getPublicSeller(completedOrder.sellerId);
+  assert(pubSeller !== null);
+  assert.equal(pubSeller.reviewCount, 1);
+  assert.equal(pubSeller.averageRating, 5);
+});

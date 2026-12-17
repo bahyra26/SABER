@@ -302,3 +302,49 @@ export async function uploadDataUrlImagesToConvex(
 
   return { photoIds, photoUrls };
 }
+
+export async function uploadAvatarDataUrlIfNeeded(
+  avatarUrl?: string,
+): Promise<string | undefined> {
+  if (!avatarUrl) return avatarUrl;
+  const trimmed = avatarUrl.trim();
+  if (!trimmed.startsWith("data:image/") || trimmed.startsWith("data:image/svg+xml")) {
+    return trimmed;
+  }
+
+  const response = await fetch(trimmed);
+  const blob = await response.blob();
+  const { uploadUrl } = await invokeBackend<{ uploadUrl: string }>("files.generateUploadUrl");
+  const uploadRes = await fetch(uploadUrl, {
+    method: "POST",
+    headers: { "Content-Type": blob.type || "image/jpeg" },
+    body: blob,
+  });
+  if (!uploadRes.ok) {
+    throw new AppServiceError(
+      "UNAVAILABLE",
+      "Gagal mengunggah foto profil ke storage server. Coba unggah ulang.",
+    );
+  }
+  const json = (await uploadRes.json()) as { storageId?: string };
+  if (!json.storageId) {
+    throw new AppServiceError(
+      "UNAVAILABLE",
+      "Respons storage foto profil tidak valid. Coba unggah ulang.",
+    );
+  }
+  const confirmed = await invokeBackend<{ storageId: string; url?: string | null }>(
+    "files.confirmUpload",
+    { storageId: json.storageId },
+  );
+  if (confirmed.url) {
+    return confirmed.url;
+  }
+  if (trimmed.length <= 95_000) {
+    return trimmed;
+  }
+  throw new AppServiceError(
+    "VALIDATION",
+    "Ukuran foto profil terlalu besar. Gunakan gambar lebih kecil (maksimal ~70 KB) atau coba lagi setelah backend diperbarui.",
+  );
+}

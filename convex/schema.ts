@@ -180,6 +180,8 @@ export default defineSchema({
     province: v.string(),
     city: v.string(),
     pickupAddress: v.string(),
+    availableHours: v.optional(v.string()),
+    intendedUse: v.optional(v.string()),
     photoIds: v.array(v.id("_storage")),
     photoUrls: v.optional(v.array(v.string())),
     requestId: v.optional(v.string()),
@@ -202,6 +204,7 @@ export default defineSchema({
     rejectionReason: v.optional(v.string()),
     revisionNotes: v.optional(v.string()),
     reviewNotes: v.optional(v.string()),
+    reviewerObservation: v.optional(materialReport),
     upcycling: v.optional(upcyclingCache),
     isSimulation: v.boolean(),
     publishedAt: v.optional(v.number()),
@@ -238,6 +241,8 @@ export default defineSchema({
     buyerProvince: v.string(),
     shippingAddress: v.optional(v.string()),
     notes: v.optional(v.string()),
+    paymentMethodLabel: v.optional(v.string()),
+    estimatedDistanceKm: v.optional(v.number()),
     paymentMode: v.literal("demo"),
     status: orderStatus,
     paymentExpiresAt: v.number(),
@@ -337,4 +342,20 @@ export default defineSchema({
   })
     .index("by_user", ["userId"])
     .index("by_user_key", ["userId", "notifKey"]),
+
+  reviews: defineTable({
+    orderId: v.id("orders"),
+    listingId: v.id("listings"),
+    sellerId: v.id("users"),
+    buyerId: v.id("users"),
+    buyerNameSnapshot: v.string(),
+    rating: v.number(),
+    comment: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_listing", ["listingId"])
+    .index("by_seller", ["sellerId"])
+    .index("by_order", ["orderId"])
+    .index("by_buyer", ["buyerId"]),
 });

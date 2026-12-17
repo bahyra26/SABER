@@ -71,11 +71,12 @@ export default function BuyerCartPage() {
     }
   }
 
-  async function checkoutSeller(sellerId: string) {
-    setBusyId(sellerId);
+  async function checkoutSeller(sellerId: string, materialId?: string) {
+    const lockKey = materialId ? `${sellerId}:${materialId}` : sellerId;
+    setBusyId(lockKey);
     setError(null);
     try {
-      const draft = await api.checkout.createDraft(sellerId);
+      const draft = await api.checkout.createDraft(sellerId, materialId);
       router.push(`/buyer/checkout?draftId=${draft.id}`);
     } catch (err) {
       setError(toServiceError(err));
@@ -128,7 +129,11 @@ export default function BuyerCartPage() {
                   onClick={() => void checkoutSeller(group.sellerId)}
                   className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
                 >
-                  {busyId === group.sellerId ? "Menyiapkan…" : "Checkout Penjual Ini"}
+                  {busyId === group.sellerId
+                    ? "Menyiapkan…"
+                    : group.items.length > 1
+                      ? `Checkout Semua (${group.items.length} item)`
+                      : "Checkout Penjual Ini"}
                 </button>
               </div>
 
@@ -199,6 +204,19 @@ export default function BuyerCartPage() {
                         <p className="min-w-24 text-right text-sm font-semibold">
                           {formatIdr(item.quantity * item.pricePerUnit)}
                         </p>
+
+                        {group.items.length > 1 && available && (
+                          <button
+                            type="button"
+                            disabled={busyId === `${group.sellerId}:${item.materialId}`}
+                            onClick={() => void checkoutSeller(group.sellerId, item.materialId)}
+                            className="rounded border border-zinc-400 px-2.5 py-1 text-xs font-medium hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
+                          >
+                            {busyId === `${group.sellerId}:${item.materialId}`
+                              ? "Menyiapkan…"
+                              : "Checkout Item"}
+                          </button>
+                        )}
 
                         <button
                           type="button"

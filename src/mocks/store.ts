@@ -17,6 +17,7 @@ import type {
   NotificationVM,
   OrderVM,
   ReportVM,
+  ReviewVM,
   TransactionVM,
   UserVM,
 } from "../types/domain";
@@ -34,6 +35,7 @@ export type MockStoreState = {
   favoritesByUser: Record<string, string[]>;
   notifications: NotificationVM[];
   reports: ReportVM[];
+  reviews: ReviewVM[];
   auditLogs: AuditLogVM[];
   idempotency: Record<string, string>;
 };
@@ -60,6 +62,7 @@ export function createInitialMockStore(baseMs = DEMO_BASE_MS): MockStoreState {
     },
     notifications: createDemoNotifications(baseMs),
     reports: createDemoReports(baseMs),
+    reviews: [],
     auditLogs: createDemoAuditLogs(baseMs),
     idempotency: {},
   };
@@ -78,6 +81,7 @@ export function fromPersistedSnapshot(snapshot: PersistedMockSnapshot): MockStor
   return {
     ...base,
     ...snapshot,
+    reviews: snapshot.reviews ?? [],
     sellerSessionVerifiedForUserId: snapshot.sellerSessionVerifiedForUserId ?? null,
     credentials: base.credentials,
   };

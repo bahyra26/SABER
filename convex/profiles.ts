@@ -94,6 +94,7 @@ export const updateSellerProfile = mutation({
     picName: v.string(),
     province: v.string(),
     city: v.string(),
+    address: v.optional(v.string()),
     pickupAddress: v.string(),
     operationalHours: v.string(),
     description: v.optional(v.string()),
@@ -121,6 +122,10 @@ export const updateSellerProfile = mutation({
           : user.avatarUrl,
       province,
       city,
+      address:
+        args.address !== undefined
+          ? cleanOptionalText(args.address, 300)
+          : user.address,
       onboarded: true,
       updatedAt: now,
     });
@@ -188,13 +193,17 @@ export const getPublicSeller = query({
       .unique();
 
     const now = Date.now();
-    const [sellerListings, sellerOrders] = await Promise.all([
+    const [sellerListings, sellerOrders, sellerReviews] = await Promise.all([
       ctx.db
         .query("listings")
         .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
         .take(500),
       ctx.db
         .query("orders")
+        .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
+        .take(500),
+      ctx.db
+        .query("reviews")
         .withIndex("by_seller", (q) => q.eq("sellerId", user._id))
         .take(500),
     ]);
@@ -206,6 +215,24 @@ export const getPublicSeller = query({
     const completedOrdersCount = sellerOrders.filter(
       (o) => o.status === "selesai",
     ).length;
+    const finalizedOrdersCount = sellerOrders.filter(
+      (o) => o.status === "selesai" || o.status === "dibatalkan",
+    ).length;
+    const successRatePercent =
+      finalizedOrdersCount > 0
+        ? Math.round((completedOrdersCount / finalizedOrdersCount) * 100)
+        : null;
+
+    const reviewCount = sellerReviews.length;
+    const averageRating =
+      reviewCount > 0
+        ? Number(
+            (
+              sellerReviews.reduce((acc, item) => acc + item.rating, 0) /
+              reviewCount
+            ).toFixed(1),
+          )
+        : null;
 
     // Note: pickupAddress and whatsapp are intentionally withheld from public view
     return {
@@ -219,6 +246,9 @@ export const getPublicSeller = query({
       verifiedBadge: profile?.verifiedBadge ?? false,
       activeListingsCount,
       completedOrdersCount,
+      successRatePercent,
+      averageRating,
+      reviewCount,
       joinedAt: user.createdAt,
     };
   },

@@ -249,7 +249,7 @@ function BuyerCheckoutContent() {
       <div className="max-w-2xl space-y-6">
         <PageHeader
           title={`Pesanan Dibuat: ${createdOrder.id}`}
-          description="SIMULASI — tidak ada transfer uang atau QRIS nyata."
+          description="SIMULASI - tidak ada transfer uang atau QRIS nyata."
         />
 
         {error && <ErrorState error={error} />}
@@ -260,7 +260,7 @@ function BuyerCheckoutContent() {
             <Badge tone={createdOrder.paymentStatus === "paid" ? "success" : "warning"}>
               Pembayaran: {paymentStatusLabels[createdOrder.paymentStatus]}
             </Badge>
-            <Badge tone="warning">SIMULASI — tidak ada transfer uang</Badge>
+            <Badge tone="warning">SIMULASI - tidak ada transfer uang</Badge>
           </div>
 
           <dl className="space-y-1">
@@ -370,7 +370,7 @@ function BuyerCheckoutContent() {
                 </select>
               </label>
               <label className="block space-y-1 text-xs font-medium sm:col-span-2">
-                <span>Estimasi jarak ke penjual (km, opsional — uji radius 15 km)</span>
+                <span>Estimasi jarak ke penjual (km, opsional - uji radius 15 km)</span>
                 <div className="flex gap-2">
                   <input
                     type="number"
@@ -458,7 +458,7 @@ function BuyerCheckoutContent() {
           <section className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">Pilih Pembayaran</h2>
-              <Badge tone="warning">SIMULASI — tidak ada transfer uang</Badge>
+              <Badge tone="warning">SIMULASI - tidak ada transfer uang</Badge>
             </div>
             <div className="space-y-2">
               {paymentMethods.map((method) => (

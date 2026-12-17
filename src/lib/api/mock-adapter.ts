@@ -954,13 +954,33 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         const activeListingsCount = store.materials.filter(
           (m) => m.sellerId === seller.id && isMaterialEligibleForPublic(m, ts),
         ).length;
+        const sellerOrders = store.orders.filter((o) => o.sellerId === seller.id);
+        const completedOrdersCount = sellerOrders.filter((o) => o.status === "completed").length;
+        const finalized = sellerOrders.filter((o) =>
+          ["completed", "cancelled", "rejected"].includes(o.status),
+        ).length;
+        const sellerReviews = store.reviews.filter((r) => r.sellerId === seller.id);
+        const reviewCount = sellerReviews.length;
+        const averageRating =
+          reviewCount > 0
+            ? Number(
+                (sellerReviews.reduce((acc, r) => acc + r.rating, 0) / reviewCount).toFixed(1),
+              )
+            : null;
         return {
           id: seller.id,
           businessName: seller.businessName || seller.name,
+          businessType: seller.businessType || "UMKM",
           city: seller.city || MOCK_REVISED_POLICY_CONFIG.demoCityPlaceholder,
           operationalHours: seller.operationalHours,
           description: seller.description,
+          verifiedBadge: seller.sellerApprovalStatus !== "rejected",
           activeListingsCount,
+          completedOrdersCount,
+          successRatePercent: finalized > 0 ? Math.round((completedOrdersCount / finalized) * 100) : null,
+          averageRating,
+          reviewCount,
+          joinedAt: null,
         };
       },
     },
@@ -1422,7 +1442,7 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       },
     },
     checkout: {
-      async createDraft(sellerId) {
+      async createDraft(sellerId, materialId) {
         const buyer = requireUser(["buyer"]);
         const ts = now();
         const cart = buildCartVM(store.cartByUser[buyer.id] ?? [], store.materials);
@@ -1430,7 +1450,13 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         if (!group || !group.items.length) {
           throw new AppServiceError("VALIDATION", "Keranjang untuk penjual ini kosong.");
         }
-        for (const item of group.items) {
+        const selectedItems = materialId
+          ? group.items.filter((item) => item.materialId === materialId)
+          : group.items;
+        if (!selectedItems.length) {
+          throw new AppServiceError("NOT_FOUND", "Item bahan tidak ditemukan di keranjang penjual ini.");
+        }
+        for (const item of selectedItems) {
           const mat = store.materials.find((m) => m.id === item.materialId);
           if (!mat || !isMaterialEligibleForPublic(mat, ts)) {
             throw new AppServiceError("EXPIRED", `${item.materialName} tidak tersedia atau sudah kedaluwarsa.`);
@@ -1439,13 +1465,17 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
             throw new AppServiceError("OUT_OF_STOCK", `Stok ${item.materialName} tidak mencukupi.`);
           }
         }
+        const subtotal = selectedItems.reduce(
+          (sum, item) => sum + item.quantity * item.pricePerUnit,
+          0,
+        );
         const draft = {
           id: makeId("chk", ts),
           sellerId: group.sellerId,
           sellerName: group.sellerName,
           city: group.city,
-          items: group.items,
-          subtotal: group.subtotal,
+          items: selectedItems,
+          subtotal,
           createdAt: ts,
         };
         store.checkoutDrafts[draft.id] = draft;
@@ -2114,6 +2144,69 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
         );
         commit();
         return report;
+      },
+    },
+    reviews: {
+      async listByListing(listingId, limit = 20) {
+        const rows = store.reviews
+          .filter((r) => r.listingId === listingId)
+          .sort((a, b) => b.createdAt - a.createdAt);
+        const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+        let sum = 0;
+        for (const row of rows) {
+          const key = Math.min(5, Math.max(1, Math.round(row.rating))) as 1 | 2 | 3 | 4 | 5;
+          distribution[key] += 1;
+          sum += key;
+        }
+        return {
+          listingId,
+          averageRating: rows.length > 0 ? Number((sum / rows.length).toFixed(1)) : null,
+          reviewCount: rows.length,
+          distribution,
+          items: rows.slice(0, Math.min(50, Math.max(1, limit))),
+        };
+      },
+      async getOrderReview(orderId) {
+        requireUser();
+        return store.reviews.find((r) => r.orderId === orderId) ?? null;
+      },
+      async create(input) {
+        const user = requireUser(["buyer"]);
+        const order = store.orders.find((o) => o.id === input.orderId);
+        if (!order || order.buyerId !== user.id) {
+          throw new AppServiceError("NOT_FOUND", "Pesanan tidak ditemukan atau bukan milik Anda.");
+        }
+        if (order.status !== "completed") {
+          throw new AppServiceError(
+            "VALIDATION",
+            "Ulasan hanya dapat dikirim setelah pesanan berstatus selesai.",
+          );
+        }
+        if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
+          throw new AppServiceError("VALIDATION", "Rating harus angka bulat antara 1 sampai 5.");
+        }
+        const comment = input.comment.trim();
+        if (comment.length < 3) {
+          throw new AppServiceError("VALIDATION", "Tulis ulasan minimal 3 karakter.");
+        }
+        if (store.reviews.some((r) => r.orderId === order.id)) {
+          throw new AppServiceError("CONFLICT", "Pesanan ini sudah pernah Anda ulas.");
+        }
+        const listingId = order.items[0]?.materialId ?? "";
+        const review = {
+          id: makeId("rev", now()),
+          orderId: order.id,
+          listingId,
+          sellerId: order.sellerId,
+          buyerName: user.name,
+          rating: input.rating,
+          comment,
+          verifiedPurchase: true,
+          createdAt: now(),
+        };
+        store.reviews.unshift(review);
+        commit();
+        return review;
       },
     },
     admin: {

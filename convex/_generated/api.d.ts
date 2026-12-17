@@ -31,6 +31,7 @@ import type * as notifications from "../notifications.js";
 import type * as orders from "../orders.js";
 import type * as profiles from "../profiles.js";
 import type * as reports from "../reports.js";
+import type * as reviews from "../reviews.js";
 import type * as seed from "../seed.js";
 
 import type {
@@ -63,6 +64,7 @@ declare const fullApi: ApiFromModules<{
   orders: typeof orders;
   profiles: typeof profiles;
   reports: typeof reports;
+  reviews: typeof reviews;
   seed: typeof seed;
 }>;
 

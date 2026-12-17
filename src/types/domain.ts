@@ -137,10 +137,38 @@ export type AuthDeliveryNotice = {
 export type PublicSellerVM = {
   id: string;
   businessName: string;
+  businessType?: string;
+  province?: string;
   city: string;
   operationalHours?: string;
   description?: string;
+  verifiedBadge?: boolean;
   activeListingsCount: number;
+  completedOrdersCount?: number;
+  successRatePercent?: number | null;
+  averageRating?: number | null;
+  reviewCount?: number;
+  joinedAt?: number | null;
+};
+
+export type ReviewVM = {
+  id: string;
+  orderId: string;
+  listingId: string;
+  sellerId: string;
+  buyerName: string;
+  rating: number;
+  comment: string;
+  verifiedPurchase: boolean;
+  createdAt: number;
+};
+
+export type ListingReviewsSummaryVM = {
+  listingId: string;
+  averageRating: number | null;
+  reviewCount: number;
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+  items: ReviewVM[];
 };
 
 export type ReviewerReportRecord = {
@@ -192,6 +220,9 @@ export type MaterialVM = {
   rejectionReason?: string;
   approvedPolicyVersion?: string;
   intendedUse?: string;
+  soldCount?: number;
+  averageRating?: number | null;
+  reviewCount?: number;
   intelligence: MaterialIntelligenceResult;
   version: number;
 };

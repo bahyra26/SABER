@@ -3,12 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import type { UpcyclingAnalyzeResult } from "@/lib/ai/upcycling-analyze";
 import type { MaterialCategory } from "@/lib/materials";
 import {
   UPCYCLING_CATEGORY_PRESETS,
   type UpcyclingCategoryPreset,
+  type UpcyclingProductIdea,
 } from "@/lib/static/figma-hifi-data";
 import { categoryLabels } from "@/lib/utils/format";
+import { useApp } from "@/providers/app-provider";
 
 const CATEGORY_OPTIONS: ReadonlyArray<{ value: MaterialCategory; label: string }> = [
   { value: "wood", label: categoryLabels.wood },
@@ -22,7 +25,95 @@ const CONDITION_OPTIONS = ["Kering", "Bersih", "Campur", "Segar / Lembap"] as co
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
+type AnalyzeDisplayState = {
+  source: "example" | "gemini";
+  model?: string;
+  safetyStatus: "safe" | "blocked";
+  safetyWarning: string | null;
+  category: MaterialCategory;
+  analysisSummary: string;
+  materialType: string;
+  characteristics: string;
+  potential: string;
+  recommendationsSubtitle: string;
+  ideas: UpcyclingProductIdea[];
+};
+
+function presetToDisplayState(preset: UpcyclingCategoryPreset): AnalyzeDisplayState {
+  return {
+    source: "example",
+    safetyStatus: "safe",
+    safetyWarning: null,
+    category: preset.category,
+    analysisSummary: preset.analysisSummary,
+    materialType: preset.materialType,
+    characteristics: preset.characteristics,
+    potential: preset.potential,
+    recommendationsSubtitle: preset.recommendationsSubtitle,
+    ideas: [...preset.ideas],
+  };
+}
+
+async function downscalePhotoForAnalyze(file: File, maxDimension = 1280): Promise<File> {
+  if (typeof document === "undefined") return file;
+  try {
+    let sourceWidth = 0;
+    let sourceHeight = 0;
+    let drawSource: CanvasImageSource | null = null;
+    let cleanup: (() => void) | undefined;
+
+    if (typeof createImageBitmap === "function") {
+      const bitmap = await createImageBitmap(file);
+      sourceWidth = bitmap.width;
+      sourceHeight = bitmap.height;
+      drawSource = bitmap;
+      cleanup = () => bitmap.close();
+    } else {
+      const url = URL.createObjectURL(file);
+      cleanup = () => URL.revokeObjectURL(url);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new window.Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Gagal memuat gambar."));
+        el.src = url;
+      });
+      sourceWidth = img.naturalWidth || img.width;
+      sourceHeight = img.naturalHeight || img.height;
+      drawSource = img;
+    }
+
+    try {
+      const longest = Math.max(sourceWidth, sourceHeight);
+      if (longest <= maxDimension && file.size <= 3.5 * 1024 * 1024) {
+        return file;
+      }
+      const scale = longest > maxDimension ? maxDimension / longest : 1;
+      const targetWidth = Math.max(1, Math.round(sourceWidth * scale));
+      const targetHeight = Math.max(1, Math.round(sourceHeight * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx || !drawSource) return file;
+      ctx.drawImage(drawSource, 0, 0, targetWidth, targetHeight);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.82),
+      );
+      if (!blob || blob.size <= 0) return file;
+      const baseName = file.name.replace(/\.[^.]+$/, "") || "material";
+      return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+    } finally {
+      cleanup?.();
+    }
+  } catch {
+    return file;
+  }
+}
+
 export default function StandaloneAiUpcyclingPage() {
+  const { hydrated, sessionUser } = useApp();
   const initialPreset = UPCYCLING_CATEGORY_PRESETS.wood;
 
   const [category, setCategory] = useState<MaterialCategory>("wood");
@@ -31,17 +122,21 @@ export default function StandaloneAiUpcyclingPage() {
   const [condition, setCondition] = useState<string>(initialPreset.defaultCondition);
   const [photoSrc, setPhotoSrc] = useState(initialPreset.defaultPhoto);
   const [photoFileName, setPhotoFileName] = useState(initialPreset.defaultFileName);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState("");
   const [hasCustomPhoto, setHasCustomPhoto] = useState(false);
 
-  const [analyzedPreset, setAnalyzedPreset] = useState<UpcyclingCategoryPreset>(initialPreset);
-  const [analyzedMaterialName, setAnalyzedMaterialName] = useState(initialPreset.defaultName);
-  const [analyzedCondition, setAnalyzedCondition] = useState<string>(
-    initialPreset.defaultCondition,
+  const [analysis, setAnalysis] = useState<AnalyzeDisplayState>(() =>
+    presetToDisplayState(initialPreset),
   );
   const [selectedIdeaId, setSelectedIdeaId] = useState(initialPreset.ideas[0].id);
   const [activeTab, setActiveTab] = useState<"ide" | "cara">("ide");
   const [analyzing, setAnalyzing] = useState(false);
+  const [analyzeError, setAnalyzeError] = useState<{
+    message: string;
+    actionHref?: string;
+    actionLabel?: string;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const objectUrlRef = useRef<string | null>(null);
@@ -85,32 +180,132 @@ export default function StandaloneAiUpcyclingPage() {
     objectUrlRef.current = nextUrl;
     setPhotoSrc(nextUrl);
     setPhotoFileName(file.name);
+    setPhotoFile(file);
     setHasCustomPhoto(true);
   }
 
-  function handleAnalyze(event: FormEvent) {
+  async function handleAnalyze(event: FormEvent) {
     event.preventDefault();
+    setAnalyzeError(null);
+
+    const cleanedName = materialName.trim();
+    if (!cleanedName) {
+      setAnalyzeError({ message: "Nama material wajib diisi sebelum dianalisis." });
+      return;
+    }
+
+    if (hydrated && !sessionUser) {
+      setAnalyzeError({
+        message: "Masuk dengan akun SABER terverifikasi untuk menjalankan analisis Gemini AI secara langsung.",
+        actionHref: "/login?next=/upcycling&reason=ai",
+        actionLabel: "Masuk Sekarang",
+      });
+      return;
+    }
+
+    if (hydrated && sessionUser && sessionUser.role !== "admin" && sessionUser.emailVerified === false) {
+      setAnalyzeError({
+        message: "Verifikasi email akun Anda terlebih dahulu sebelum menggunakan layanan AI Upcycling.",
+        actionHref: "/verifikasi-email",
+        actionLabel: "Verifikasi Email",
+      });
+      return;
+    }
+
     setAnalyzing(true);
-    const nextPreset = UPCYCLING_CATEGORY_PRESETS[category];
-    window.setTimeout(() => {
-      setAnalyzedPreset(nextPreset);
-      setAnalyzedMaterialName(materialName.trim() || nextPreset.defaultName);
-      setAnalyzedCondition(condition);
-      setSelectedIdeaId(nextPreset.ideas[0].id);
-      setAnalyzing(false);
+    try {
+      const formData = new FormData();
+      formData.append("materialName", cleanedName);
+      formData.append("category", category);
+      formData.append("quantity", quantity.trim());
+      formData.append("condition", condition);
+
+      if (photoFile) {
+        const preparedPhoto = await downscalePhotoForAnalyze(photoFile);
+        formData.append("photo", preparedPhoto);
+      }
+
+      const response = await fetch("/api/ai/upcycling-analyze", {
+        method: "POST",
+        credentials: "same-origin",
+        body: formData,
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        code?: string;
+        model?: string;
+        message?: string;
+        result?: UpcyclingAnalyzeResult;
+      };
+
+      if (!response.ok || !payload.ok || !payload.result) {
+        if (response.status === 401 || payload.code === "UNAUTHENTICATED") {
+          setAnalyzeError({
+            message:
+              payload.message ||
+              "Silakan masuk terlebih dahulu untuk menggunakan analisis Gemini AI.",
+            actionHref: "/login?next=/upcycling&reason=ai",
+            actionLabel: "Masuk Sekarang",
+          });
+        } else if (response.status === 403 && payload.code === "EMAIL_UNVERIFIED") {
+          setAnalyzeError({
+            message:
+              payload.message ||
+              "Verifikasi email akun Anda terlebih dahulu sebelum menggunakan AI Upcycling.",
+            actionHref: "/verifikasi-email",
+            actionLabel: "Verifikasi Email",
+          });
+        } else {
+          setAnalyzeError({
+            message:
+              payload.message ||
+              "Analisis AI sedang tidak tersedia. Coba lagi beberapa saat lagi.",
+          });
+        }
+        return;
+      }
+
+      const res = payload.result;
+      const presetImages = UPCYCLING_CATEGORY_PRESETS[res.detectedCategory].ideas.map(
+        (item) => item.image,
+      );
+      const ideasWithImages: UpcyclingProductIdea[] = res.ideas.map((idea, idx) => ({
+        ...idea,
+        image: presetImages[idx % presetImages.length] ?? UPCYCLING_CATEGORY_PRESETS.wood.ideas[0].image,
+      }));
+
+      setAnalysis({
+        source: "gemini",
+        model: payload.model,
+        safetyStatus: res.safetyStatus,
+        safetyWarning: res.safetyWarning,
+        category: res.detectedCategory,
+        analysisSummary: res.analysisSummary,
+        materialType: res.materialType,
+        characteristics: res.characteristics,
+        potential: res.potential,
+        recommendationsSubtitle: res.recommendationsSubtitle,
+        ideas: ideasWithImages,
+      });
+      if (ideasWithImages[0]) {
+        setSelectedIdeaId(ideasWithImages[0].id);
+        setActiveTab("ide");
+      }
       document
         .getElementById("hasil-analisis-section")
         ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 220);
+    } catch {
+      setAnalyzeError({
+        message: "Koneksi ke server AI terputus. Periksa jaringan Anda lalu coba lagi.",
+      });
+    } finally {
+      setAnalyzing(false);
+    }
   }
 
   const activeIdea =
-    analyzedPreset.ideas.find((idea) => idea.id === selectedIdeaId) ?? analyzedPreset.ideas[0];
-
-  const dynamicCharacteristics =
-    analyzedCondition && analyzedCondition !== analyzedPreset.defaultCondition
-      ? `${analyzedCondition}, ${analyzedPreset.characteristics.replace(/^[^,]+,\s*/i, "")}`
-      : analyzedPreset.characteristics;
+    analysis.ideas.find((idea) => idea.id === selectedIdeaId) ?? analysis.ideas[0] ?? null;
 
   return (
     <div
@@ -150,7 +345,9 @@ export default function StandaloneAiUpcyclingPage() {
           </div>
 
           <span className="inline-flex items-center self-center rounded-full border border-[#ebd67b]/40 bg-[#ebd67b]/15 px-3.5 py-1.5 text-xs font-semibold text-[#fbf7e8]">
-            Pratinjau Statis Hi-Fi
+            {analysis.source === "gemini"
+              ? `Gemini AI Aktif${analysis.model ? ` (${analysis.model})` : ""}`
+              : "Didukung Gemini Vision AI"}
           </span>
         </header>
 
@@ -193,7 +390,7 @@ export default function StandaloneAiUpcyclingPage() {
                     {photoFileName}
                   </p>
                   <p className="text-xs font-medium text-[#514f48] sm:text-[13px]">
-                    JPG atau PNG, maks. 10 MB
+                    JPG, PNG, atau WebP, maks. 10 MB
                   </p>
                 </div>
 
@@ -313,6 +510,23 @@ export default function StandaloneAiUpcyclingPage() {
                 </label>
               </div>
 
+              {analyzeError && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-[13px] border border-[#713d2f]/40 bg-[#fdf3f0] px-4 py-3 text-sm font-medium text-[#713d2f]"
+                >
+                  <span>{analyzeError.message}</span>
+                  {analyzeError.actionHref && analyzeError.actionLabel && (
+                    <Link
+                      href={analyzeError.actionHref}
+                      className="inline-flex min-h-10 items-center rounded-full bg-[#24231d] px-4 py-1.5 text-xs font-semibold text-[#fbf7e8] hover:bg-[#3a382f]"
+                    >
+                      {analyzeError.actionLabel}
+                    </Link>
+                  )}
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={analyzing}
@@ -326,7 +540,7 @@ export default function StandaloneAiUpcyclingPage() {
                   unoptimized
                   className="size-6 shrink-0"
                 />
-                <span>{analyzing ? "Menganalisis Material..." : "Analisis Material"}</span>
+                <span>{analyzing ? "Menganalisis dengan Gemini AI..." : "Analisis Material"}</span>
               </button>
             </div>
           </form>
@@ -336,7 +550,11 @@ export default function StandaloneAiUpcyclingPage() {
         <section
           id="hasil-analisis-section"
           aria-labelledby="hasil-analisis-heading"
-          className="rounded-[26px] border border-[#807d4a] bg-[#e9e8d9] px-5 py-6 sm:px-[26px] sm:py-6"
+          className={`rounded-[26px] border px-5 py-6 sm:px-[26px] sm:py-6 ${
+            analysis.safetyStatus === "blocked"
+              ? "border-[#713d2f] bg-[#fdf3f0]"
+              : "border-[#807d4a] bg-[#e9e8d9]"
+          }`}
         >
           <div className="flex flex-col gap-[18px]">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -368,12 +586,32 @@ export default function StandaloneAiUpcyclingPage() {
                   unoptimized
                   className="size-6 shrink-0"
                 />
-                <span>{analyzing ? "Memproses..." : "Analisis selesai"}</span>
+                <span>
+                  {analyzing
+                    ? "Memproses Gemini AI..."
+                    : analysis.safetyStatus === "blocked"
+                      ? "Diblokir kebijakan keselamatan"
+                      : analysis.source === "gemini"
+                        ? "Analisis Gemini AI selesai"
+                        : "Contoh hasil analisis"}
+                </span>
               </span>
             </div>
 
+            {analysis.safetyStatus === "blocked" && analysis.safetyWarning ? (
+              <div
+                role="alert"
+                className="rounded-[14px] border border-[#713d2f]/40 bg-white px-4 py-3.5 text-sm font-medium leading-relaxed text-[#713d2f] sm:text-base"
+              >
+                <p className="font-semibold text-[#713d2f]">
+                  Material Tidak Aman untuk Upcycling
+                </p>
+                <p className="mt-1">{analysis.safetyWarning}</p>
+              </div>
+            ) : null}
+
             <p className="text-base font-medium leading-relaxed text-[#514f48] sm:text-[20px]">
-              {analyzedPreset.analysisSummary}
+              {analysis.analysisSummary}
             </p>
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -382,9 +620,7 @@ export default function StandaloneAiUpcyclingPage() {
                   Jenis Material
                 </span>
                 <span className="text-base font-semibold text-[#24231d] sm:text-[18px]">
-                  {analyzedMaterialName !== analyzedPreset.defaultName
-                    ? analyzedMaterialName
-                    : analyzedPreset.materialType}
+                  {analysis.materialType}
                 </span>
               </div>
               <div className="flex flex-col gap-1 rounded-[12px] bg-white px-4 py-3.5">
@@ -392,7 +628,7 @@ export default function StandaloneAiUpcyclingPage() {
                   Karakteristik
                 </span>
                 <span className="text-base font-semibold text-[#24231d] sm:text-[18px]">
-                  {dynamicCharacteristics}
+                  {analysis.characteristics}
                 </span>
               </div>
               <div className="flex flex-col gap-1 rounded-[12px] bg-white px-4 py-3.5">
@@ -400,7 +636,7 @@ export default function StandaloneAiUpcyclingPage() {
                   Potensi Pengolahan
                 </span>
                 <span className="text-base font-semibold text-[#24231d] sm:text-[18px]">
-                  {analyzedPreset.potential}
+                  {analysis.potential}
                 </span>
               </div>
             </div>
@@ -408,193 +644,195 @@ export default function StandaloneAiUpcyclingPage() {
         </section>
 
         {/* Section 3: Upcycling Results (Figma 218:147) */}
-        <section aria-label="Hasil rekomendasi dan panduan pengolahan" className="flex flex-col gap-7">
-          {/* Pill Tabs (Figma 218:249) */}
-          <div
-            role="tablist"
-            aria-label="Bagian hasil upcycling"
-            className="inline-flex w-fit items-center gap-1 rounded-full bg-[#e9e8d9] p-[5px]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "ide"}
-              onClick={() => setActiveTab("ide")}
-              className={`min-h-11 rounded-full px-5 py-2 text-base tracking-[-0.01em] transition-colors sm:text-[18px] ${
-                activeTab === "ide"
-                  ? "border border-[#807d4a] bg-white font-semibold text-[#24231d]"
-                  : "font-medium text-[#514f48] hover:text-[#24231d]"
-              }`}
+        {analysis.safetyStatus === "safe" && activeIdea && (
+          <section aria-label="Hasil rekomendasi dan panduan pengolahan" className="flex flex-col gap-7">
+            {/* Pill Tabs (Figma 218:249) */}
+            <div
+              role="tablist"
+              aria-label="Bagian hasil upcycling"
+              className="inline-flex w-fit items-center gap-1 rounded-full bg-[#e9e8d9] p-[5px]"
             >
-              Ide Produk
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "cara"}
-              onClick={() => {
-                setActiveTab("cara");
-                document
-                  .getElementById("cara-pengolahan-section")
-                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
-              }}
-              className={`min-h-11 rounded-full px-5 py-2 text-base tracking-[-0.01em] transition-colors sm:text-[18px] ${
-                activeTab === "cara"
-                  ? "border border-[#807d4a] bg-white font-semibold text-[#24231d]"
-                  : "font-medium text-[#514f48] hover:text-[#24231d]"
-              }`}
-            >
-              Cara Pengolahan
-            </button>
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "ide"}
+                onClick={() => setActiveTab("ide")}
+                className={`min-h-11 rounded-full px-5 py-2 text-base tracking-[-0.01em] transition-colors sm:text-[18px] ${
+                  activeTab === "ide"
+                    ? "border border-[#807d4a] bg-white font-semibold text-[#24231d]"
+                    : "font-medium text-[#514f48] hover:text-[#24231d]"
+                }`}
+              >
+                Ide Produk
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "cara"}
+                onClick={() => {
+                  setActiveTab("cara");
+                  document
+                    .getElementById("cara-pengolahan-section")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                className={`min-h-11 rounded-full px-5 py-2 text-base tracking-[-0.01em] transition-colors sm:text-[18px] ${
+                  activeTab === "cara"
+                    ? "border border-[#807d4a] bg-white font-semibold text-[#24231d]"
+                    : "font-medium text-[#514f48] hover:text-[#24231d]"
+                }`}
+              >
+                Cara Pengolahan
+              </button>
+            </div>
 
-          {/* Rekomendasi Produk (Figma 218:258) */}
-          {activeTab === "ide" && (
-            <div className="flex flex-col gap-[18px]">
+            {/* Rekomendasi Produk (Figma 218:258) */}
+            {activeTab === "ide" && (
+              <div className="flex flex-col gap-[18px]">
+                <div className="flex flex-col gap-1.5">
+                  <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] text-[#24231d] sm:text-[34px]">
+                    Rekomendasi Produk
+                  </h2>
+                  <p className="text-base font-medium leading-relaxed text-[#514f48] sm:text-[20px]">
+                    {analysis.recommendationsSubtitle}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+                  {analysis.ideas.map((idea) => {
+                    const isSelected = idea.id === activeIdea.id;
+                    return (
+                      <button
+                        key={idea.id}
+                        type="button"
+                        onClick={() => setSelectedIdeaId(idea.id)}
+                        aria-pressed={isSelected}
+                        className={`group flex flex-col items-start rounded-[23px] border bg-white p-2.5 text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 ${
+                          isSelected
+                            ? "border-[#807d4a] ring-1 ring-[#807d4a]/40 shadow-[0_12px_28px_-12px_rgba(128,125,74,0.28)]"
+                            : "border-[#c9c7bf]/50 hover:border-[#807d4a]/60"
+                        }`}
+                      >
+                        <div className="relative h-[210px] w-full overflow-hidden rounded-[15px] bg-[#e9e8d9] sm:h-[231px]">
+                          <Image
+                            src={idea.image}
+                            alt={idea.title}
+                            unoptimized
+                            fill
+                            sizes="(min-width: 768px) 400px, 100vw"
+                            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          />
+                        </div>
+
+                        <div className="flex w-full flex-col items-start gap-2 p-[13px]">
+                          <span
+                            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-[#24231d] sm:text-[14px] ${
+                              idea.difficulty === "Sedang" ? "bg-[#ebd67b]" : "bg-[#e9e8d9]"
+                            }`}
+                          >
+                            {idea.difficulty}
+                          </span>
+                          <h3 className="text-xl font-semibold leading-snug text-[#24231d] sm:text-[24px]">
+                            {idea.title}
+                          </h3>
+                          <p className="text-sm font-medium leading-relaxed text-[#514f48] sm:text-[17px]">
+                            {idea.description}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Processing Guide (Figma 218:284) */}
+            <div id="cara-pengolahan-section" className="flex flex-col gap-5 pt-1">
+              {activeTab === "ide" && <div className="h-px w-full bg-[#c9c7bf]" />}
+
               <div className="flex flex-col gap-1.5">
                 <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] text-[#24231d] sm:text-[34px]">
-                  Rekomendasi Produk
+                  Cara Pengolahan
                 </h2>
                 <p className="text-base font-medium leading-relaxed text-[#514f48] sm:text-[20px]">
-                  {analyzedPreset.recommendationsSubtitle}
+                  {activeIdea.guideSubtitle}
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-                {analyzedPreset.ideas.map((idea) => {
-                  const isSelected = idea.id === activeIdea.id;
-                  return (
-                    <button
-                      key={idea.id}
-                      type="button"
-                      onClick={() => setSelectedIdeaId(idea.id)}
-                      aria-pressed={isSelected}
-                      className={`group flex flex-col items-start rounded-[23px] border bg-white p-2.5 text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 ${
-                        isSelected
-                          ? "border-[#807d4a] ring-1 ring-[#807d4a]/40 shadow-[0_12px_28px_-12px_rgba(128,125,74,0.28)]"
-                          : "border-[#c9c7bf]/50 hover:border-[#807d4a]/60"
-                      }`}
-                    >
-                      <div className="relative h-[210px] w-full overflow-hidden rounded-[15px] bg-[#e9e8d9] sm:h-[231px]">
-                        <Image
-                          src={idea.image}
-                          alt={idea.title}
-                          unoptimized
-                          fill
-                          sizes="(min-width: 768px) 400px, 100vw"
-                          className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                        />
-                      </div>
-
-                      <div className="flex w-full flex-col items-start gap-2 p-[13px]">
-                        <span
-                          className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-[#24231d] sm:text-[14px] ${
-                            idea.difficulty === "Sedang" ? "bg-[#ebd67b]" : "bg-[#e9e8d9]"
-                          }`}
-                        >
-                          {idea.difficulty}
+              <div className="flex flex-col items-start gap-6 lg:flex-row">
+                {/* Left 4 Steps Card (Figma 218:290) */}
+                <ol className="flex w-full flex-1 flex-col gap-4 rounded-[22px] border border-[#c9c7bf]/50 bg-white p-5 sm:p-6">
+                  {activeIdea.steps.map((step, idx) => (
+                    <li key={`${activeIdea.id}-step-${idx}`} className="flex flex-col gap-4">
+                      {idx > 0 && <div className="h-px w-full bg-[#c9c7bf]" />}
+                      <div className="flex items-start gap-3.5">
+                        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-[#e9e8d9] text-base font-semibold text-[#24231d] sm:text-[18px]">
+                          {idx + 1}
                         </span>
-                        <h3 className="text-xl font-semibold leading-snug text-[#24231d] sm:text-[24px]">
-                          {idea.title}
-                        </h3>
-                        <p className="text-sm font-medium leading-relaxed text-[#514f48] sm:text-[17px]">
-                          {idea.description}
-                        </p>
+                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                          <h3 className="text-lg font-semibold leading-snug text-[#24231d] sm:text-[20px]">
+                            {step.title}
+                          </h3>
+                          <p className="text-sm font-medium leading-relaxed text-[#514f48] sm:text-[17px]">
+                            {step.detail}
+                          </p>
+                        </div>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Processing Guide (Figma 218:284) */}
-          <div id="cara-pengolahan-section" className="flex flex-col gap-5 pt-1">
-            {activeTab === "ide" && <div className="h-px w-full bg-[#c9c7bf]" />}
-
-            <div className="flex flex-col gap-1.5">
-              <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] text-[#24231d] sm:text-[34px]">
-                Cara Pengolahan
-              </h2>
-              <p className="text-base font-medium leading-relaxed text-[#514f48] sm:text-[20px]">
-                {activeIdea.guideSubtitle}
-              </p>
-            </div>
-
-            <div className="flex flex-col items-start gap-6 lg:flex-row">
-              {/* Left 4 Steps Card (Figma 218:290) */}
-              <ol className="flex w-full flex-1 flex-col gap-4 rounded-[22px] border border-[#c9c7bf]/50 bg-white p-5 sm:p-6">
-                {activeIdea.steps.map((step, idx) => (
-                  <li key={step.title} className="flex flex-col gap-4">
-                    {idx > 0 && <div className="h-px w-full bg-[#c9c7bf]" />}
-                    <div className="flex items-start gap-3.5">
-                      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-[#e9e8d9] text-base font-semibold text-[#24231d] sm:text-[18px]">
-                        {idx + 1}
-                      </span>
-                      <div className="flex min-w-0 flex-1 flex-col gap-1">
-                        <h3 className="text-lg font-semibold leading-snug text-[#24231d] sm:text-[20px]">
-                          {step.title}
-                        </h3>
-                        <p className="text-sm font-medium leading-relaxed text-[#514f48] sm:text-[17px]">
-                          {step.detail}
-                        </p>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-
-              {/* Right Tools & Estimated Time Card (Figma 218:318) */}
-              <aside className="flex w-full shrink-0 flex-col gap-3.5 rounded-[22px] border border-[#807d4a] bg-[#fbf7e8] p-5 sm:p-6 lg:w-[352px]">
-                <div className="flex items-center gap-2.5">
-                  <Image
-                    src="/images/upcycling/icon-setting.svg"
-                    alt=""
-                    width={24}
-                    height={24}
-                    unoptimized
-                    className="size-6 shrink-0"
-                  />
-                  <h3 className="text-lg font-semibold text-[#24231d] sm:text-[19px]">
-                    Alat yang Dibutuhkan
-                  </h3>
-                </div>
-
-                <ul className="space-y-2.5 text-base font-medium text-[#514f48] sm:text-[17px]">
-                  {activeIdea.tools.map((tool) => (
-                    <li key={tool} className="flex items-start gap-2">
-                      <span aria-hidden="true">•</span>
-                      <span>{tool}</span>
                     </li>
                   ))}
-                </ul>
+                </ol>
 
-                <div className="my-1 h-px w-full bg-[#ebd67b]" />
+                {/* Right Tools & Estimated Time Card (Figma 218:318) */}
+                <aside className="flex w-full shrink-0 flex-col gap-3.5 rounded-[22px] border border-[#807d4a] bg-[#fbf7e8] p-5 sm:p-6 lg:w-[352px]">
+                  <div className="flex items-center gap-2.5">
+                    <Image
+                      src="/images/upcycling/icon-setting.svg"
+                      alt=""
+                      width={24}
+                      height={24}
+                      unoptimized
+                      className="size-6 shrink-0"
+                    />
+                    <h3 className="text-lg font-semibold text-[#24231d] sm:text-[19px]">
+                      Alat yang Dibutuhkan
+                    </h3>
+                  </div>
 
-                <div className="flex items-center gap-2.5">
-                  <Image
-                    src="/images/upcycling/icon-clock.svg"
-                    alt=""
-                    width={24}
-                    height={24}
-                    unoptimized
-                    className="size-6 shrink-0"
-                  />
-                  <h3 className="text-lg font-semibold text-[#24231d] sm:text-[19px]">
-                    Estimasi Waktu
-                  </h3>
-                </div>
+                  <ul className="space-y-2.5 text-base font-medium text-[#514f48] sm:text-[17px]">
+                    {activeIdea.tools.map((tool, toolIdx) => (
+                      <li key={`${activeIdea.id}-tool-${toolIdx}`} className="flex items-start gap-2">
+                        <span aria-hidden="true">•</span>
+                        <span>{tool}</span>
+                      </li>
+                    ))}
+                  </ul>
 
-                <p className="text-base font-semibold text-[#24231d] sm:text-[18px]">
-                  {activeIdea.estimatedTime}
-                </p>
-                <p className="text-sm font-medium leading-relaxed text-[#514f48] sm:text-[15px]">
-                  {activeIdea.timeNote}
-                </p>
-              </aside>
+                  <div className="my-1 h-px w-full bg-[#ebd67b]" />
+
+                  <div className="flex items-center gap-2.5">
+                    <Image
+                      src="/images/upcycling/icon-clock.svg"
+                      alt=""
+                      width={24}
+                      height={24}
+                      unoptimized
+                      className="size-6 shrink-0"
+                    />
+                    <h3 className="text-lg font-semibold text-[#24231d] sm:text-[19px]">
+                      Estimasi Waktu
+                    </h3>
+                  </div>
+
+                  <p className="text-base font-semibold text-[#24231d] sm:text-[18px]">
+                    {activeIdea.estimatedTime}
+                  </p>
+                  <p className="text-sm font-medium leading-relaxed text-[#514f48] sm:text-[15px]">
+                    {activeIdea.timeNote}
+                  </p>
+                </aside>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
       </main>
     </div>
   );

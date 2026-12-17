@@ -129,6 +129,11 @@ const ALLOWED_FUNCTIONS: Record<string, RouteEntry> = {
   "impact.getPlatformImpact": { kind: "query", ref: api.impact.getPlatformImpact, session: "none" },
   "impact.getSellerImpact": { kind: "query", ref: api.impact.getSellerImpact, session: "required" },
 
+  // Reviews
+  "reviews.listByListing": { kind: "query", ref: api.reviews.listByListing, session: "none" },
+  "reviews.getOrderReview": { kind: "query", ref: api.reviews.getOrderReview, session: "required" },
+  "reviews.createReview": { kind: "mutation", ref: api.reviews.createReview, session: "required" },
+
   // Admin
   "admin.getDashboard": { kind: "query", ref: api.admin.getDashboard, session: "required" },
   "admin.listPendingQueue": { kind: "query", ref: api.admin.listPendingQueue, session: "required" },

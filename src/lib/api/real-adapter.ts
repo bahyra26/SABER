@@ -28,6 +28,7 @@ import {
   type DeliveryOptionVM,
   type ImpactPeriod,
   type ImpactSummary,
+  type ListingReviewsSummaryVM,
   type MaterialVM,
   type NotificationVM,
   type OrderStatus,
@@ -37,6 +38,7 @@ import {
   type PublicExpiredMaterialVM,
   type PublicSellerVM,
   type ReportVM,
+  type ReviewVM,
   type Role,
   type SellerApplicationVM,
   type SellerDashboardVM,
@@ -55,6 +57,7 @@ import {
   scrubLegacySessionToken,
   setAuthNotice,
   unauthenticated,
+  uploadAvatarDataUrlIfNeeded,
   uploadDataUrlImagesToConvex,
   writeCheckoutDrafts,
   writeSessionOnly,
@@ -232,6 +235,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         return mapped;
       },
       async activateSeller(input) {
+        const uploadedAvatarUrl = await uploadAvatarDataUrlIfNeeded(input.avatarUrl);
         const res = await invokeBackend<FunctionReturnType<typeof api.auth.activateSeller>>(
           "auth.activateSeller",
           {
@@ -247,7 +251,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             pickupAddress: input.pickupLocation,
             operationalHours: input.operationalHours,
             description: input.description,
-            avatarUrl: input.avatarUrl,
+            avatarUrl: uploadedAvatarUrl,
           },
         );
         writeSessionOnly(
@@ -381,17 +385,19 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
     },
     profiles: {
       async completeSellerProfile(input) {
+        const uploadedAvatarUrl = await uploadAvatarDataUrlIfNeeded(input.avatarUrl);
         const res = await invokeBackend<FunctionReturnType<typeof api.profiles.updateSellerProfile>>(
           "profiles.updateSellerProfile",
           {
             name: input.picName,
             whatsapp: input.phone,
-            avatarUrl: input.avatarUrl,
+            avatarUrl: uploadedAvatarUrl,
             businessName: input.businessName,
             businessType: input.businessType,
             picName: input.picName,
             province: inferProvinceFromCity(input.city),
             city: input.city,
+            address: input.address,
             pickupAddress: input.pickupLocation,
             operationalHours: input.operationalHours || "Senin-Sabtu, 08.00-17.00 WIB",
             description: input.description,
@@ -402,6 +408,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         return mapped;
       },
       async completeBuyerProfile(input) {
+        const uploadedAvatarUrl = await uploadAvatarDataUrlIfNeeded(input.avatarUrl);
         const res = await invokeBackend<FunctionReturnType<typeof api.auth.completeOnboarding>>(
           "auth.completeOnboarding",
           {
@@ -409,7 +416,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             province: inferProvinceFromCity(input.city),
             city: input.city,
             whatsapp: input.phone,
-            avatarUrl: input.avatarUrl,
+            avatarUrl: uploadedAvatarUrl,
             address: input.address,
             buyerType: input.buyerType,
             businessName: input.businessName,
@@ -421,6 +428,10 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         return mapped;
       },
       async updateBuyer(patch) {
+        const uploadedAvatarUrl =
+          patch.avatarUrl !== undefined
+            ? await uploadAvatarDataUrlIfNeeded(patch.avatarUrl)
+            : undefined;
         const updated = await invokeBackend<FunctionReturnType<typeof api.profiles.updateBuyerProfile>>(
           "profiles.updateBuyerProfile",
           {
@@ -428,7 +439,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             province: patch.city ? inferProvinceFromCity(patch.city) : undefined,
             city: patch.city,
             whatsapp: patch.phone,
-            avatarUrl: patch.avatarUrl,
+            avatarUrl: uploadedAvatarUrl,
             buyerType: patch.buyerType,
             address: patch.address,
             businessName: patch.businessName,
@@ -440,17 +451,22 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         return mapped;
       },
       async updateSeller(patch) {
+        const uploadedAvatarUrl =
+          patch.avatarUrl !== undefined
+            ? await uploadAvatarDataUrlIfNeeded(patch.avatarUrl)
+            : undefined;
         const res = await invokeBackend<FunctionReturnType<typeof api.profiles.updateSellerProfile>>(
           "profiles.updateSellerProfile",
           {
             name: patch.name ?? patch.picName,
             whatsapp: patch.phone,
-            avatarUrl: patch.avatarUrl,
+            avatarUrl: uploadedAvatarUrl,
             businessName: patch.businessName,
             businessType: patch.businessType || "UMKM",
             picName: patch.picName,
             province: inferProvinceFromCity(patch.city),
             city: patch.city,
+            address: patch.address,
             pickupAddress: patch.pickupLocation || patch.address,
             operationalHours: patch.operationalHours,
             description: patch.description,
@@ -471,10 +487,18 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           return {
             id: res.sellerId,
             businessName: res.businessName,
+            businessType: res.businessType,
+            province: res.province,
             city: res.city,
             operationalHours: res.operationalHours,
             description: res.description ?? undefined,
+            verifiedBadge: res.verifiedBadge,
             activeListingsCount: res.activeListingsCount,
+            completedOrdersCount: res.completedOrdersCount,
+            successRatePercent: res.successRatePercent ?? null,
+            averageRating: res.averageRating ?? null,
+            reviewCount: res.reviewCount ?? 0,
+            joinedAt: res.joinedAt ?? null,
           };
         } catch {
           return null;
@@ -676,6 +700,8 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             province: inferProvinceFromCity(input.city),
             city: input.city,
             pickupAddress: input.pickupAddress,
+            availableHours: input.availableHours || undefined,
+            intendedUse: input.intendedUse || undefined,
             photoIds,
             photoUrls,
             generatedAt: input.generatedAt ?? undefined,
@@ -712,6 +738,8 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             province: inferProvinceFromCity(input.city),
             city: input.city,
             pickupAddress: input.pickupAddress,
+            availableHours: input.availableHours || undefined,
+            intendedUse: input.intendedUse || undefined,
             photoIds,
             photoUrls,
             generatedAt: input.generatedAt ?? undefined,
@@ -737,6 +765,8 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           minOrder: patch.minimumOrder,
           pricePerUnit: Math.round(patch.pricePerUnit),
           pickupAddress: patch.pickupAddress,
+          availableHours: patch.availableHours || undefined,
+          intendedUse: patch.intendedUse || undefined,
           photoIds,
           photoUrls,
           blacklistChecklist: mapFrontendBlacklistToConvex(patch.sellerBlacklistChecklist),
@@ -890,19 +920,29 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
       },
     },
     checkout: {
-      async createDraft(sellerId: string): Promise<CheckoutDraftVM> {
+      async createDraft(sellerId: string, materialId?: string): Promise<CheckoutDraftVM> {
         const [{ user }, cart] = await Promise.all([requireCurrentUser(), fetchServerCart()]);
         const group = cart.groups.find((g) => g.sellerId === sellerId);
         if (!group || group.items.length === 0) {
           throw new AppServiceError("NOT_FOUND", "Tidak ada item keranjang untuk penjual ini.");
         }
+        const selectedItems = materialId
+          ? group.items.filter((item) => item.materialId === materialId)
+          : group.items;
+        if (selectedItems.length === 0) {
+          throw new AppServiceError("NOT_FOUND", "Item bahan tidak ditemukan di keranjang penjual ini.");
+        }
+        const subtotal = selectedItems.reduce(
+          (sum, item) => sum + item.quantity * item.pricePerUnit,
+          0,
+        );
         const draft: CheckoutDraftVM = {
           id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           sellerId: group.sellerId,
           sellerName: group.sellerName,
           city: group.city,
-          items: group.items,
-          subtotal: group.subtotal,
+          items: selectedItems,
+          subtotal,
           createdAt: Date.now(),
         };
         const drafts = readCheckoutDrafts(user.id);
@@ -918,7 +958,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
       async getDeliveryOptions(
         checkoutId: string,
         buyerCity?: string,
-        _estimatedDistanceKm?: number | null,
+        estimatedDistanceKm?: number | null,
         buyerProvince?: string,
       ): Promise<DeliveryOptionVM[]> {
         const { user, rawProvince } = await requireCurrentUser();
@@ -932,6 +972,10 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           (resolvedCity ? inferProvinceFromCity(resolvedCity) : "") ||
           rawProvince
         ).trim();
+        const validDistanceKm =
+          typeof estimatedDistanceKm === "number" && Number.isFinite(estimatedDistanceKm)
+            ? estimatedDistanceKm
+            : undefined;
         const preview = await invokeBackend<FunctionReturnType<typeof api.orders.previewCheckout>>(
           "orders.previewCheckout",
           {
@@ -939,6 +983,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             qty: first.quantity,
             buyerCity: resolvedCity,
             buyerProvince: resolvedProvince,
+            ...(validDistanceKm !== undefined ? { estimatedDistanceKm: validDistanceKm } : {}),
           },
         );
         return preview.deliveryOptions.map((opt) => ({
@@ -962,12 +1007,6 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         if (!draft || draft.items.length === 0) {
           throw new AppServiceError("NOT_FOUND", "Draf checkout tidak ditemukan atau sudah diproses.");
         }
-        if (draft.items.length > 1) {
-          throw new AppServiceError(
-            "VALIDATION",
-            "Checkout Mode Real memproses 1 jenis bahan per pesanan agar pembayaran dan pengembalian stok atomik. Silakan checkout item satu per satu.",
-          );
-        }
 
         const buyerCity = (input.buyerCity?.trim() || user.city?.trim() || "").trim();
         if (!buyerCity) {
@@ -981,34 +1020,61 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           inferProvinceFromCity(buyerCity) ||
           rawProvince
         ).trim();
-        const firstItem = draft.items[0];
+        const selectedPayment = PAYMENT_METHODS.find((m) => m.id === input.paymentMethodId);
+        const validDistanceKm =
+          typeof input.estimatedDistanceKm === "number" &&
+          Number.isFinite(input.estimatedDistanceKm)
+            ? input.estimatedDistanceKm
+            : undefined;
 
-        const created = await invokeBackend<FunctionReturnType<typeof api.orders.createOrder>>(
-          "orders.createOrder",
-          {
-            requestId: `${input.requestId}-0`,
-            listingId: firstItem.materialId,
-            qty: firstItem.quantity,
-            deliveryMethod: frontendToConvexDeliveryMethod(input.deliveryMethod),
-            buyerProvince,
-            buyerCity,
-            shippingAddress: input.deliveryAddress,
-            notes: input.pickupSchedule,
-          },
-        );
+        const createdOrderIds: string[] = [];
+        const remainingItems = [...draft.items];
 
-        if ("ok" in created && created.ok === false) {
-          throw new AppServiceError("CONFLICT", created.message);
+        for (let idx = 0; idx < draft.items.length; idx += 1) {
+          const item = draft.items[idx];
+          const created = await invokeBackend<FunctionReturnType<typeof api.orders.createOrder>>(
+            "orders.createOrder",
+            {
+              requestId: `${input.requestId}-${idx}`,
+              listingId: item.materialId,
+              qty: item.quantity,
+              deliveryMethod: frontendToConvexDeliveryMethod(input.deliveryMethod),
+              buyerProvince,
+              buyerCity,
+              shippingAddress: input.deliveryAddress,
+              notes: input.pickupSchedule,
+              ...(selectedPayment?.label ? { paymentMethodLabel: selectedPayment.label } : {}),
+              ...(validDistanceKm !== undefined ? { estimatedDistanceKm: validDistanceKm } : {}),
+            },
+          );
+
+          if ("ok" in created && created.ok === false) {
+            if (createdOrderIds.length > 0) {
+              drafts[input.checkoutId] = {
+                ...draft,
+                items: remainingItems,
+                subtotal: remainingItems.reduce((sum, i) => sum + i.quantity * i.pricePerUnit, 0),
+              };
+              writeCheckoutDrafts(user.id, drafts);
+              notifyChange();
+            }
+            throw new AppServiceError("CONFLICT", created.message);
+          }
+
+          createdOrderIds.push(created.orderId);
+          const removeIndex = remainingItems.findIndex((entry) => entry.materialId === item.materialId);
+          if (removeIndex >= 0) remainingItems.splice(removeIndex, 1);
+
+          await invokeBackend("cart.removeByListing", {
+            listingId: item.materialId,
+          }).catch(() => {});
         }
 
-        await invokeBackend("cart.removeByListing", {
-          listingId: firstItem.materialId,
-        }).catch(() => {});
         delete drafts[input.checkoutId];
         writeCheckoutDrafts(user.id, drafts);
         notifyChange();
 
-        return fetchOrderOrThrow(created.orderId, "Pesanan tidak ditemukan setelah dibuat.");
+        return fetchOrderOrThrow(createdOrderIds[0], "Pesanan tidak ditemukan setelah dibuat.");
       },
       async simulatePayment(orderId: string): Promise<OrderVM> {
         const payRes = await invokeBackend<FunctionReturnType<typeof api.orders.simulatePay>>(
@@ -1283,6 +1349,88 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         };
       },
     },
+    reviews: {
+      async listByListing(listingId: string, limit = 20): Promise<ListingReviewsSummaryVM> {
+        const empty: ListingReviewsSummaryVM = {
+          listingId,
+          averageRating: null,
+          reviewCount: 0,
+          distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+          items: [],
+        };
+        if (!hasConvexBackend() || typeof window === "undefined") return empty;
+        try {
+          const res = await invokeBackend<FunctionReturnType<typeof api.reviews.listByListing>>(
+            "reviews.listByListing",
+            { listingId, limit },
+          );
+          return {
+            listingId: res.listingId,
+            averageRating: res.averageRating,
+            reviewCount: res.reviewCount,
+            distribution: res.distribution,
+            items: res.items.map((item) => ({
+              id: item._id,
+              orderId: item.orderId,
+              listingId: item.listingId,
+              sellerId: item.sellerId,
+              buyerName: item.buyerName,
+              rating: item.rating,
+              comment: item.comment,
+              verifiedPurchase: item.verifiedPurchase,
+              createdAt: item.createdAt,
+            })),
+          };
+        } catch {
+          return empty;
+        }
+      },
+      async getOrderReview(orderId: string): Promise<ReviewVM | null> {
+        if (!hasConvexBackend() || typeof window === "undefined") return null;
+        try {
+          const res = await invokeBackend<FunctionReturnType<typeof api.reviews.getOrderReview>>(
+            "reviews.getOrderReview",
+            { orderId },
+          );
+          if (!res) return null;
+          return {
+            id: res._id,
+            orderId: res.orderId,
+            listingId: res.listingId,
+            sellerId: res.sellerId,
+            buyerName: res.buyerName,
+            rating: res.rating,
+            comment: res.comment,
+            verifiedPurchase: res.verifiedPurchase,
+            createdAt: res.createdAt,
+          };
+        } catch {
+          return null;
+        }
+      },
+      async create(input): Promise<ReviewVM> {
+        const res = await invokeBackend<FunctionReturnType<typeof api.reviews.createReview>>(
+          "reviews.createReview",
+          {
+            orderId: input.orderId,
+            rating: input.rating,
+            comment: input.comment,
+          },
+        );
+        notifyChange();
+        return {
+          id: res._id,
+          orderId: res.orderId,
+          listingId: res.listingId,
+          sellerId: res.sellerId,
+          buyerName: res.buyerName,
+          rating: res.rating,
+          comment: res.comment,
+          verifiedPurchase: res.verifiedPurchase,
+          createdAt: res.createdAt,
+        };
+      },
+    },
     admin: {
       async getDashboard(period: ImpactPeriod = "all"): Promise<AdminDashboardVM> {
         const [dash, pending, users, impactRes] = await Promise.all([
@@ -1357,6 +1505,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           listingId: input.materialId,
           blacklistChecklist: mapFrontendBlacklistToConvex(input.blacklistChecklist),
           reviewNotes: input.notes,
+          reviewerObservation: input.report,
         });
         notifyChange();
         const updated = await fetchReviewOrThrow(input.materialId);

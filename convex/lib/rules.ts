@@ -249,6 +249,7 @@ export function computeDeliveryOptions(input: {
   unit: string;
   localShippingFeeIdr?: number;
   intercityShippingFeeIdr?: number;
+  estimatedDistanceKm?: number;
 }): ShippingOptionPreview[] {
   const rule = CATEGORY_RULES[input.category];
   const sameCity = input.buyerCity
@@ -280,7 +281,12 @@ export function computeDeliveryOptions(input: {
   }
 
   if (input.allowedMethods.includes("kurir_lokal")) {
-    const canLocal = !input.buyerCity || sameCity;
+    const exceedsPerishableRadius =
+      rule.sameCityOnlyDelivery &&
+      typeof input.estimatedDistanceKm === "number" &&
+      Number.isFinite(input.estimatedDistanceKm) &&
+      input.estimatedDistanceKm > 15;
+    const canLocal = (!input.buyerCity || sameCity) && !exceedsPerishableRadius;
     options.push({
       method: "kurir_lokal",
       label: rule.sameCityOnlyDelivery
@@ -291,7 +297,9 @@ export function computeDeliveryOptions(input: {
       estimatedEta: rule.sameCityOnlyDelivery ? "2–6 jam (hari yang sama)" : "Hari yang sama / H+1",
       reason: canLocal
         ? undefined
-        : `Kurir lokal hanya tersedia untuk pembeli di kota ${input.sellerCity}.`,
+        : exceedsPerishableRadius
+          ? "Jarak melebihi batas 15 km untuk bahan organik cepat rusak. Gunakan Ambil Langsung (Pickup)."
+          : `Kurir lokal hanya tersedia untuk pembeli di kota ${input.sellerCity}.`,
     });
   }
 

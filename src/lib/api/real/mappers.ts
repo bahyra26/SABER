@@ -1,6 +1,7 @@
 import {
   assessMaterialIntelligence,
   materialFromReports,
+  type MaterialReport,
   type RecordedMaterialReport,
 } from "../../ai";
 import { categoryPlaceholderImages } from "../../utils/placeholders";
@@ -454,6 +455,8 @@ export function mapConvexListingToMaterialVM(row: {
   pricePerUnit: number;
   city: string;
   pickupAddress?: string;
+  availableHours?: string | null;
+  intendedUse?: string | null;
   photoUrls?: string[];
   resolvedPhotoUrls?: string[];
   resolvedPhotos?: Array<{ url: string; storageId?: string }>;
@@ -478,6 +481,10 @@ export function mapConvexListingToMaterialVM(row: {
   rejectionReason?: string;
   revisionNotes?: string;
   reviewNotes?: string;
+  reviewerObservation?: MaterialReport;
+  soldCount?: number;
+  averageRating?: number | null;
+  reviewCount?: number;
   safetyDecision?: "lolos_awal" | "tinjau_prioritas" | "diblokir";
   flags?: string[];
   liveSafety?: {
@@ -512,6 +519,28 @@ export function mapConvexListingToMaterialVM(row: {
     reportId: row._id,
     reportedAt: new Date(createdAt).toISOString(),
   };
+  const reviewerReport = row.reviewerObservation
+    ? {
+        report: row.reviewerObservation,
+        actorId: "admin",
+        actorName: "Admin SABER",
+        recordedAt: updatedAt,
+        notes: row.reviewNotes,
+      }
+    : undefined;
+  const recordedReports: RecordedMaterialReport[] = reviewerReport
+    ? [
+        {
+          report: reviewerReport.report,
+          provenance: {
+            source: "human_review",
+            reviewId: `${row._id}-review`,
+            reviewerId: reviewerReport.actorId,
+            reviewedAt: new Date(reviewerReport.recordedAt).toISOString(),
+          },
+        },
+      ]
+    : [];
   const baseIntelligence = assessMaterialIntelligence({
     material: materialFromReports(
       {
@@ -519,9 +548,10 @@ export function mapConvexListingToMaterialVM(row: {
         materialName: row.jenisBahan || row.title,
         materialProvenance: provenance,
       },
-      [],
+      recordedReports,
     ),
     quantity: { value: Math.max(0.01, stockValue || row.quantity || 1), unit: row.unit || "kg" },
+    ...(row.intendedUse ? { intendedUse: row.intendedUse } : {}),
   });
 
   const convexDecision = row.liveSafety?.decision ?? row.safetyDecision;
@@ -650,7 +680,7 @@ export function mapConvexListingToMaterialVM(row: {
     minimumOrder: row.minOrder ?? 1,
     city: row.city,
     pickupAddress: row.pickupAddress ?? `Lokasi pickup di ${row.city} (terbuka setelah bayar)`,
-    availableHours: row.seller?.operationalHours ?? "Sesuai konfirmasi penjual",
+    availableHours: row.availableHours || row.seller?.operationalHours || "Sesuai konfirmasi penjual",
     deliveryMethods,
     status,
     characteristics: resolvedCharacteristics,
@@ -676,9 +706,14 @@ export function mapConvexListingToMaterialVM(row: {
       "Kondisi terverifikasi",
     analysis: mappedAnalysis,
     sellerCorrected: row.sellerCorrectedAi ?? null,
+    reviewerReport,
     adminNote: row.reviewNotes ?? row.revisionNotes,
     rejectionReason: row.rejectionReason,
     approvedPolicyVersion: status === "published" ? policyOverlay.version : undefined,
+    intendedUse: row.intendedUse ?? undefined,
+    soldCount: row.soldCount,
+    averageRating: row.averageRating,
+    reviewCount: row.reviewCount,
     intelligence,
     version: 1,
   };
@@ -703,6 +738,9 @@ export function mapConvexOrderToVM(row: {
   buyerCity: string;
   shippingAddress?: string;
   notes?: string;
+  paymentMethodLabel?: string;
+  paymentLabel?: string;
+  estimatedDistanceKm?: number;
   status: ConvexOrderStatus;
   createdAt: number;
   paidAt?: number;
@@ -785,6 +823,13 @@ export function mapConvexOrderToVM(row: {
 
   const sellerName = row.sellerInfo?.businessName ?? "UMKM SABER";
   const imageUrl = row.photoUrl || categoryPlaceholderImages[category];
+  const matchedPaymentMethod = PAYMENT_METHODS.find(
+    (m) =>
+      row.paymentMethodLabel &&
+      row.paymentMethodLabel.toLowerCase().includes(m.label.toLowerCase()),
+  );
+  const resolvedPaymentMethodLabel =
+    row.paymentMethodLabel || row.paymentLabel || PAYMENT_METHODS[0].label;
 
   return {
     id: row._id,
@@ -823,8 +868,9 @@ export function mapConvexOrderToVM(row: {
       row.sellerInfo?.pickupAddress ??
       (deliveryMethod === "pickup" ? `Pickup di ${row.sellerCitySnapshot}` : row.buyerCity),
     pickupSchedule: row.notes,
-    paymentMethodId: PAYMENT_METHODS[0].id,
-    paymentMethodLabel: PAYMENT_METHODS[0].label,
+    estimatedDistanceKm: row.estimatedDistanceKm ?? null,
+    paymentMethodId: matchedPaymentMethod?.id ?? PAYMENT_METHODS[0].id,
+    paymentMethodLabel: resolvedPaymentMethodLabel,
     paymentMode: "simulated",
     status,
     paymentStatus,

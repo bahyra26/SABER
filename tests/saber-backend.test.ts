@@ -45,10 +45,12 @@ import {
   updateUserStatus,
 } from "../convex/admin";
 import { activateSeller, login, loginDemo, requestPasswordReset, verifyEmailByCode } from "../convex/auth";
-import { generateUploadUrl } from "../convex/files";
+import { generateUploadUrl, confirmUpload } from "../convex/files";
 import { getCorsHeaders, handleError, readJsonBody } from "../convex/http";
 import { expireOverdueListings } from "../convex/maintenance";
 import { cancelOrder, simulatePay } from "../convex/orders";
+import { updateSellerProfile } from "../convex/profiles";
+import { createReview, listByListing } from "../convex/reviews";
 import { toggle as toggleFavorite } from "../convex/favorites";
 import { addItem as addCartItem, updateQuantity as updateCartQuantity } from "../convex/cart";
 import { markAllRead as markAllNotifsRead, markRead as markNotifRead } from "../convex/notifications";
@@ -60,6 +62,7 @@ import {
   validateClientChatImages,
 } from "../src/lib/server/upcycling-chat-server";
 import { buildUpcyclingSystemPrompt } from "../src/lib/ai/upcycling-chat";
+import { parseUpcyclingAnalyzePayload } from "../src/lib/ai/upcycling-analyze";
 import { extractConvexErrorMessage } from "../src/types/domain";
 import { materialModelVersion } from "../src/lib/materials";
 import { assessClassification, type ClassificationEvidence } from "../src/lib/ai/classification-policy";
@@ -1789,4 +1792,308 @@ test("Seller onboarding requires admin approval: activateSeller stays buyer/menu
     extractConvexErrorMessage(new Error("[Request ID: abc123] Server Error")),
     /kesalahan saat memproses permintaan/i,
   );
+});
+
+test("Full-stack fixes: reviews lifecycle, organic 15km radius, avatar storage URL, persisted reviewerObservation/address, and AI upcycling parser", async () => {
+  // 1. Organic 15 km radius enforcement in computeDeliveryOptions
+  const farOrganic = computeDeliveryOptions({
+    category: "organik",
+    allowedMethods: ["pickup", "kurir_lokal"],
+    sellerCity: "Surabaya",
+    sellerProvince: "Jawa Timur",
+    buyerCity: "Surabaya",
+    buyerProvince: "Jawa Timur",
+    qty: 2,
+    unit: "kg",
+    estimatedDistanceKm: 18,
+  });
+  const farLocal = farOrganic.find((o) => o.method === "kurir_lokal");
+  assert.equal(farLocal?.available, false);
+  assert.match(farLocal?.reason ?? "", /15 km/i);
+
+  const nearOrganic = computeDeliveryOptions({
+    category: "organik",
+    allowedMethods: ["pickup", "kurir_lokal"],
+    sellerCity: "Surabaya",
+    sellerProvince: "Jawa Timur",
+    buyerCity: "Surabaya",
+    buyerProvince: "Jawa Timur",
+    qty: 2,
+    unit: "kg",
+    estimatedDistanceKm: 10,
+  });
+  assert.equal(nearOrganic.find((o) => o.method === "kurir_lokal")?.available, true);
+
+  // 2. files.confirmUpload returns signed storage URL for avatars
+  const confirmHandler = (confirmUpload as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; storageId: string }) => Promise<{ storageId: string; url: string | null }>;
+  })._handler;
+  const confirmCtx = {
+    db: {
+      system: { get: async () => ({ contentType: "image/jpeg", size: 1024 }) },
+      query: (table: string) => ({
+        withIndex: () => ({
+          unique: async () =>
+            table === "sessions"
+              ? { userId: "buyer-1", expiresAt: Date.now() + 60_000 }
+              : null,
+        }),
+      }),
+      get: async () => ({ _id: "buyer-1", role: "buyer", status: "active", emailVerified: true }),
+      insert: async () => "uf-new",
+    },
+    storage: {
+      getUrl: async () => "https://first-capybara-999.convex.cloud/api/storage/avatar-1",
+    },
+  } as unknown as MutationCtx;
+  const confirmed = await confirmHandler(confirmCtx, {
+    sessionToken: "tok-buyer-1234567890",
+    storageId: "storage-avatar-1",
+  });
+  assert.equal(confirmed.url, "https://first-capybara-999.convex.cloud/api/storage/avatar-1");
+
+  // 3. reviews.createReview enforces buyer ownership, completed status, rating bounds, and uniqueness
+  const createRevHandler = (createReview as unknown as {
+    _handler: (ctx: MutationCtx, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  })._handler;
+  const listRevHandler = (listByListing as unknown as {
+    _handler: (ctx: MutationCtx, args: { listingId: string; limit?: number }) => Promise<{
+      averageRating: number | null;
+      reviewCount: number;
+      distribution: Record<number, number>;
+      items: Array<{ rating: number; comment: string }>;
+    }>;
+  })._handler;
+
+  const storedReviews: Array<Record<string, unknown>> = [];
+  let orderStatusMock: string = "dibayar";
+  const revCtx = {
+    db: {
+      query: (table: string) => ({
+        withIndex: () => ({
+          unique: async () => {
+            if (table === "sessions") {
+              return { userId: "buyer-1", expiresAt: Date.now() + 60_000 };
+            }
+            if (table === "reviews") {
+              return storedReviews.find((r) => r.orderId === "ord-done-1") ?? null;
+            }
+            return null;
+          },
+          order: () => ({
+            take: async () => [...storedReviews].reverse(),
+          }),
+        }),
+      }),
+      get: async (table: string) => {
+        if (table === "users") {
+          return { _id: "buyer-1", name: "Rina Pembeli", role: "buyer", status: "active" };
+        }
+        if (table === "orders") {
+          return {
+            _id: "ord-done-1",
+            buyerId: "buyer-1",
+            sellerId: "seller-1",
+            listingId: "listing-1",
+            status: orderStatusMock,
+          };
+        }
+        return null;
+      },
+      insert: async (_table: string, doc: Record<string, unknown>) => {
+        const id = `rev-${storedReviews.length + 1}`;
+        storedReviews.push({ _id: id, ...doc });
+        return id;
+      },
+    },
+  } as unknown as MutationCtx;
+
+  await assert.rejects(
+    () =>
+      createRevHandler(revCtx, {
+        sessionToken: "tok-buyer-1234567890",
+        orderId: "ord-done-1",
+        rating: 5,
+        comment: "Belum selesai tapi coba ulas",
+      }),
+    /berstatus selesai/i,
+  );
+
+  orderStatusMock = "selesai";
+  await assert.rejects(
+    () =>
+      createRevHandler(revCtx, {
+        sessionToken: "tok-buyer-1234567890",
+        orderId: "ord-done-1",
+        rating: 6,
+        comment: "Rating diluar batas",
+      }),
+    /antara 1 sampai 5/i,
+  );
+
+  const createdRev = await createRevHandler(revCtx, {
+    sessionToken: "tok-buyer-1234567890",
+    orderId: "ord-done-1",
+    rating: 5,
+    comment: "Kayu kering bagus dan penjual ramah.",
+  });
+  assert.equal(createdRev.rating, 5);
+
+  await assert.rejects(
+    () =>
+      createRevHandler(revCtx, {
+        sessionToken: "tok-buyer-1234567890",
+        orderId: "ord-done-1",
+        rating: 4,
+        comment: "Coba ulas dua kali",
+      }),
+    /sudah pernah anda ulas/i,
+  );
+
+  const listedRevs = await listRevHandler(revCtx, { listingId: "listing-1" });
+  assert.equal(listedRevs.reviewCount, 1);
+  assert.equal(listedRevs.averageRating, 5);
+  assert.equal(listedRevs.distribution[5], 1);
+
+  // 4. profiles.updateSellerProfile persists users.address and admin.saveReviewNotes persists reviewerObservation
+  const updateSellerHandler = (updateSellerProfile as unknown as {
+    _handler: (ctx: MutationCtx, args: Record<string, unknown>) => Promise<unknown>;
+  })._handler;
+  let patchedUserAddress: unknown = null;
+  const sellerProfileCtx = {
+    db: {
+      query: (table: string) => ({
+        withIndex: () => ({
+          unique: async () =>
+            table === "sessions"
+              ? { userId: "seller-1", expiresAt: Date.now() + 60_000, sellerVerifiedAt: Date.now() - 1_000 }
+              : { _id: "sp-1", userId: "seller-1", verifiedBadge: true, verificationStatus: "disetujui" },
+        }),
+      }),
+      get: async () => ({
+        _id: "seller-1",
+        name: "Siti",
+        email: "siti@umkm.id",
+        role: "seller",
+        status: "active",
+        province: "Jawa Timur",
+        city: "Surabaya",
+        whatsapp: "08123456789",
+        onboarded: true,
+        createdAt: 1,
+      }),
+      patch: async (table: string, _id: string, data: Record<string, unknown>) => {
+        if (table === "users") patchedUserAddress = data.address;
+      },
+    },
+  } as unknown as MutationCtx;
+  await updateSellerHandler(sellerProfileCtx, {
+    sessionToken: "tok-seller-1234567890",
+    businessName: "Mebel Siti",
+    businessType: "Furnitur",
+    picName: "Siti",
+    province: "Jawa Timur",
+    city: "Surabaya",
+    address: "Jl. Pemuda No. 88, Surabaya",
+    pickupAddress: "Gudang Belakang Blok A",
+    operationalHours: "08.00-17.00 WIB",
+  });
+  assert.equal(patchedUserAddress, "Jl. Pemuda No. 88, Surabaya");
+
+  const saveNotesHandler = (saveReviewNotes as unknown as {
+    _handler: (ctx: MutationCtx, args: Record<string, unknown>) => Promise<unknown>;
+  })._handler;
+  let patchedObservation: unknown = null;
+  const obsCtx = {
+    db: {
+      query: () => ({
+        withIndex: () => ({
+          unique: async () => ({ userId: "admin-1", expiresAt: Date.now() + 60_000 }),
+        }),
+      }),
+      get: async (table: string) =>
+        table === "users"
+          ? { _id: "admin-1", role: "admin", status: "active" }
+          : {
+              _id: "listing-1",
+              status: "menunggu_verifikasi",
+              category: "kayu",
+              condition: "kering",
+              cleanliness: "bersih",
+              declaredFreeOfProhibited: true,
+            },
+      patch: async (_table: string, _id: string, data: Record<string, unknown>) => {
+        patchedObservation = data.reviewerObservation;
+      },
+      insert: async () => "log-1",
+    },
+  } as unknown as MutationCtx;
+  await saveNotesHandler(obsCtx, {
+    sessionToken: "tok-admin-1234567890",
+    listingId: "listing-1",
+    reviewerObservation: { origin: "Workshop kayu bersih", moisture: "dry", chemicalTreatment: false },
+  });
+  assert.deepEqual(patchedObservation, {
+    origin: "Workshop kayu bersih",
+    moisture: "dry",
+    chemicalTreatment: false,
+  });
+
+  // 5. parseUpcyclingAnalyzePayload parses valid JSON, strips em-dashes, and blocks B3 fail-closed
+  const parsedSafe = parseUpcyclingAnalyzePayload(
+    "```json\n" +
+      JSON.stringify({
+        safetyStatus: "safe",
+        safetyWarning: null,
+        detectedCategory: "wood",
+        analysisSummary: "Kayu jati kering — cocok untuk kerajinan.",
+        materialType: "Kayu jati",
+        characteristics: "Kering, serat halus",
+        potential: "Nampan & rak dinding",
+        recommendationsSubtitle: "Tiga ide olahan kayu.",
+        ideas: [
+          {
+            title: "Nampan Saji",
+            difficulty: "Mudah",
+            description: "Nampan kayu — rapi untuk kafe.",
+            guideSubtitle: "Langkah membuat nampan.",
+            steps: [
+              { title: "Potong", detail: "Potong bilah seragam." },
+              { title: "Amplas", detail: "Haluskan tepi kayu." },
+            ],
+            tools: ["Gergaji", "Amplas", "Lem kayu"],
+            estimatedTime: "60 menit",
+            timeNote: "Tunggu lem kering.",
+          },
+        ],
+      }) +
+      "\n```",
+    "wood",
+  );
+  assert.ok(parsedSafe);
+  assert.equal(parsedSafe.safetyStatus, "safe");
+  assert.equal(parsedSafe.analysisSummary.includes("\u2014"), false);
+  assert.equal(parsedSafe.ideas.length, 1);
+
+  const parsedBlocked = parseUpcyclingAnalyzePayload(
+    JSON.stringify({
+      safetyStatus: "blocked",
+      safetyWarning: "Jeriken bekas pestisida termasuk kemasan B3 berbahaya.",
+      detectedCategory: "plastic",
+      analysisSummary: "Terdeteksi kemasan bahan kimia berbahaya.",
+      ideas: [
+        {
+          title: "Should Be Stripped",
+          difficulty: "Mudah",
+          description: "Must not survive blocked guardrail",
+          steps: [{ title: "X", detail: "Y" }],
+        },
+      ],
+    }),
+    "plastic",
+  );
+  assert.ok(parsedBlocked);
+  assert.equal(parsedBlocked.safetyStatus, "blocked");
+  assert.deepEqual(parsedBlocked.ideas, []);
+  assert.match(parsedBlocked.safetyWarning ?? "", /B3/i);
 });

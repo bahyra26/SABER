@@ -32,6 +32,7 @@ import { useApp } from "@/providers/app-provider";
 import {
   toServiceError,
   type DeliveryMethod,
+  type ListingReviewsSummaryVM,
   type PublicSellerVM,
   type ServiceError,
 } from "@/types/domain";
@@ -45,25 +46,41 @@ const detailTabs: ReadonlyArray<{ id: DetailTabId; label: string }> = [
   { id: "ulasan", label: "Ulasan" },
 ];
 
-function GoldStars({ size = 22 }: { size?: number }) {
+function GoldStars({ size = 22, rating = 5 }: { size?: number; rating?: number }) {
+  const filledCount = Math.min(5, Math.max(0, Math.round(rating)));
   return (
     <span className="inline-flex items-center gap-1" aria-hidden="true">
-      {[0, 1, 2, 3, 4].map((index) => (
-        <svg
-          key={index}
-          width={size}
-          height={size}
-          viewBox="0 0 24 24"
-          fill="#f2c94c"
-          stroke="#d4a72c"
-          strokeWidth="1.2"
-          strokeLinejoin="round"
-        >
-          <path d="M12 2.5l2.92 5.92 6.53.95-4.73 4.61 1.12 6.51L12 17.42 6.16 20.49l1.12-6.51-4.73-4.61 6.53-.95L12 2.5z" />
-        </svg>
-      ))}
+      {[0, 1, 2, 3, 4].map((index) => {
+        const filled = index < filledCount;
+        return (
+          <svg
+            key={index}
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            fill={filled ? "#f2c94c" : "#e9e8d9"}
+            stroke={filled ? "#d4a72c" : "#c9c7bf"}
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          >
+            <path d="M12 2.5l2.92 5.92 6.53.95-4.73 4.61 1.12 6.51L12 17.42 6.16 20.49l1.12-6.51-4.73-4.61 6.53-.95L12 2.5z" />
+          </svg>
+        );
+      })}
     </span>
   );
+}
+
+function formatMonthYearId(ts?: number | null): string {
+  if (!ts) return "Mitra UMKM SABER";
+  try {
+    return `Bergabung sejak ${new Intl.DateTimeFormat("id-ID", {
+      month: "long",
+      year: "numeric",
+    }).format(new Date(ts))}`;
+  } catch {
+    return "Mitra UMKM SABER";
+  }
 }
 
 function getConciseCondition(conditionNote: string): string {
@@ -142,6 +159,7 @@ function BuyerMaterialDetailContent() {
   const [seller, setSeller] = useState<PublicSellerVM | null>(
     isStaticPreview ? STATIC_PREVIEW_SELLER : null,
   );
+  const [reviewsSummary, setReviewsSummary] = useState<ListingReviewsSummaryVM | null>(null);
   const [favorited, setFavorited] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
@@ -171,12 +189,14 @@ function BuyerMaterialDetailContent() {
       setCheckedAt(Date.now());
       if (mat) {
         setQuantity(mat.minimumOrder);
-        const [pubSeller, isFav] = await Promise.all([
+        const [pubSeller, isFav, revSummary] = await Promise.all([
           api.profiles.getPublicSeller(mat.sellerId),
           sessionUser ? api.favorites.isFavorited(mat.id) : Promise.resolve(false),
+          api.reviews.listByListing(mat.id, 30),
         ]);
         setSeller(pubSeller);
         setFavorited(isFav);
+        setReviewsSummary(revSummary);
       }
     } catch (err) {
       setError(toServiceError(err));
@@ -214,7 +234,7 @@ function BuyerMaterialDetailContent() {
     try {
       await api.cart.addItem(item.id, quantity);
       if (redirectToCheckout) {
-        const draft = await api.checkout.createDraft(item.sellerId);
+        const draft = await api.checkout.createDraft(item.sellerId, item.id);
         router.push(`/buyer/checkout?draftId=${draft.id}`);
       } else {
         setNotice("Material ditambahkan ke keranjang.");
@@ -333,6 +353,13 @@ function BuyerMaterialDetailContent() {
   const sellerInitial = sellerDisplayName.trim().charAt(0).toUpperCase() || "S";
   const bullets = buildCharacteristicBullets(item);
   const effectiveCanInteractQty = isStaticPreview || eligible;
+  const displayRating = isStaticPreview
+    ? 4.9
+    : (reviewsSummary?.averageRating ?? item.averageRating ?? null);
+  const displayReviewCount = isStaticPreview
+    ? 28
+    : (reviewsSummary?.reviewCount ?? item.reviewCount ?? 0);
+  const displaySoldCount = isStaticPreview ? 132 : (item.soldCount ?? 0);
 
   return (
     <div className="relative min-h-full overflow-x-clip bg-white font-[family-name:var(--font-montserrat)] text-[#24231d]">
@@ -567,7 +594,7 @@ function BuyerMaterialDetailContent() {
                 {item.name}
               </h1>
 
-              {/* Static rating summary matching Figma 102:756 */}
+              {/* Rating & sales summary */}
               <button
                 type="button"
                 onClick={() => {
@@ -578,9 +605,15 @@ function BuyerMaterialDetailContent() {
                 }}
                 className="inline-flex flex-wrap items-center gap-3 rounded-xl py-1 text-left transition-opacity hover:opacity-80"
               >
-                <GoldStars size={22} />
+                <GoldStars size={22} rating={displayRating ?? 0} />
                 <span className="text-base font-medium text-[#75736c] sm:text-[22px]">
-                  4.9 (132 terjual)
+                  {isStaticPreview
+                    ? "4.9 (132 terjual)"
+                    : displayRating !== null
+                      ? `${displayRating.toFixed(1)} (${displayReviewCount} ulasan · ${displaySoldCount} terjual)`
+                      : displaySoldCount > 0
+                        ? `Belum ada ulasan (${displaySoldCount} terjual)`
+                        : "Baru di SABER · Belum ada ulasan"}
                 </span>
               </button>
 
@@ -1013,27 +1046,47 @@ function BuyerMaterialDetailContent() {
                             className="size-6 shrink-0"
                           />
                           <span className="text-sm font-medium text-[#3d8225] sm:text-[16px]">
-                            UMKM Terverifikasi
+                            {isStaticPreview || seller?.verifiedBadge
+                              ? "UMKM Terverifikasi"
+                              : "Penjual Terdaftar SABER"}
                           </span>
                         </div>
                         <span className="inline-flex items-center rounded-full bg-[#e9e8d9] px-4 py-2 text-xs font-medium text-[#514f48] sm:text-[15px]">
-                          Bergabung sejak Januari 2025
+                          {isStaticPreview
+                            ? "Bergabung sejak Januari 2025"
+                            : formatMonthYearId(seller?.joinedAt)}
                         </span>
                       </div>
                     </div>
 
-                    {/* 3 Store Metric Boxes (static preview until reviews/analytics backend is wired) */}
+                    {/* 3 Store Metric Boxes */}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <div className="rounded-[18px] border border-[#b69b42] px-4 py-4">
-                        <p className="text-lg font-semibold text-[#24231d] sm:text-[20px]">4.9</p>
+                        <p className="text-lg font-semibold text-[#24231d] sm:text-[20px]">
+                          {isStaticPreview
+                            ? "4.9"
+                            : seller?.averageRating != null
+                              ? seller.averageRating.toFixed(1)
+                              : "Baru"}
+                        </p>
                         <p className="text-sm font-medium text-[#75736c]">Rating Toko</p>
                       </div>
                       <div className="rounded-[18px] border border-[#b69b42] px-4 py-4">
-                        <p className="text-lg font-semibold text-[#24231d] sm:text-[20px]">132</p>
-                        <p className="text-sm font-medium text-[#75736c]">Produk Terjual</p>
+                        <p className="text-lg font-semibold text-[#24231d] sm:text-[20px]">
+                          {isStaticPreview ? "132" : String(seller?.completedOrdersCount ?? 0)}
+                        </p>
+                        <p className="text-sm font-medium text-[#75736c]">
+                          {isStaticPreview ? "Produk Terjual" : "Pesanan Selesai"}
+                        </p>
                       </div>
                       <div className="rounded-[18px] border border-[#b69b42] px-4 py-4">
-                        <p className="text-lg font-semibold text-[#24231d] sm:text-[20px]">95%</p>
+                        <p className="text-lg font-semibold text-[#24231d] sm:text-[20px]">
+                          {isStaticPreview
+                            ? "95%"
+                            : seller?.successRatePercent != null
+                              ? `${seller.successRatePercent}%`
+                              : "Baru"}
+                        </p>
                         <p className="text-sm font-medium text-[#75736c]">Pesanan Berhasil</p>
                       </div>
                     </div>
@@ -1166,20 +1219,96 @@ function BuyerMaterialDetailContent() {
                 </p>
               </div>
 
-              <div className="space-y-4 sm:pl-6">
-                <div className="flex items-baseline gap-3">
-                  <span className="text-6xl font-semibold leading-none text-[#24231d] sm:text-[72px]">
-                    4.9
-                  </span>
-                  <span className="text-xl font-medium text-[#75736c] sm:text-[24px]">dari 5</span>
+              {isStaticPreview ? (
+                <div className="space-y-4 sm:pl-6">
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-6xl font-semibold leading-none text-[#24231d] sm:text-[72px]">
+                      4.9
+                    </span>
+                    <span className="text-xl font-medium text-[#75736c] sm:text-[24px]">dari 5</span>
+                  </div>
+                  <GoldStars size={30} rating={5} />
+                  <p className="max-w-xl pt-3 text-sm font-medium text-[#75736c]">
+                    Contoh tampilan pratinjau desain Hi-Fi. Pada halaman material aktif, ringkasan
+                    rating dan ulasan pembeli terverifikasi ditampilkan langsung dari database SABER.
+                  </p>
                 </div>
-                <GoldStars size={30} />
-                <p className="max-w-xl pt-3 text-sm font-medium text-[#75736c]">
-                  Ringkasan penilaian ini masih berupa pratinjau statis sesuai desain Hi-Fi. Daftar
-                  ulasan pembeli terverifikasi akan tampil otomatis setelah fitur ulasan pesanan
-                  selesai diaktifkan.
-                </p>
-              </div>
+              ) : reviewsSummary && reviewsSummary.reviewCount > 0 ? (
+                <div className="grid grid-cols-1 gap-8 lg:grid-cols-[320px_minmax(0,1fr)]">
+                  <div className="space-y-4 rounded-[28px] border border-[#b69b42] bg-[#fbf7e8] p-6 sm:p-8">
+                    <div className="flex items-baseline gap-3">
+                      <span className="text-6xl font-semibold leading-none text-[#24231d] sm:text-[68px]">
+                        {(reviewsSummary.averageRating ?? 0).toFixed(1)}
+                      </span>
+                      <span className="text-lg font-medium text-[#75736c]">dari 5</span>
+                    </div>
+                    <GoldStars size={26} rating={reviewsSummary.averageRating ?? 0} />
+                    <p className="text-sm font-medium text-[#514f48]">
+                      Berdasarkan {reviewsSummary.reviewCount} ulasan pembelian terverifikasi
+                    </p>
+                    <div className="space-y-2 pt-2">
+                      {([5, 4, 3, 2, 1] as const).map((star) => {
+                        const count = reviewsSummary.distribution[star] ?? 0;
+                        const pct = Math.round((count / reviewsSummary.reviewCount) * 100);
+                        return (
+                          <div key={star} className="flex items-center gap-2.5 text-xs font-medium text-[#514f48]">
+                            <span className="w-10 shrink-0">{star} ★</span>
+                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#e9e8d9]">
+                              <div
+                                className="h-full rounded-full bg-[#b69b42]"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="w-7 text-right">{count}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <ul className="space-y-4">
+                    {reviewsSummary.items.map((rev) => (
+                      <li
+                        key={rev.id}
+                        className="rounded-[24px] border border-[#e9e8d9] bg-white p-5 shadow-xs sm:p-6"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-3">
+                            <span className="inline-flex size-10 items-center justify-center rounded-full bg-[#fbf7e8] text-sm font-bold text-[#24231d]">
+                              {rev.buyerName.trim().charAt(0).toUpperCase() || "P"}
+                            </span>
+                            <div>
+                              <p className="text-base font-semibold text-[#24231d]">
+                                {rev.buyerName}
+                              </p>
+                              <p className="text-xs font-medium text-[#75736c]">
+                                {formatDate(rev.createdAt)} · Pembelian Terverifikasi
+                              </p>
+                            </div>
+                          </div>
+                          <GoldStars size={18} rating={rev.rating} />
+                        </div>
+                        <p className="mt-3.5 text-sm font-medium leading-relaxed text-[#514f48] sm:text-base">
+                          {rev.comment}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <div className="rounded-[28px] border border-[#e9e8d9] bg-[#fbf7e8]/60 p-8 text-center sm:p-10">
+                  <div className="mx-auto flex justify-center">
+                    <GoldStars size={26} rating={0} />
+                  </div>
+                  <p className="mt-4 text-lg font-semibold text-[#24231d]">
+                    Belum ada ulasan pembeli untuk material ini
+                  </p>
+                  <p className="mx-auto mt-2 max-w-lg text-sm font-medium text-[#75736c]">
+                    Pembeli yang telah menyelesaikan pesanan dapat memberikan penilaian dan ulasan
+                    langsung dari halaman Detail Pesanan.
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </section>

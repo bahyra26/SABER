@@ -18,12 +18,21 @@ import {
   paymentStatusLabels,
 } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
-import { toServiceError, type OrderVM, type ServiceError } from "@/types/domain";
+import {
+  toServiceError,
+  type OrderVM,
+  type ReviewVM,
+  type ServiceError,
+} from "@/types/domain";
 
 function BuyerOrderDetailContent() {
   const params = useParams<{ id: string }>();
   const { api, hydrated, revision } = useApp();
   const [order, setOrder] = useState<OrderVM | null>(null);
+  const [orderReview, setOrderReview] = useState<ReviewVM | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ServiceError | null>(null);
@@ -34,7 +43,12 @@ function BuyerOrderDetailContent() {
     setLoading(true);
     setError(null);
     try {
-      setOrder(await api.orders.getBuyerOrder(params.id));
+      const [foundOrder, existingRev] = await Promise.all([
+        api.orders.getBuyerOrder(params.id),
+        api.reviews.getOrderReview(params.id).catch(() => null),
+      ]);
+      setOrder(foundOrder);
+      setOrderReview(existingRev);
     } catch (err) {
       setError(toServiceError(err));
     } finally {
@@ -91,6 +105,32 @@ function BuyerOrderDetailContent() {
       setDialog(null);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleSubmitReview(e: React.FormEvent) {
+    e.preventDefault();
+    if (!order || reviewBusy) return;
+    if (reviewComment.trim().length < 3) {
+      setError({ code: "VALIDATION", message: "Tulis ulasan minimal 3 karakter." });
+      return;
+    }
+    setReviewBusy(true);
+    setError(null);
+    setNotice("");
+    try {
+      const created = await api.reviews.create({
+        orderId: order.id,
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+      });
+      setOrderReview(created);
+      setReviewComment("");
+      setNotice("Terima kasih! Ulasan Anda sudah dipublikasikan pada halaman material.");
+    } catch (err) {
+      setError(toServiceError(err));
+    } finally {
+      setReviewBusy(false);
     }
   }
 
@@ -216,7 +256,7 @@ function BuyerOrderDetailContent() {
               <strong>Metode:</strong> {deliveryMethodLabels[order.deliveryMethod]} ({order.city})
             </p>
             <p>
-              <strong>Pembayaran:</strong> {order.paymentMethodLabel} (SIMULASI — tidak ada transfer uang)
+              <strong>Pembayaran:</strong> {order.paymentMethodLabel} (SIMULASI - tidak ada transfer uang)
             </p>
             {order.pickupSchedule && (
               <p>
@@ -261,6 +301,82 @@ function BuyerOrderDetailContent() {
           </ol>
         </section>
       </div>
+
+      {order.status === "completed" && (
+        <section className="space-y-4 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">Ulasan Material &amp; Penjual</h2>
+            {orderReview && <Badge tone="success">Ulasan Terkirim</Badge>}
+          </div>
+
+          {orderReview ? (
+            <div className="space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold">
+                  Penilaian: {"★".repeat(orderReview.rating)}
+                  {"☆".repeat(Math.max(0, 5 - orderReview.rating))} ({orderReview.rating}/5)
+                </p>
+                <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                  {formatDateTime(orderReview.createdAt)}
+                </span>
+              </div>
+              <p className="text-sm text-zinc-700 dark:text-zinc-300">{orderReview.comment}</p>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handleSubmitReview(e)} className="space-y-4">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                Pesanan Anda telah selesai. Bagikan pengalaman tentang kondisi bahan sisa dan
+                layanan penjual agar membantu pembeli lainnya.
+              </p>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium">Penilaian Bintang *</span>
+                <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Pilih rating bintang">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      role="radio"
+                      aria-checked={reviewRating === star}
+                      aria-label={`${star} bintang`}
+                      onClick={() => setReviewRating(star)}
+                      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-base font-semibold transition-colors ${
+                        star <= reviewRating
+                          ? "border-amber-500 bg-amber-100 text-amber-800 dark:border-amber-500 dark:bg-amber-950/60 dark:text-amber-300"
+                          : "border-zinc-300 bg-background text-zinc-500 hover:border-zinc-400 dark:border-zinc-700"
+                      }`}
+                    >
+                      ★ {star}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="block space-y-1.5 text-xs font-medium">
+                <span>Tulis Ulasan *</span>
+                <textarea
+                  required
+                  minLength={3}
+                  maxLength={1000}
+                  rows={3}
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  placeholder="Contoh: Potongan kayu kering sesuai foto, penjual responsif saat pickup."
+                  className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground"
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={reviewBusy}
+                className="min-h-11 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+              >
+                {reviewBusy ? "Mengirim ulasan..." : "Kirim Ulasan"}
+              </button>
+            </form>
+          )}
+        </section>
+      )}
 
       <ConfirmDialog
         open={Boolean(dialog)}

@@ -54,6 +54,7 @@ export const confirmUpload = mutation({
     const { user } = await requireAuth(ctx, args.sessionToken);
     requireVerifiedEmail(user);
     await validateStoredPhotoIds(ctx, [args.storageId], user._id, user.role);
-    return { storageId: args.storageId };
+    const url = await ctx.storage.getUrl(args.storageId);
+    return { storageId: args.storageId, url };
   },
 });

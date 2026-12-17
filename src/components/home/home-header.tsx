@@ -49,7 +49,7 @@ export function HomeHeader() {
           aria-label="SABER Beranda"
           className="inline-flex min-h-11 items-center rounded-full px-1 py-1 text-white transition-opacity duration-200 hover:opacity-90 focus-visible:outline-white"
         >
-          <SaberBrand variant="white" size="md" wordmarkClassName="-rotate-[1.5deg]" />
+          <SaberBrand variant="white" size="md" />
         </Link>
 
         <nav
