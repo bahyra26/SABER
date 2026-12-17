@@ -60,6 +60,7 @@ import {
   validateClientChatImages,
 } from "../src/lib/server/upcycling-chat-server";
 import { buildUpcyclingSystemPrompt } from "../src/lib/ai/upcycling-chat";
+import { extractConvexErrorMessage } from "../src/types/domain";
 import { materialModelVersion } from "../src/lib/materials";
 import { assessClassification, type ClassificationEvidence } from "../src/lib/ai/classification-policy";
 
@@ -1775,4 +1776,17 @@ test("Seller onboarding requires admin approval: activateSeller stays buyer/menu
   assert.equal(auditLogs.length, 2);
   assert.equal(auditLogs[0].decision, "tolak_seller");
   assert.equal(auditLogs[1].decision, "setujui_seller");
+
+  // Production ConvexError puts user message in `.data` while `.message` is redacted to `[Request ID: ...] Server Error`
+  const prodConvexErr = Object.assign(new Error("[Request ID: c167f744d68a1a53] Server Error"), {
+    data: "Pengajuan toko UMKM Anda sudah masuk dan sedang ditinjau oleh admin. Harap tunggu hasil verifikasi.",
+  });
+  assert.equal(
+    extractConvexErrorMessage(prodConvexErr),
+    "Pengajuan toko UMKM Anda sudah masuk dan sedang ditinjau oleh admin. Harap tunggu hasil verifikasi.",
+  );
+  assert.match(
+    extractConvexErrorMessage(new Error("[Request ID: abc123] Server Error")),
+    /kesalahan saat memproses permintaan/i,
+  );
 });

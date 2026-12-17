@@ -8,7 +8,7 @@ import {
   getSessionCookieOptions,
   readSessionCookieFromRequest,
 } from "@/lib/server/session-cookie";
-import { cleanBackendErrorMessage } from "@/types/domain";
+import { extractConvexErrorMessage } from "@/types/domain";
 
 type SessionMode = "none" | "optional" | "required";
 
@@ -306,8 +306,7 @@ export async function POST(request: Request) {
       { status: 200, headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    const rawMsg = error instanceof Error ? error.message : String(error);
-    const cleaned = cleanBackendErrorMessage(rawMsg);
+    const cleaned = extractConvexErrorMessage(error);
     const lower = cleaned.toLowerCase();
     const status =
       lower.includes("sesi tidak valid") ||
@@ -323,7 +322,10 @@ export async function POST(request: Request) {
             ? 404
             : lower.includes("terlalu banyak")
               ? 429
-              : 400;
+              : lower.includes("sudah masuk dan sedang ditinjau") ||
+                  lower.includes("sudah terdaftar")
+                ? 409
+                : 400;
     return jsonError(cleaned, status);
   }
 }

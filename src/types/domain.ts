@@ -452,6 +452,30 @@ export class AppServiceError extends Error implements ServiceError {
   }
 }
 
+export function extractConvexErrorMessage(error: unknown): string {
+  if (error && typeof error === "object" && "data" in error) {
+    const data = (error as { data?: unknown }).data;
+    if (typeof data === "string" && data.trim().length > 0) {
+      return cleanBackendErrorMessage(data.trim());
+    }
+    if (
+      data &&
+      typeof data === "object" &&
+      "message" in data &&
+      typeof (data as { message?: unknown }).message === "string"
+    ) {
+      const msg = (data as { message: string }).message.trim();
+      if (msg.length > 0) return cleanBackendErrorMessage(msg);
+    }
+  }
+  const raw = error instanceof Error ? error.message : String(error);
+  const cleaned = cleanBackendErrorMessage(raw);
+  if (/^\[Request ID:[^\]]+\]\s*Server Error$/i.test(cleaned)) {
+    return "Terjadi kesalahan saat memproses permintaan di server. Silakan muat ulang halaman dan coba lagi.";
+  }
+  return cleaned;
+}
+
 export function cleanBackendErrorMessage(raw: string): string {
   const convexIdx = raw.lastIndexOf("Uncaught ConvexError:");
   if (convexIdx !== -1) {
