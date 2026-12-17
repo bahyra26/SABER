@@ -77,6 +77,8 @@ export type PaymentStatus =
   | "refund_pending"
   | "refunded";
 
+export type SellerApprovalStatus = "none" | "pending" | "approved" | "rejected";
+
 export type UserVM = {
   id: string;
   role: Role;
@@ -89,6 +91,8 @@ export type UserVM = {
   profileCompleted: boolean;
   buyerProfileCompleted?: boolean;
   sellerProfileCompleted?: boolean;
+  sellerApprovalStatus?: SellerApprovalStatus;
+  sellerVerificationNote?: string;
   status: "active" | "suspended";
   buyerType?: BuyerType;
   businessName?: string;
@@ -376,10 +380,34 @@ export type SellerDashboardVM = {
   recentOrders: OrderVM[];
 };
 
+export type SellerApplicationVM = {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  emailVerified: boolean;
+  userStatus: "active" | "suspended";
+  userRole: Role;
+  phone: string;
+  address?: string;
+  businessName: string;
+  businessType: string;
+  picName: string;
+  province: string;
+  city: string;
+  pickupAddress: string;
+  operationalHours: string;
+  description?: string;
+  status: "pending" | "approved" | "rejected";
+  verificationNote?: string;
+  submittedAt: number;
+  reviewedAt?: number | null;
+};
+
 export type AdminDashboardVM = {
   sellerCount: number;
   buyerCount: number;
   pendingCount: number;
+  pendingSellerApplicationsCount?: number;
   publishedCount: number;
   rejectedCount: number;
   openReportsCount: number;

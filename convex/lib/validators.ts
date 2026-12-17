@@ -179,6 +179,12 @@ export const orderStatus = v.union(
   v.literal("kedaluwarsa_bayar"),
 );
 
+export const sellerVerificationStatus = v.union(
+  v.literal("menunggu_verifikasi"),
+  v.literal("disetujui"),
+  v.literal("ditolak"),
+);
+
 export const adminDecision = v.union(
   v.literal("setujui"),
   v.literal("minta_revisi"),
@@ -186,6 +192,8 @@ export const adminDecision = v.union(
   v.literal("tarik"),
   v.literal("tangguhkan_user"),
   v.literal("aktifkan_user"),
+  v.literal("setujui_seller"),
+  v.literal("tolak_seller"),
 );
 
 export const reportTargetType = v.union(

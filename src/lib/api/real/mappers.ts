@@ -27,6 +27,7 @@ import type {
   PaymentStatus,
   RevisedBlacklistChecklist,
   Role,
+  SellerApprovalStatus,
   UserVM,
 } from "../../../types/domain";
 import { rememberListingStoragePhotos } from "./client";
@@ -86,6 +87,9 @@ export type ConvexSellerProfile = {
   operationalHours: string;
   description?: string;
   verifiedBadge: boolean;
+  verificationStatus?: "menunggu_verifikasi" | "disetujui" | "ditolak";
+  verificationNote?: string;
+  reviewedAt?: number;
 } | null;
 
 export const PAYMENT_METHODS: PaymentMethodVM[] = [
@@ -366,13 +370,33 @@ function mapConvexBlacklistToFrontend(checklist?: {
   };
 }
 
+export function mapConvexSellerApprovalStatus(
+  status?: "menunggu_verifikasi" | "disetujui" | "ditolak",
+  verifiedBadge?: boolean,
+  hasProfile?: boolean,
+): SellerApprovalStatus {
+  if (!hasProfile) return "none";
+  if (status === "disetujui") return "approved";
+  if (status === "ditolak") return "rejected";
+  if (status === "menunggu_verifikasi") return "pending";
+  return verifiedBadge ? "approved" : "pending";
+}
+
 export function mapConvexUserToVM(
   user: ConvexUserPublic,
   sellerProfile?: ConvexSellerProfile,
 ): UserVM {
   const interests = (user.buyerInterests ?? []).map(convexToFrontendCategory);
+  const sellerApprovalStatus = mapConvexSellerApprovalStatus(
+    sellerProfile?.verificationStatus,
+    sellerProfile?.verifiedBadge,
+    Boolean(sellerProfile),
+  );
   const sellerConfigured = Boolean(
-    user.role === "seller" && sellerProfile && sellerProfile.businessName,
+    user.role === "seller" &&
+      sellerProfile &&
+      sellerProfile.businessName &&
+      sellerApprovalStatus === "approved",
   );
   const buyerCompleted =
     user.role === "admin"
@@ -391,6 +415,8 @@ export function mapConvexUserToVM(
     profileCompleted: user.role === "seller" ? sellerConfigured : buyerCompleted,
     buyerProfileCompleted: buyerCompleted,
     sellerProfileCompleted: sellerConfigured,
+    sellerApprovalStatus,
+    sellerVerificationNote: sellerProfile?.verificationNote || undefined,
     status: user.status,
     buyerType: user.buyerType ?? "individu",
     businessName: sellerProfile?.businessName ?? user.businessName ?? undefined,

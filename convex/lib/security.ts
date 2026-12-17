@@ -448,15 +448,38 @@ export function requireVerifiedEmail(user: Doc<"users">): void {
   );
 }
 
+export function resolveSellerVerificationStatus(
+  profile: Doc<"sellerProfiles"> | null | undefined,
+): "none" | "menunggu_verifikasi" | "disetujui" | "ditolak" {
+  if (!profile) return "none";
+  if (profile.verificationStatus) return profile.verificationStatus;
+  return profile.verifiedBadge ? "disetujui" : "menunggu_verifikasi";
+}
+
 export async function requireVerifiedSeller(
   ctx: QueryCtx | MutationCtx,
   sessionToken: string | null | undefined,
 ): Promise<{ user: Doc<"users">; session: Doc<"sessions"> }> {
   const resolved = await requireRole(ctx, sessionToken, ["seller", "admin"]);
-  if (resolved.user.role === "seller" && !resolved.session.sellerVerifiedAt) {
-    throw new ConvexError(
-      "Verifikasi ulang kata sandi penjual diperlukan sebelum mengubah data toko atau listing.",
-    );
+  if (resolved.user.role === "seller") {
+    if (!resolved.session.sellerVerifiedAt) {
+      throw new ConvexError(
+        "Verifikasi ulang kata sandi penjual diperlukan sebelum mengubah data toko atau listing.",
+      );
+    }
+    const profile = await ctx.db
+      .query("sellerProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", resolved.user._id))
+      .unique();
+    if (
+      profile &&
+      (profile.verificationStatus === "menunggu_verifikasi" ||
+        profile.verificationStatus === "ditolak")
+    ) {
+      throw new ConvexError(
+        "Akun penjual Anda belum disetujui oleh admin. Tunggu hasil peninjauan admin terlebih dahulu.",
+      );
+    }
   }
   return resolved;
 }

@@ -7,6 +7,7 @@ import {
   orderStatus,
   saberCategory,
   saberListingStatus,
+  sellerVerificationStatus,
   userRole,
   userStatus,
 } from "./lib/validators";
@@ -22,6 +23,7 @@ import {
   cleanOptionalText,
   cleanRequiredText,
   requireRole,
+  resolveSellerVerificationStatus,
   sanitizeUserPublic,
 } from "./lib/security";
 
@@ -43,6 +45,7 @@ export const getDashboard = query({
       sellerUsers,
       buyerUsers,
       openReports,
+      pendingSellerProfiles,
     ] = await Promise.all([
       ctx.db
         .query("listings")
@@ -74,6 +77,12 @@ export const getDashboard = query({
         .query("reports")
         .withIndex("by_status", (q) => q.eq("status", "terbuka"))
         .take(200),
+      ctx.db
+        .query("sellerProfiles")
+        .withIndex("by_verificationStatus", (q) =>
+          q.eq("verificationStatus", "menunggu_verifikasi"),
+        )
+        .take(200),
     ]);
 
     const priorityQueue = pendingQueue.filter((l) => l.safetyDecision !== "lolos_awal");
@@ -101,6 +110,7 @@ export const getDashboard = query({
         buyerCount: buyerUsers.length,
         activeSellers: sellerUsers.filter((u) => u.status === "active").length,
         openReports: openReports.length,
+        pendingSellerApplications: pendingSellerProfiles.length,
       },
       impactPreview: {
         totalKgDiverted: Number(totalKgDiverted.toFixed(2)),
@@ -832,5 +842,186 @@ export const listAuditLogs = query({
       ...log,
       adminName: adminMap.get(log.adminId) ?? "Admin SABER",
     }));
+  },
+});
+
+export const listSellerApplications = query({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(sellerVerificationStatus),
+  },
+  handler: async (ctx, args) => {
+    await requireRole(ctx, args.sessionToken, ["admin"]);
+    const profiles = args.status
+      ? await ctx.db
+          .query("sellerProfiles")
+          .withIndex("by_verificationStatus", (q) =>
+            q.eq("verificationStatus", args.status!),
+          )
+          .order("desc")
+          .take(150)
+      : await ctx.db.query("sellerProfiles").order("desc").take(150);
+
+    const users = await Promise.all(
+      profiles.map((p) => ctx.db.get("users", p.userId)),
+    );
+
+    const rows = profiles
+      .map((profile, idx) => {
+        const user = users[idx];
+        if (!user) return null;
+        const effectiveStatus = resolveSellerVerificationStatus(profile);
+        if (args.status && effectiveStatus !== args.status) return null;
+        return {
+          profileId: profile._id,
+          userId: user._id,
+          user: sanitizeUserPublic(user),
+          businessName: profile.businessName,
+          businessType: profile.businessType,
+          picName: profile.picName,
+          province: profile.province,
+          city: profile.city,
+          pickupAddress: profile.pickupAddress,
+          operationalHours: profile.operationalHours,
+          description: profile.description ?? "",
+          verifiedBadge: profile.verifiedBadge,
+          verificationStatus:
+            effectiveStatus === "none" ? ("menunggu_verifikasi" as const) : effectiveStatus,
+          verificationNote: profile.verificationNote ?? null,
+          reviewedAt: profile.reviewedAt ?? null,
+          submittedAt: profile.updatedAt,
+          createdAt: profile.createdAt,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    return rows.sort((a, b) => {
+      const aPending = a.verificationStatus === "menunggu_verifikasi" ? 0 : 1;
+      const bPending = b.verificationStatus === "menunggu_verifikasi" ? 0 : 1;
+      if (aPending !== bPending) return aPending - bPending;
+      return b.submittedAt - a.submittedAt;
+    });
+  },
+});
+
+export const approveSellerApplication = mutation({
+  args: {
+    sessionToken: v.string(),
+    userId: v.id("users"),
+    reason: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireRole(ctx, args.sessionToken, ["admin"]);
+    const target = await ctx.db.get("users", args.userId);
+    if (!target) {
+      throw new ConvexError("Pengguna pendaftar penjual tidak ditemukan.");
+    }
+    if (target.role === "admin") {
+      throw new ConvexError("Akun admin tidak dapat diubah menjadi penjual.");
+    }
+    if (target.status !== "active") {
+      throw new ConvexError("Akun yang ditangguhkan tidak dapat disetujui sebagai penjual.");
+    }
+
+    const profile = await ctx.db
+      .query("sellerProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", target._id))
+      .unique();
+    if (!profile) {
+      throw new ConvexError("Pengguna ini belum mengajukan profil toko UMKM.");
+    }
+
+    const now = Date.now();
+    const note =
+      cleanOptionalText(args.reason, 400) ??
+      "Profil UMKM dan kelengkapan data penjual telah ditinjau dan disetujui admin.";
+
+    await ctx.db.patch("sellerProfiles", profile._id, {
+      verifiedBadge: true,
+      verificationStatus: "disetujui",
+      verificationNote: note,
+      reviewedBy: admin._id,
+      reviewedAt: now,
+      updatedAt: now,
+    });
+    await ctx.db.patch("users", target._id, {
+      role: "seller",
+      updatedAt: now,
+    });
+    await ctx.db.insert("adminLogs", {
+      adminId: admin._id,
+      targetType: "user",
+      targetId: target._id,
+      decision: "setujui_seller",
+      reason: note,
+      createdAt: now,
+    });
+
+    return {
+      userId: target._id,
+      verificationStatus: "disetujui" as const,
+      role: "seller" as const,
+    };
+  },
+});
+
+export const rejectSellerApplication = mutation({
+  args: {
+    sessionToken: v.string(),
+    userId: v.id("users"),
+    reason: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireRole(ctx, args.sessionToken, ["admin"]);
+    const reason = cleanRequiredText(args.reason, "Alasan penolakan pengajuan penjual", 400);
+    if (reason.length < 5) {
+      throw new ConvexError("Tuliskan alasan penolakan minimal 5 karakter.");
+    }
+
+    const target = await ctx.db.get("users", args.userId);
+    if (!target) {
+      throw new ConvexError("Pengguna pendaftar penjual tidak ditemukan.");
+    }
+    if (target.role === "admin") {
+      throw new ConvexError("Akun admin tidak dapat diproses di antrean penjual.");
+    }
+
+    const profile = await ctx.db
+      .query("sellerProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", target._id))
+      .unique();
+    if (!profile) {
+      throw new ConvexError("Pengguna ini belum memiliki pengajuan profil penjual.");
+    }
+
+    const now = Date.now();
+    await ctx.db.patch("sellerProfiles", profile._id, {
+      verifiedBadge: false,
+      verificationStatus: "ditolak",
+      verificationNote: reason,
+      reviewedBy: admin._id,
+      reviewedAt: now,
+      updatedAt: now,
+    });
+    if (target.role === "seller") {
+      await ctx.db.patch("users", target._id, {
+        role: "buyer",
+        updatedAt: now,
+      });
+    }
+    await ctx.db.insert("adminLogs", {
+      adminId: admin._id,
+      targetType: "user",
+      targetId: target._id,
+      decision: "tolak_seller",
+      reason,
+      createdAt: now,
+    });
+
+    return {
+      userId: target._id,
+      verificationStatus: "ditolak" as const,
+      role: "buyer" as const,
+    };
   },
 });

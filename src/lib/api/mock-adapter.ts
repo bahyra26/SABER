@@ -683,9 +683,15 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
             "Kata sandi tidak cocok dengan akun Pembeli yang sedang masuk.",
           );
         }
+        if (user.sellerApprovalStatus === "pending") {
+          throw new AppServiceError(
+            "CONFLICT",
+            "Pengajuan toko UMKM Anda sudah masuk dan sedang ditinjau oleh admin.",
+          );
+        }
         const updated: UserVM = {
           ...user,
-          role: "seller",
+          role: "buyer",
           name: user.name || input.picName.trim(),
           picName: input.picName.trim(),
           businessName: input.businessName.trim(),
@@ -699,13 +705,12 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           avatarUrl: input.avatarUrl ?? user.avatarUrl,
           profileCompleted: true,
           buyerProfileCompleted: true,
-          sellerProfileCompleted: true,
+          sellerProfileCompleted: false,
+          sellerApprovalStatus: "pending",
+          sellerVerificationNote: undefined,
         };
         store.users = store.users.map((u) => (u.id === user.id ? updated : u));
-        store.materials = store.materials.map((m) =>
-          m.sellerId === user.id ? { ...m, sellerName: updated.businessName || updated.name } : m,
-        );
-        store.sellerSessionVerifiedForUserId = updated.id;
+        store.sellerSessionVerifiedForUserId = null;
         commit();
         return updated;
       },
@@ -2120,6 +2125,9 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           sellerCount: store.users.filter((u) => u.role === "seller").length,
           buyerCount: store.users.filter((u) => u.role === "buyer").length,
           pendingCount: pending.length,
+          pendingSellerApplicationsCount: store.users.filter(
+            (u) => u.sellerApprovalStatus === "pending",
+          ).length,
           publishedCount: store.materials.filter((m) => isMaterialEligibleForPublic(m, ts)).length,
           rejectedCount: store.materials.filter((m) => m.status === "rejected").length,
           openReportsCount: store.reports.filter((r) => r.status === "open").length,
@@ -2446,6 +2454,99 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
           ? store.auditLogs.filter((log) => log.entityId === entityId)
           : store.auditLogs;
         return paginate(rows);
+      },
+      async listSellerApplications(statusFilter = "all") {
+        requireUser(["admin"]);
+        const ts = now();
+        const rows = store.users
+          .filter(
+            (u) =>
+              u.role !== "admin" &&
+              (u.sellerApprovalStatus === "pending" ||
+                u.sellerApprovalStatus === "approved" ||
+                u.sellerApprovalStatus === "rejected" ||
+                u.role === "seller"),
+          )
+          .map((u) => {
+            const status: "pending" | "approved" | "rejected" =
+              u.sellerApprovalStatus === "pending" ||
+              u.sellerApprovalStatus === "approved" ||
+              u.sellerApprovalStatus === "rejected"
+                ? u.sellerApprovalStatus
+                : "approved";
+            return {
+              userId: u.id,
+              userName: u.name,
+              userEmail: u.email,
+              emailVerified: Boolean(u.emailVerified ?? true),
+              userStatus: u.status,
+              userRole: u.role,
+              phone: u.phone ?? "",
+              address: u.address,
+              businessName: u.businessName ?? u.name,
+              businessType: u.businessType ?? "UMKM",
+              picName: u.picName ?? u.name,
+              province: "Jawa Timur",
+              city: u.city ?? "Surabaya",
+              pickupAddress: u.pickupLocation ?? u.address ?? "",
+              operationalHours: u.operationalHours ?? "Senin–Sabtu 08.00–16.00 WIB",
+              description: u.description,
+              status,
+              verificationNote: u.sellerVerificationNote,
+              submittedAt: ts,
+              reviewedAt: status === "pending" ? null : ts,
+            };
+          })
+          .filter((item) => (statusFilter === "all" ? true : item.status === statusFilter));
+        return paginate(rows);
+      },
+      async approveSellerApplication(userId, reason) {
+        const admin = requireUser(["admin"]);
+        const target = store.users.find((u) => u.id === userId);
+        if (!target || target.role === "admin") {
+          throw new AppServiceError("NOT_FOUND", "Pengajuan penjual tidak ditemukan.");
+        }
+        const note =
+          reason?.trim() || "Profil UMKM dan kelengkapan data penjual disetujui admin.";
+        const updated: UserVM = {
+          ...target,
+          role: "seller",
+          sellerProfileCompleted: true,
+          sellerApprovalStatus: "approved",
+          sellerVerificationNote: note,
+        };
+        store.users = store.users.map((u) => (u.id === userId ? updated : u));
+        addAudit(admin, "setujui_seller", "user", userId, note);
+        commit();
+        const page = await this.listSellerApplications("all");
+        const found = page.items.find((i) => i.userId === userId);
+        if (!found) throw new AppServiceError("NOT_FOUND", "Pengajuan penjual tidak ditemukan.");
+        return found;
+      },
+      async rejectSellerApplication(userId, reason) {
+        const admin = requireUser(["admin"]);
+        const trimmed = reason.trim();
+        if (trimmed.length < 5) {
+          throw new AppServiceError("VALIDATION", "Tuliskan alasan penolakan minimal 5 karakter.");
+        }
+        const target = store.users.find((u) => u.id === userId);
+        if (!target || target.role === "admin") {
+          throw new AppServiceError("NOT_FOUND", "Pengajuan penjual tidak ditemukan.");
+        }
+        const updated: UserVM = {
+          ...target,
+          role: "buyer",
+          sellerProfileCompleted: false,
+          sellerApprovalStatus: "rejected",
+          sellerVerificationNote: trimmed,
+        };
+        store.users = store.users.map((u) => (u.id === userId ? updated : u));
+        addAudit(admin, "tolak_seller", "user", userId, trimmed);
+        commit();
+        const page = await this.listSellerApplications("all");
+        const found = page.items.find((i) => i.userId === userId);
+        if (!found) throw new AppServiceError("NOT_FOUND", "Pengajuan penjual tidak ditemukan.");
+        return found;
       },
     },
   };

@@ -148,7 +148,13 @@ function SellerAccessForm({ user, isMock }: { user: UserVM; isMock: boolean }) {
   const alreadyConfiguredSeller =
     user.role === "seller" &&
     Boolean(user.sellerProfileCompleted ?? user.profileCompleted) &&
-    Boolean(user.businessName);
+    Boolean(user.businessName) &&
+    (user.sellerApprovalStatus ?? "approved") === "approved";
+
+  const isPendingApproval =
+    user.role !== "seller" && user.sellerApprovalStatus === "pending";
+  const isRejectedApproval =
+    user.role !== "seller" && user.sellerApprovalStatus === "rejected";
 
   const [email, setEmail] = useState(user.email);
   const [password, setPassword] = useState("");
@@ -199,7 +205,7 @@ function SellerAccessForm({ user, isMock }: { user: UserVM; isMock: boolean }) {
     setSubmitting(true);
     setError(null);
     try {
-      await api.auth.activateSeller({
+      const updated = await api.auth.activateSeller({
         email,
         password,
         businessName,
@@ -213,7 +219,11 @@ function SellerAccessForm({ user, isMock }: { user: UserVM; isMock: boolean }) {
         description,
         avatarUrl: user.avatarUrl,
       });
-      router.push("/seller/dashboard");
+      if (updated.role === "seller") {
+        router.push("/seller/dashboard");
+      } else {
+        setPassword("");
+      }
     } catch (err) {
       const normalized = err instanceof AppServiceError ? err : toServiceError(err);
       setError(normalized);
@@ -235,7 +245,9 @@ function SellerAccessForm({ user, isMock }: { user: UserVM; isMock: boolean }) {
             </Link>
             <div className="flex flex-wrap gap-1.5">
               <Badge tone="success">Akun Pembeli Terverifikasi</Badge>
-              {alreadyConfiguredSeller && <Badge tone="info">Toko Sudah Terdaftar</Badge>}
+              {alreadyConfiguredSeller && <Badge tone="info">Penjual Disetujui Admin</Badge>}
+              {isPendingApproval && <Badge tone="warning">Menunggu Tinjauan Admin</Badge>}
+              {isRejectedApproval && <Badge tone="danger">Perlu Perbaikan Data</Badge>}
               {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
             </div>
           </div>
@@ -243,12 +255,18 @@ function SellerAccessForm({ user, isMock }: { user: UserVM; isMock: boolean }) {
           <h1 className="text-2xl font-semibold tracking-tight">
             {alreadyConfiguredSeller
               ? "Verifikasi Login Ulang Penjual"
-              : "Verifikasi Akun & Daftar Toko Penjual"}
+              : isPendingApproval
+                ? "Pengajuan Penjual Sedang Ditinjau Admin"
+                : isRejectedApproval
+                  ? "Perbaiki & Ajukan Ulang Toko Penjual"
+                  : "Ajukan Verifikasi Akun Penjual (UMKM)"}
           </h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             {alreadyConfiguredSeller
-              ? "Akun Pembeli Anda sudah terdaftar sebagai Penjual UMKM. Silakan verifikasi ulang email dan kata sandi akun Pembeli untuk masuk ke mode Penjual."
-              : "Validasi ulang akun Pembeli Anda lalu lengkapi nama toko dan data UMKM untuk menjadi Penjual. Akun Anda tetap dapat digunakan untuk berbelanja sebagai Pembeli."}
+              ? "Akun Pembeli Anda sudah disetujui sebagai Penjual UMKM. Silakan verifikasi ulang email dan kata sandi akun Pembeli untuk masuk ke mode Penjual."
+              : isPendingApproval
+                ? "Data toko UMKM Anda sudah masuk ke antrean admin SABER untuk diperiksa kelengkapannya. Setelah disetujui, Anda dapat masuk ke Dashboard Penjual."
+                : "Validasi ulang akun Pembeli Anda lalu lengkapi data UMKM. Setiap pendaftar Penjual baru akan ditinjau dan disetujui terlebih dahulu oleh admin SABER."}
           </p>
         </div>
 
@@ -268,7 +286,82 @@ function SellerAccessForm({ user, isMock }: { user: UserVM; isMock: boolean }) {
           )}
         </div>
 
-        {alreadyConfiguredSeller ? (
+        {isRejectedApproval && user.sellerVerificationNote && (
+          <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
+            <p className="font-semibold">Alasan Penolakan Admin:</p>
+            <p className="mt-1">{user.sellerVerificationNote}</p>
+          </div>
+        )}
+
+        {!alreadyConfiguredSeller && !isPendingApproval && user.emailVerified === false && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <p className="font-semibold">Verifikasi email diperlukan sebelum mengajukan Penjual</p>
+            <p className="mt-1">
+              Selesaikan verifikasi OTP email Anda terlebih dahulu agar admin dapat memproses pengajuan toko UMKM.{" "}
+              <Link href="/verifikasi-email" className="font-semibold underline underline-offset-4">
+                Buka Verifikasi Email
+              </Link>
+            </p>
+          </div>
+        )}
+
+        {isPendingApproval ? (
+          <div className="space-y-4 rounded-xl border border-amber-300 bg-amber-50/40 p-5 text-sm dark:border-amber-800 dark:bg-amber-950/20">
+            <p className="font-semibold text-amber-900 dark:text-amber-200">
+              Ringkasan Data UMKM yang Sedang Ditinjau
+            </p>
+            <dl className="grid gap-3 text-xs sm:grid-cols-2">
+              <div>
+                <dt className="text-zinc-500">Nama UMKM</dt>
+                <dd className="font-medium text-foreground">{user.businessName || "-"}</dd>
+              </div>
+              <div>
+                <dt className="text-zinc-500">Jenis Usaha</dt>
+                <dd className="font-medium text-foreground">{user.businessType || "-"}</dd>
+              </div>
+              <div>
+                <dt className="text-zinc-500">Penanggung Jawab (PIC)</dt>
+                <dd className="font-medium text-foreground">{user.picName || user.name}</dd>
+              </div>
+              <div>
+                <dt className="text-zinc-500">Kontak / WhatsApp</dt>
+                <dd className="font-medium text-foreground">{user.phone || "-"}</dd>
+              </div>
+              <div>
+                <dt className="text-zinc-500">Kota Usaha</dt>
+                <dd className="font-medium text-foreground">{user.city || "-"}</dd>
+              </div>
+              <div>
+                <dt className="text-zinc-500">Jam Operasional</dt>
+                <dd className="font-medium text-foreground">{user.operationalHours || "-"}</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-zinc-500">Titik Pickup</dt>
+                <dd className="font-medium text-foreground">{user.pickupLocation || "-"}</dd>
+              </div>
+              {user.description && (
+                <div className="sm:col-span-2">
+                  <dt className="text-zinc-500">Deskripsi</dt>
+                  <dd className="font-medium text-foreground">{user.description}</dd>
+                </div>
+              )}
+            </dl>
+            <div className="flex flex-wrap gap-3 pt-2">
+              <Link
+                href="/buyer/marketplace"
+                className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+              >
+                Kembali ke Katalog Pembeli
+              </Link>
+              <Link
+                href="/buyer/notifications"
+                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+              >
+                Lihat Notifikasi
+              </Link>
+            </div>
+          </div>
+        ) : alreadyConfiguredSeller ? (
           <form onSubmit={handleReverifySeller} className="space-y-4">
             <fieldset className="space-y-4 rounded-lg border border-zinc-300 p-4 dark:border-zinc-700">
               <legend className="px-1 text-sm font-semibold">
@@ -523,7 +616,11 @@ function SellerAccessForm({ user, isMock }: { user: UserVM; isMock: boolean }) {
                 disabled={submitting}
                 className="min-h-11 rounded-lg bg-foreground px-5 py-2.5 text-sm font-medium text-background disabled:opacity-50"
               >
-                {submitting ? "Memverifikasi & mengaktifkan toko..." : "Verifikasi & Aktifkan Toko Penjual"}
+                {submitting
+                  ? "Mengirim pengajuan verifikasi..."
+                  : isRejectedApproval
+                    ? "Ajukan Ulang Verifikasi Penjual"
+                    : "Ajukan Verifikasi Penjual (Ditinjau Admin)"}
               </button>
               <Link
                 href="/buyer/marketplace"

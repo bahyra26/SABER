@@ -18,6 +18,7 @@ import {
   saberCategory,
   saberListingStatus,
   safetyDecision,
+  sellerVerificationStatus,
   upcyclingCache,
   userRole,
   userStatus,
@@ -148,12 +149,17 @@ export default defineSchema({
     operationalHours: v.string(),
     description: v.optional(v.string()),
     verifiedBadge: v.boolean(),
+    verificationStatus: v.optional(sellerVerificationStatus),
+    verificationNote: v.optional(v.string()),
+    reviewedBy: v.optional(v.id("users")),
+    reviewedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_user", ["userId"])
     .index("by_city", ["city"])
-    .index("by_province", ["province"]),
+    .index("by_province", ["province"])
+    .index("by_verificationStatus", ["verificationStatus"]),
 
   listings: defineTable({
     sellerId: v.id("users"),

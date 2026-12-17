@@ -917,8 +917,8 @@ test("buyer-first hierarchy: every seller is a buyer, buyer is not yet seller, a
     (err: unknown) => err instanceof AppServiceError && err.code === "UNAUTHENTICATED",
   );
 
-  // 4. Valid buyer re-login + store details upgrades buyer -> seller
-  const upgraded = await api.auth.activateSeller({
+  // 4. Valid buyer re-login + store details submits seller application for admin review (stays buyer until approved)
+  const applied = await api.auth.activateSeller({
     email: "nadia@contoh.id",
     password: "rahasia123",
     businessName: "Toko Perca Nadia",
@@ -929,9 +929,34 @@ test("buyer-first hierarchy: every seller is a buyer, buyer is not yet seller, a
     address: "Jl. Diponegoro No. 5, Surabaya",
     pickupLocation: "Pintu pagar hijau",
   });
+  assert.equal(applied.role, "buyer");
+  assert.equal(applied.sellerApprovalStatus, "pending");
+  assert.equal(applied.businessName, "Toko Perca Nadia");
+  assert.equal(applied.buyerProfileCompleted, true);
+  assert.equal(applied.sellerProfileCompleted, false);
+  assert.equal(store.sellerSessionVerifiedForUserId, null);
+
+  // Pending seller still cannot access seller dashboard before admin approves
+  await assert.rejects(
+    () => api.seller.getDashboard(),
+    (err: unknown) => err instanceof AppServiceError && err.code === "FORBIDDEN",
+  );
+
+  // Admin reviews & approves Nadia's seller application
+  await api.auth.signInAdmin("admin@saber.demo", "demo1234");
+  const pendingApps = await api.admin.listSellerApplications("pending");
+  assert.ok(pendingApps.items.some((a) => a.userId === applied.id && a.businessName === "Toko Perca Nadia"));
+  const approvedApp = await api.admin.approveSellerApplication(
+    applied.id,
+    "Profil UMKM lengkap dan alamat pickup valid.",
+  );
+  assert.equal(approvedApp.status, "approved");
+
+  // Nadia signs back in and verifies seller session -> now active seller
+  await api.auth.signIn("nadia@contoh.id", "rahasia123");
+  const upgraded = await api.auth.verifySellerSession("nadia@contoh.id", "rahasia123");
   assert.equal(upgraded.role, "seller");
-  assert.equal(upgraded.businessName, "Toko Perca Nadia");
-  assert.equal(upgraded.buyerProfileCompleted, true);
+  assert.equal(upgraded.sellerApprovalStatus, "approved");
   assert.equal(upgraded.sellerProfileCompleted, true);
   assert.equal(store.sellerSessionVerifiedForUserId, upgraded.id);
 

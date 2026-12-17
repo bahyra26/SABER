@@ -144,6 +144,9 @@ const ALLOWED_FUNCTIONS: Record<string, RouteEntry> = {
   "admin.getUserDetail": { kind: "query", ref: api.admin.getUserDetail, session: "required" },
   "admin.updateUserStatus": { kind: "mutation", ref: api.admin.updateUserStatus, session: "required" },
   "admin.listAuditLogs": { kind: "query", ref: api.admin.listAuditLogs, session: "required" },
+  "admin.listSellerApplications": { kind: "query", ref: api.admin.listSellerApplications, session: "required" },
+  "admin.approveSellerApplication": { kind: "mutation", ref: api.admin.approveSellerApplication, session: "required" },
+  "admin.rejectSellerApplication": { kind: "mutation", ref: api.admin.rejectSellerApplication, session: "required" },
 };
 
 function jsonError(message: string, status: number, headers?: HeadersInit) {

@@ -38,6 +38,7 @@ import {
   type PublicSellerVM,
   type ReportVM,
   type Role,
+  type SellerApplicationVM,
   type SellerDashboardVM,
   type TransactionVM,
   type UserVM,
@@ -74,6 +75,7 @@ import {
   mapConvexCartRowsToVM,
   mapConvexListingToMaterialVM,
   mapConvexOrderToVM,
+  mapConvexSellerApprovalStatus,
   mapConvexUserToVM,
   mapFrontendBlacklistToConvex,
   toConvexClientOnnxAnalysis,
@@ -248,7 +250,10 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             avatarUrl: input.avatarUrl,
           },
         );
-        writeSessionOnly(SELLER_VERIFIED_USER_KEY, res.user._id);
+        writeSessionOnly(
+          SELLER_VERIFIED_USER_KEY,
+          res.user.role === "seller" ? res.user._id : null,
+        );
         const mapped = mapConvexUserToVM(res.user, res.sellerProfile);
         notifyUser(mapped);
         return mapped;
@@ -258,7 +263,10 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           "auth.verifySellerCredentials",
           { email, password },
         );
-        writeSessionOnly(SELLER_VERIFIED_USER_KEY, res.user._id);
+        writeSessionOnly(
+          SELLER_VERIFIED_USER_KEY,
+          res.user.role === "seller" ? res.user._id : null,
+        );
         const mapped = mapConvexUserToVM(res.user, res.sellerProfile);
         notifyUser(mapped);
         return mapped;
@@ -1150,6 +1158,50 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             });
           }
 
+          if (me.sellerProfile) {
+            const approval = mapConvexSellerApprovalStatus(
+              me.sellerProfile.verificationStatus,
+              me.sellerProfile.verifiedBadge,
+              true,
+            );
+            if (approval === "pending") {
+              const id = `seller-app-pending-${me.sellerProfile._id}-${me.sellerProfile.updatedAt}`;
+              list.push({
+                id,
+                userId: me.user._id,
+                title: "Pengajuan Penjual Sedang Ditinjau Admin",
+                body: `Toko ${me.sellerProfile.businessName} sedang diperiksa kelengkapannya oleh admin SABER.`,
+                href: "/register/seller",
+                read: readIds.has(id),
+                createdAt: me.sellerProfile.updatedAt,
+              });
+            } else if (approval === "rejected") {
+              const id = `seller-app-rejected-${me.sellerProfile._id}-${me.sellerProfile.reviewedAt ?? me.sellerProfile.updatedAt}`;
+              list.push({
+                id,
+                userId: me.user._id,
+                title: "Pengajuan Penjual Perlu Diperbaiki",
+                body:
+                  me.sellerProfile.verificationNote ||
+                  "Pengajuan toko UMKM ditolak admin. Silakan perbaiki data toko lalu ajukan ulang.",
+                href: "/register/seller",
+                read: readIds.has(id),
+                createdAt: me.sellerProfile.reviewedAt ?? me.sellerProfile.updatedAt,
+              });
+            } else if (approval === "approved" && me.sellerProfile.reviewedAt) {
+              const id = `seller-app-approved-${me.sellerProfile._id}-${me.sellerProfile.reviewedAt}`;
+              list.push({
+                id,
+                userId: me.user._id,
+                title: "Akun Penjual Anda Telah Disetujui",
+                body: `Toko ${me.sellerProfile.businessName} telah disetujui admin. Verifikasi ulang password untuk masuk ke Dashboard Penjual.`,
+                href: "/register/seller",
+                read: readIds.has(id),
+                createdAt: me.sellerProfile.reviewedAt,
+              });
+            }
+          }
+
           if (me.user.role === "buyer" || me.user.role === "seller") {
             const buyerOrders = await invokeBackend<
               FunctionReturnType<typeof api.orders.listBuyerOrders>
@@ -1257,6 +1309,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           sellerCount: dash.counts.sellerCount ?? users.filter((u) => u.role === "seller").length,
           buyerCount: dash.counts.buyerCount ?? users.filter((u) => u.role === "buyer").length,
           pendingCount: dash.counts.pendingVerification,
+          pendingSellerApplicationsCount: dash.counts.pendingSellerApplications ?? 0,
           publishedCount: dash.counts.activeListings,
           rejectedCount: dash.counts.rejectedListings ?? 0,
           openReportsCount: dash.counts.openReports,
@@ -1471,6 +1524,77 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           createdAt: log.createdAt,
         }));
         return { items, nextCursor: null, total: items.length };
+      },
+      async listSellerApplications(
+        statusFilter?: "all" | "pending" | "approved" | "rejected",
+      ): Promise<Page<SellerApplicationVM>> {
+        const convexStatus =
+          statusFilter === "pending"
+            ? "menunggu_verifikasi"
+            : statusFilter === "approved"
+              ? "disetujui"
+              : statusFilter === "rejected"
+                ? "ditolak"
+                : undefined;
+        const rows = await invokeBackend<
+          FunctionReturnType<typeof api.admin.listSellerApplications>
+        >("admin.listSellerApplications", { status: convexStatus });
+        const items: SellerApplicationVM[] = rows.map((row) => ({
+          userId: row.userId,
+          userName: row.user.name,
+          userEmail: row.user.email,
+          emailVerified: row.user.emailVerified,
+          userStatus: row.user.status,
+          userRole: row.user.role,
+          phone: row.user.whatsapp,
+          address: row.user.address,
+          businessName: row.businessName,
+          businessType: row.businessType,
+          picName: row.picName,
+          province: row.province,
+          city: row.city,
+          pickupAddress: row.pickupAddress,
+          operationalHours: row.operationalHours,
+          description: row.description || undefined,
+          status:
+            row.verificationStatus === "disetujui"
+              ? "approved"
+              : row.verificationStatus === "ditolak"
+                ? "rejected"
+                : "pending",
+          verificationNote: row.verificationNote ?? undefined,
+          submittedAt: row.submittedAt,
+          reviewedAt: row.reviewedAt,
+        }));
+        return { items, nextCursor: null, total: items.length };
+      },
+      async approveSellerApplication(
+        userId: string,
+        reason?: string,
+      ): Promise<SellerApplicationVM> {
+        await invokeBackend("admin.approveSellerApplication", {
+          userId,
+          reason: reason?.trim() || undefined,
+        });
+        notifyChange();
+        const page = await this.listSellerApplications("all");
+        const found = page.items.find((item) => item.userId === userId);
+        if (!found) throw new AppServiceError("NOT_FOUND", "Pengajuan penjual tidak ditemukan.");
+        return found;
+      },
+      async rejectSellerApplication(
+        userId: string,
+        reason: string,
+      ): Promise<SellerApplicationVM> {
+        await invokeBackend("admin.rejectSellerApplication", {
+          userId,
+          reason: reason.trim(),
+        });
+        notifyChange();
+        const page = await this.listSellerApplications("all");
+        const found = page.items.find((item) => item.userId === userId);
+        if (!found) throw new AppServiceError("NOT_FOUND", "Pengajuan penjual tidak ditemukan.");
+        return found;
       },
     },
   };

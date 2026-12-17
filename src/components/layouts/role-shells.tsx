@@ -73,7 +73,8 @@ const sellerNavItems: NavItem[] = [
 
 const adminNavItems: NavItem[] = [
   { href: "/admin/dashboard", label: "Dashboard" },
-  { href: "/admin/verification", label: "Antrean Verifikasi" },
+  { href: "/admin/sellers", label: "Verifikasi Penjual" },
+  { href: "/admin/verification", label: "Verifikasi Material" },
   { href: "/admin/materials", label: "Kelola Listing" },
   { href: "/admin/users", label: "Pengguna" },
   { href: "/admin/orders", label: "Pantau Pesanan" },
@@ -110,20 +111,85 @@ function SellerShellContent({ children }: { children: ReactNode }) {
   }
 
   if (hydrated && sessionUser && sessionUser.role === "buyer") {
+    const appStatus = sessionUser.sellerApprovalStatus ?? "none";
+    if (appStatus === "pending") {
+      return (
+        <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
+          <section className="space-y-4 rounded-xl border border-amber-300 bg-amber-50/40 p-6 dark:border-amber-800 dark:bg-amber-950/20">
+            <Badge tone="warning">Menunggu Persetujuan Admin</Badge>
+            <h1 className="text-xl font-semibold">
+              Pengajuan Penjual sedang ditinjau oleh Admin SABER
+            </h1>
+            <p className="text-sm text-zinc-700 dark:text-zinc-300">
+              Data UMKM <strong>{sessionUser.businessName || "Anda"}</strong> ({sessionUser.email})
+              sudah kami terima dan sedang diperiksa kelengkapannya oleh admin. Area Penjual akan
+              terbuka otomatis setelah admin menyetujui pengajuan Anda.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href="/register/seller"
+                className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+              >
+                Lihat Status Pengajuan
+              </Link>
+              <Link
+                href="/buyer/marketplace"
+                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+              >
+                Kembali ke Area Pembeli
+              </Link>
+            </div>
+          </section>
+        </main>
+      );
+    }
+
+    if (appStatus === "rejected") {
+      return (
+        <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
+          <section className="space-y-4 rounded-xl border border-red-300 bg-red-50/40 p-6 dark:border-red-800 dark:bg-red-950/20">
+            <Badge tone="danger">Pengajuan Penjual Ditolak</Badge>
+            <h1 className="text-xl font-semibold">
+              Pengajuan toko UMKM perlu diperbaiki sebelum disetujui
+            </h1>
+            {sessionUser.sellerVerificationNote && (
+              <p className="rounded-lg border border-red-200 bg-background p-3 text-sm text-red-900 dark:border-red-900 dark:text-red-200">
+                <strong>Catatan Admin:</strong> {sessionUser.sellerVerificationNote}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href="/register/seller"
+                className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+              >
+                Perbaiki &amp; Ajukan Ulang
+              </Link>
+              <Link
+                href="/buyer/marketplace"
+                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+              >
+                Kembali ke Area Pembeli
+              </Link>
+            </div>
+          </section>
+        </main>
+      );
+    }
+
     return (
       <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
         <section className="space-y-4 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
-          <Badge tone="warning">Perlu Aktivasi Toko Penjual</Badge>
+          <Badge tone="warning">Perlu Verifikasi Toko Penjual</Badge>
           <h1 className="text-xl font-semibold">Akun Pembeli belum terdaftar sebagai Penjual</h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Anda saat ini masuk sebagai Pembeli ({sessionUser.email}). Untuk mengakses area Penjual, silakan lakukan verifikasi ulang akun Pembeli dan lengkapi nama toko serta data UMKM Anda.
+            Anda saat ini masuk sebagai Pembeli ({sessionUser.email}). Untuk mengakses area Penjual, silakan lengkapi data UMKM Anda dan ajukan verifikasi untuk ditinjau oleh admin SABER.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link
               href="/register/seller"
               className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
             >
-              Verifikasi & Daftar Toko Penjual
+              Ajukan Verifikasi Penjual
             </Link>
             <Link
               href="/buyer/marketplace"

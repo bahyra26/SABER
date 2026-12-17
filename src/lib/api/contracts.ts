@@ -39,6 +39,7 @@ import type {
   ReportVM,
   RevisedBlacklistChecklist,
   Role,
+  SellerApplicationVM,
   SellerDashboardVM,
   TransactionVM,
   UserVM,
@@ -330,5 +331,10 @@ export interface AppApi {
     resolveReport(reportId: string, status: "resolved" | "dismissed", resolutionNote: string): Promise<ReportVM>;
     getPolicies(): Promise<PolicyStatusVM>;
     listAuditLogs(entityId?: string): Promise<Page<AuditLogVM>>;
+    listSellerApplications(
+      statusFilter?: "all" | "pending" | "approved" | "rejected",
+    ): Promise<Page<SellerApplicationVM>>;
+    approveSellerApplication(userId: string, reason?: string): Promise<SellerApplicationVM>;
+    rejectSellerApplication(userId: string, reason: string): Promise<SellerApplicationVM>;
   };
 }

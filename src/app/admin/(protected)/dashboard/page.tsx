@@ -61,10 +61,20 @@ export default function AdminDashboardPage() {
         actions={
           <>
             <Link
+              href="/admin/sellers"
+              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+            >
+              Verifikasi Penjual
+              {typeof data?.pendingSellerApplicationsCount === "number" &&
+              data.pendingSellerApplicationsCount > 0
+                ? ` (${data.pendingSellerApplicationsCount})`
+                : ""}
+            </Link>
+            <Link
               href="/admin/verification"
               className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
             >
-              Lihat Antrean
+              Verifikasi Material
             </Link>
             <Link
               href="/admin/materials"
@@ -95,10 +105,14 @@ export default function AdminDashboardPage() {
             completedOrdersHref="/admin/orders?status=completed"
           />
 
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Stat label="Total Penjual" value={String(data.sellerCount)} />
+          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat
+              label="Penjual Menunggu Approval"
+              value={String(data.pendingSellerApplicationsCount ?? 0)}
+            />
+            <Stat label="Material Menunggu Verifikasi" value={String(data.pendingCount)} />
+            <Stat label="Total Penjual Aktif" value={String(data.sellerCount)} />
             <Stat label="Total Pembeli" value={String(data.buyerCount)} />
-            <Stat label="Menunggu Verifikasi" value={String(data.pendingCount)} />
             <Stat label="Listing Tayang" value={String(data.publishedCount)} />
             <Stat label="Listing Ditolak" value={String(data.rejectedCount)} />
             <Stat label="Laporan Terbuka" value={String(data.openReportsCount)} />

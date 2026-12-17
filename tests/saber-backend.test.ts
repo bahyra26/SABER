@@ -37,8 +37,14 @@ import {
 import { analyzeMaterial, generateUpcycling, type AnalyzeMaterialOutput, type GenerateUpcyclingOutput } from "../convex/ai";
 import { saveDraft, createAndSubmit, updateMine } from "../convex/listings";
 import { resolveUserAndRateLimit, saveAiResultOnListing } from "../convex/aiInternal";
-import { approveMaterial, saveReviewNotes, updateUserStatus } from "../convex/admin";
-import { login, loginDemo, requestPasswordReset, verifyEmailByCode } from "../convex/auth";
+import {
+  approveMaterial,
+  approveSellerApplication,
+  rejectSellerApplication,
+  saveReviewNotes,
+  updateUserStatus,
+} from "../convex/admin";
+import { activateSeller, login, loginDemo, requestPasswordReset, verifyEmailByCode } from "../convex/auth";
 import { generateUploadUrl } from "../convex/files";
 import { getCorsHeaders, handleError, readJsonBody } from "../convex/http";
 import { expireOverdueListings } from "../convex/maintenance";
@@ -1607,4 +1613,166 @@ test("Server-synced notificationReads deduplicates keys and purgeDemoData preser
   assert.equal(purgeRes.deletedListings, 1);
   assert.equal(purgeRes.deletedOrders, 1);
   assert.deepEqual(deletedIds.sort(), ["l-sim", "o-sim", "u-demo"]);
+});
+
+test("Seller onboarding requires admin approval: activateSeller stays buyer/menunggu_verifikasi until admin approves or rejects", async () => {
+  const activateHandler = (activateSeller as unknown as {
+    _handler: (ctx: MutationCtx, args: Record<string, unknown>) => Promise<{ pendingAdminApproval: boolean; user: { role: string }; sellerProfile: { verificationStatus?: string } }>;
+  })._handler;
+  const approveSellerHandler = (approveSellerApplication as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; userId: string; reason?: string }) => Promise<{ role: string; verificationStatus: string }>;
+  })._handler;
+  const rejectSellerHandler = (rejectSellerApplication as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; userId: string; reason: string }) => Promise<{ role: string; verificationStatus: string }>;
+  })._handler;
+
+  const passwordHash = await hashPassword("RahasiaSeller123!");
+  let storedUser: Record<string, unknown> = {
+    _id: "buyer-applicant",
+    name: "Budi UMKM",
+    email: "budi@umkm.id",
+    passwordHash,
+    role: "buyer",
+    status: "active",
+    province: "Jawa Timur",
+    city: "Surabaya",
+    whatsapp: "081234567890",
+    emailVerified: true,
+    onboarded: true,
+    createdAt: Date.now(),
+  };
+  let storedProfile: Record<string, unknown> | null = null;
+  const auditLogs: Record<string, unknown>[] = [];
+
+  const sellerFlowCtx = {
+    db: {
+      query: (table: string) => ({
+        withIndex: () => ({
+          unique: async () => {
+            if (table === "sessions") {
+              return { _id: "sess-1", userId: "buyer-applicant", expiresAt: Date.now() + 60_000 };
+            }
+            if (table === "sellerProfiles") return storedProfile;
+            return null;
+          },
+        }),
+      }),
+      get: async (table: string, id: string) => {
+        if (table === "users") {
+          return id === "admin-1"
+            ? { _id: "admin-1", role: "admin", status: "active", name: "Admin" }
+            : storedUser;
+        }
+        return null;
+      },
+      insert: async (table: string, doc: Record<string, unknown>) => {
+        if (table === "sellerProfiles") {
+          storedProfile = { _id: "sp-1", ...doc };
+          return "sp-1";
+        }
+        if (table === "adminLogs") {
+          auditLogs.push(doc);
+          return "log-1";
+        }
+        return "rl-1";
+      },
+      patch: async (table: string, _id: string, data: Record<string, unknown>) => {
+        if (table === "users") storedUser = { ...storedUser, ...data };
+        if (table === "sellerProfiles" && storedProfile) {
+          storedProfile = { ...storedProfile, ...data };
+        }
+      },
+    },
+  } as unknown as MutationCtx;
+
+  // 1. Buyer submits seller application -> stays role "buyer" with status "menunggu_verifikasi"
+  const applied = await activateHandler(sellerFlowCtx, {
+    sessionToken: "tok-buyer-1234567890",
+    email: "budi@umkm.id",
+    password: "RahasiaSeller123!",
+    businessName: "Konveksi Budi",
+    businessType: "Konveksi",
+    picName: "Budi UMKM",
+    whatsapp: "081234567890",
+    province: "Jawa Timur",
+    city: "Surabaya",
+    address: "Jl. Ahmad Yani No. 10",
+    pickupAddress: "Gudang Belakang No. 10",
+  });
+  assert.equal(applied.pendingAdminApproval, true);
+  assert.equal(applied.user.role, "buyer");
+  assert.equal(applied.sellerProfile?.verificationStatus, "menunggu_verifikasi");
+
+  // 2. Duplicate submission while pending is rejected
+  await assert.rejects(
+    () =>
+      activateHandler(sellerFlowCtx, {
+        sessionToken: "tok-buyer-1234567890",
+        email: "budi@umkm.id",
+        password: "RahasiaSeller123!",
+        businessName: "Konveksi Budi",
+        businessType: "Konveksi",
+        picName: "Budi UMKM",
+        whatsapp: "081234567890",
+        province: "Jawa Timur",
+        city: "Surabaya",
+        address: "Jl. Ahmad Yani No. 10",
+        pickupAddress: "Gudang Belakang No. 10",
+      }),
+    /sedang ditinjau oleh admin/i,
+  );
+
+  // 3. Admin rejects with reason -> status becomes "ditolak", role stays "buyer"
+  const adminCtx = {
+    db: {
+      ...sellerFlowCtx.db,
+      query: (table: string) => ({
+        withIndex: () => ({
+          unique: async () =>
+            table === "sessions"
+              ? { _id: "sess-admin", userId: "admin-1", expiresAt: Date.now() + 60_000 }
+              : storedProfile,
+        }),
+      }),
+    },
+  } as unknown as MutationCtx;
+
+  const rejected = await rejectSellerHandler(adminCtx, {
+    sessionToken: "tok-admin-1234567890",
+    userId: "buyer-applicant",
+    reason: "Alamat titik pickup belum spesifik.",
+  });
+  assert.equal(rejected.verificationStatus, "ditolak");
+  assert.equal(rejected.role, "buyer");
+
+  // 4. Buyer fixes & re-submits -> back to "menunggu_verifikasi"
+  const reapplied = await activateHandler(sellerFlowCtx, {
+    sessionToken: "tok-buyer-1234567890",
+    email: "budi@umkm.id",
+    password: "RahasiaSeller123!",
+    businessName: "Konveksi Budi",
+    businessType: "Konveksi",
+    picName: "Budi UMKM",
+    whatsapp: "081234567890",
+    province: "Jawa Timur",
+    city: "Surabaya",
+    address: "Jl. Ahmad Yani No. 10, Gayungan",
+    pickupAddress: "Pintu Gerbang Hijau Blok B2",
+  });
+  assert.equal(reapplied.sellerProfile?.verificationStatus, "menunggu_verifikasi");
+
+  // 5. Admin approves -> upgrades user to role "seller" + verifiedBadge true + audit log recorded
+  const approved = await approveSellerHandler(adminCtx, {
+    sessionToken: "tok-admin-1234567890",
+    userId: "buyer-applicant",
+    reason: "Data UMKM lengkap dan valid.",
+  });
+  assert.equal(approved.verificationStatus, "disetujui");
+  assert.equal(approved.role, "seller");
+  assert.equal(storedUser.role, "seller");
+  const finalProfile = storedProfile as Record<string, unknown> | null;
+  assert.equal(finalProfile?.verifiedBadge, true);
+  assert.equal(auditLogs.length, 2);
+  assert.equal(auditLogs[0].decision, "tolak_seller");
+  assert.equal(auditLogs[1].decision, "setujui_seller");
 });

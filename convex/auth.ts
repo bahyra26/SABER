@@ -19,6 +19,8 @@ import {
   isDemoOtpPreviewEnabled,
   normalizeEmail,
   requireAuth,
+  requireVerifiedEmail,
+  resolveSellerVerificationStatus,
   resolveSession,
   sanitizeAvatarUrl,
   sanitizeUserPublic,
@@ -488,7 +490,7 @@ export const login = mutation({
     });
 
     const sellerProfile =
-      user.role === "seller"
+      user.role !== "admin"
         ? await ctx.db
             .query("sellerProfiles")
             .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -540,7 +542,7 @@ export const loginDemo = mutation({
     });
 
     const sellerProfile =
-      user.role === "seller"
+      user.role !== "admin"
         ? await ctx.db
             .query("sellerProfiles")
             .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -579,7 +581,7 @@ export const me = query({
     if (!resolved) return null;
 
     const sellerProfile =
-      resolved.user.role === "seller"
+      resolved.user.role !== "admin"
         ? await ctx.db
             .query("sellerProfiles")
             .withIndex("by_user", (q) => q.eq("userId", resolved.user._id))
@@ -746,15 +748,16 @@ export const activateSeller = mutation({
     avatarUrl: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const { user, session } = await requireAuth(ctx, args.sessionToken);
+    const { user } = await requireAuth(ctx, args.sessionToken);
     if (user.role === "admin") {
       throw new ConvexError("Akun admin tidak dapat diaktifkan sebagai penjual.");
     }
+    requireVerifiedEmail(user);
     await enforceRateLimit(ctx, {
       key: `auth:activateSeller:user:${user._id}`,
       windowMs: 15 * 60 * 1000,
       maxAttempts: 8,
-      message: "Terlalu banyak percobaan aktivasi penjual. Coba lagi beberapa menit lagi.",
+      message: "Terlalu banyak percobaan pengajuan penjual. Coba lagi beberapa menit lagi.",
     });
     const email = normalizeEmail(args.email);
     if (email !== user.email) {
@@ -778,8 +781,23 @@ export const activateSeller = mutation({
       cleanOptionalText(args.operationalHours, 120) ?? "Senin-Sabtu, 08.00-17.00 WIB";
     const description = cleanOptionalText(args.description, 500);
 
+    const existingProfile = await ctx.db
+      .query("sellerProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
+    const existingApproval = resolveSellerVerificationStatus(existingProfile);
+    const alreadyApprovedSeller =
+      user.role === "seller" && existingApproval === "disetujui";
+
+    if (existingApproval === "menunggu_verifikasi") {
+      throw new ConvexError(
+        "Pengajuan toko UMKM Anda sudah masuk dan sedang ditinjau oleh admin. Harap tunggu hasil verifikasi.",
+      );
+    }
+
     await ctx.db.patch("users", user._id, {
-      role: "seller",
+      // Keep role as "buyer" until an admin explicitly approves the seller application
+      ...(alreadyApprovedSeller ? {} : { role: "buyer" as const }),
       province,
       city,
       whatsapp,
@@ -791,14 +809,6 @@ export const activateSeller = mutation({
       onboarded: true,
       updatedAt: now,
     });
-    await ctx.db.patch("sessions", session._id, {
-      sellerVerifiedAt: now,
-    });
-
-    const existingProfile = await ctx.db
-      .query("sellerProfiles")
-      .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .unique();
 
     if (existingProfile) {
       await ctx.db.patch("sellerProfiles", existingProfile._id, {
@@ -810,6 +820,15 @@ export const activateSeller = mutation({
         pickupAddress,
         operationalHours,
         description,
+        ...(alreadyApprovedSeller
+          ? {}
+          : {
+              verifiedBadge: false,
+              verificationStatus: "menunggu_verifikasi" as const,
+              verificationNote: undefined,
+              reviewedBy: undefined,
+              reviewedAt: undefined,
+            }),
         updatedAt: now,
       });
     } else {
@@ -824,6 +843,7 @@ export const activateSeller = mutation({
         operationalHours,
         description,
         verifiedBadge: false,
+        verificationStatus: "menunggu_verifikasi",
         createdAt: now,
         updatedAt: now,
       });
@@ -838,6 +858,7 @@ export const activateSeller = mutation({
     return {
       user: sanitizeUserPublic(updatedUser),
       sellerProfile,
+      pendingAdminApproval: !alreadyApprovedSeller,
     };
   },
 });
@@ -850,8 +871,29 @@ export const verifySellerCredentials = mutation({
   },
   handler: async (ctx, args) => {
     const { user, session } = await requireAuth(ctx, args.sessionToken);
+    const sellerProfile = await ctx.db
+      .query("sellerProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
+    const approvalStatus = resolveSellerVerificationStatus(sellerProfile);
+
     if (user.role !== "seller") {
+      if (approvalStatus === "menunggu_verifikasi") {
+        throw new ConvexError(
+          "Pengajuan toko UMKM Anda masih menunggu tinjauan dan persetujuan admin.",
+        );
+      }
+      if (approvalStatus === "ditolak") {
+        throw new ConvexError(
+          "Pengajuan toko UMKM Anda ditolak oleh admin. Perbaiki data toko dan ajukan ulang.",
+        );
+      }
       throw new ConvexError("Akun Anda belum terdaftar sebagai penjual.");
+    }
+    if (approvalStatus === "menunggu_verifikasi" || approvalStatus === "ditolak") {
+      throw new ConvexError(
+        "Akun penjual Anda belum disetujui oleh admin. Tunggu hasil verifikasi admin.",
+      );
     }
     await enforceRateLimit(ctx, {
       key: `auth:verifySeller:user:${user._id}`,
@@ -870,10 +912,6 @@ export const verifySellerCredentials = mutation({
     await ctx.db.patch("sessions", session._id, {
       sellerVerifiedAt: Date.now(),
     });
-    const sellerProfile = await ctx.db
-      .query("sellerProfiles")
-      .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .unique();
     return {
       verified: true,
       user: sanitizeUserPublic(user),
