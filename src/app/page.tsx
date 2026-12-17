@@ -5,6 +5,7 @@ import { Suspense, type CSSProperties } from "react";
 import { HomeHeader } from "@/components/home/home-header";
 import { HomeMotion } from "@/components/home/home-motion";
 import { HomeSessionBar } from "@/components/home/home-session-bar";
+import { SaberBrand } from "@/components/shared/saber-brand";
 
 function delayStyle(
   variable: "--enter-delay" | "--reveal-delay",
@@ -564,7 +565,7 @@ export default function HomePage() {
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-12 sm:gap-[58px]">
           <div className="flex flex-col justify-between gap-10 lg:flex-row lg:items-start lg:gap-14">
             <div className="flex max-w-[390px] flex-col gap-[18px]">
-              <p className="text-3xl font-bold leading-none sm:text-[42px]">SABER</p>
+              <SaberBrand variant="white" size="lg" wordmarkClassName="font-bold" />
               <p className="text-base font-medium leading-relaxed text-white/95 sm:text-xl lg:text-[22px]">
                 Marketplace bahan sisa produksi UMKM. Kami mempertemukan penjual dan pembeli material agar bahan yang masih layak punya nilai baru.
               </p>
@@ -585,6 +586,9 @@ export default function HomePage() {
                   </a>
                   <Link href="/buyer/marketplace" className="inline-flex min-h-11 items-center hover:underline">
                     Produk
+                  </Link>
+                  <Link href="/upcycling" className="inline-flex min-h-11 items-center hover:underline">
+                    AI Upcycling
                   </Link>
                 </div>
               </nav>

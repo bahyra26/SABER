@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
@@ -9,7 +10,6 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
-  PageHeader,
 } from "@/components/shared/ui-states";
 import {
   type ConsultationRequest,
@@ -33,7 +33,7 @@ import { useApp } from "@/providers/app-provider";
 import { toServiceError, type MaterialVM, type PublicSellerVM, type ServiceError } from "@/types/domain";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
+  "min-h-11 w-full rounded-[11px] border border-[#c9c7bf]/60 bg-[#fbf7e8]/60 px-3.5 py-2 text-sm text-[#24231d] placeholder:text-[#89877f] focus:border-[#807d4a] focus:bg-[#fbf7e8] focus:outline-none";
 
 const commonTools = [
   "gunting kain",
@@ -293,70 +293,113 @@ function BuyerUpcyclingContent() {
     setSellMax("22000");
   }
 
-  if (loading) return <LoadingState message="Memuat mesin rekomendasi upcycling…" />;
-  if (error && !material) return <ErrorState error={error} onRetry={() => void loadInitial()} />;
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-8 lg:px-20">
+        <LoadingState message="Memuat mesin rekomendasi upcycling..." />
+      </div>
+    );
+  }
+  if (error && !material) {
+    return (
+      <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-8 lg:px-20">
+        <ErrorState error={error} onRetry={() => void loadInitial()} />
+      </div>
+    );
+  }
   if (!material) {
     return (
-      <EmptyState
-        title="Material tidak ditemukan"
-        description="Material tidak tersedia untuk evaluasi upcycling."
-        actionLabel="Kembali ke Marketplace"
-        actionHref="/buyer/marketplace"
-      />
+      <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-8 lg:px-20">
+        <EmptyState
+          title="Material tidak ditemukan"
+          description="Material tidak tersedia untuk evaluasi upcycling."
+          actionLabel="Kembali ke Marketplace"
+          actionHref="/buyer/marketplace"
+        />
+      </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={`AI Upcycling: ${material.name}`}
-        description={`${categoryLabels[material.category]} · ${material.quantity} ${material.unit} · ${formatIdr(material.pricePerUnit)}/${material.unit} · Diskusi ide usaha & analisis olahan bahan`}
-        backHref={`/buyer/marketplace/${material.id}`}
-        backLabel="Kembali ke Detail Material"
-        actions={
+    <div
+      className="min-h-full flex-1 font-[family-name:var(--font-montserrat)] text-[#24231d]"
+      style={{
+        backgroundImage:
+          "linear-gradient(90deg, rgba(251, 247, 232, 0.44) 0%, rgba(251, 247, 232, 0.44) 100%), linear-gradient(90deg, rgb(255, 255, 255) 0%, rgb(255, 255, 255) 100%)",
+      }}
+    >
+      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-7 px-4 pt-6 pb-16 sm:px-8 sm:pt-10 lg:px-20 lg:pb-20">
+        {/* Figma 218:144 Dark Rounded Banner Header */}
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-[28px] bg-[#24231d] px-6 py-6 sm:px-9 sm:py-[29px]">
+          <div className="flex items-start gap-4 sm:gap-[22px]">
+            <Link
+              href={`/buyer/marketplace/${material.id}`}
+              aria-label="Kembali ke Detail Material"
+              className="mt-1 inline-flex size-[46px] shrink-0 items-center justify-center rounded-full bg-[#ebd67b] transition-[background-color,transform] duration-150 hover:bg-[#f2e5ae] active:scale-[0.97]"
+            >
+              <Image
+                src="/images/upcycling/icon-arrow-left.svg"
+                alt=""
+                width={24}
+                height={24}
+                unoptimized
+                className="size-6 shrink-0"
+              />
+            </Link>
+            <div className="flex flex-col gap-1.5">
+              <h1 className="text-2xl font-semibold leading-tight tracking-[-0.03em] text-[#fbf7e8] sm:text-4xl lg:text-[46px]">
+                AI Upcycling: {material.name}
+              </h1>
+              <p className="text-sm font-medium text-[#fbf7e8]/82 sm:text-base lg:text-[18px]">
+                {categoryLabels[material.category]} · {material.quantity} {material.unit} ·{" "}
+                {formatIdr(material.pricePerUnit)}/{material.unit}
+              </p>
+            </div>
+          </div>
+
           <Link
             href={`/buyer/marketplace/${material.id}`}
-            className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90"
+            className="inline-flex min-h-11 items-center justify-center self-center rounded-[13px] bg-[#ebd67b] px-5 py-2.5 text-sm font-semibold text-[#24231d] transition-colors hover:bg-[#f2e5ae]"
           >
-            Lihat Detail & Beli
+            Lihat Detail &amp; Beli
           </Link>
-        }
-      />
+        </header>
 
-      {error && <ErrorState error={error} />}
+        {error && <ErrorState error={error} />}
 
-      <div
-        role="tablist"
-        aria-label="Mode AI Upcycling"
-        className="flex flex-wrap gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-800"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeView === "chat"}
-          onClick={() => setActiveView("chat")}
-          className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-medium ${
-            activeView === "chat"
-              ? "border-foreground bg-foreground text-background"
-              : "border-zinc-500 text-foreground hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
-          }`}
+        {/* Figma 218:249 Pill Tab Bar */}
+        <div
+          role="tablist"
+          aria-label="Mode AI Upcycling"
+          className="inline-flex w-fit flex-wrap items-center gap-1 rounded-full bg-[#e9e8d9] p-[5px]"
         >
-          Diskusi AI (Chatbot)
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeView === "tools"}
-          onClick={() => setActiveView("tools")}
-          className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-medium ${
-            activeView === "tools"
-              ? "border-foreground bg-foreground text-background"
-              : "border-zinc-500 text-foreground hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
-          }`}
-        >
-          Rekomendasi Cepat & Simulasi Ekonomi
-        </button>
-      </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "chat"}
+            onClick={() => setActiveView("chat")}
+            className={`min-h-11 rounded-full px-5 py-2 text-sm sm:text-base transition-colors ${
+              activeView === "chat"
+                ? "border border-[#807d4a] bg-white font-semibold text-[#24231d]"
+                : "font-medium text-[#514f48] hover:text-[#24231d]"
+            }`}
+          >
+            Diskusi AI (Chatbot)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "tools"}
+            onClick={() => setActiveView("tools")}
+            className={`min-h-11 rounded-full px-5 py-2 text-sm sm:text-base transition-colors ${
+              activeView === "tools"
+                ? "border border-[#807d4a] bg-white font-semibold text-[#24231d]"
+                : "font-medium text-[#514f48] hover:text-[#24231d]"
+            }`}
+          >
+            Rekomendasi Cepat &amp; Simulasi Ekonomi
+          </button>
+        </div>
 
       {activeView === "chat" ? (
         <UpcyclingChatbot
@@ -379,14 +422,16 @@ function BuyerUpcyclingContent() {
       {/* Preferences Form */}
       <form
         onSubmit={handleGenerate}
-        className="space-y-4 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700"
+        className="space-y-4 rounded-[26px] border border-[#c9c7bf]/60 bg-white p-5 text-sm sm:p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Preferensi & Keterbatasan Pembeli (Opsional)</h2>
+          <h2 className="text-lg font-semibold text-[#24231d]">
+            Preferensi &amp; Keterbatasan Pembeli (Opsional)
+          </h2>
           <button
             type="button"
             onClick={handleResetPrefs}
-            className="rounded-lg border border-zinc-400 px-3 py-1 text-xs font-medium"
+            className="min-h-10 rounded-full border border-[#807d4a] px-4 py-1.5 text-xs font-semibold text-[#24231d] hover:bg-[#e9e8d9]"
           >
             Reset Preferensi
           </button>
@@ -458,10 +503,10 @@ function BuyerUpcyclingContent() {
               return (
                 <label
                   key={tool}
-                  className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
+                  className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                     checked
-                      ? "border-foreground bg-foreground text-background"
-                      : "border-zinc-400"
+                      ? "border-[#807d4a] bg-[#807d4a] text-white"
+                      : "border-[#c9c7bf] bg-[#fbf7e8] text-[#24231d] hover:border-[#807d4a]"
                   }`}
                 >
                   <input
@@ -524,15 +569,15 @@ function BuyerUpcyclingContent() {
         <button
           type="submit"
           disabled={running}
-          className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center rounded-[13px] bg-[#ebd67b] px-5 py-2.5 text-sm font-semibold text-[#24231d] transition-colors hover:bg-[#e2c95e] disabled:opacity-50"
         >
-          {running ? "Menganalisis…" : "Generate Rekomendasi"}
+          {running ? "Menganalisis..." : "Generate Rekomendasi"}
         </button>
       </form>
 
       {/* Recommendations Output */}
       {result && (
-        <section className="space-y-4 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
+        <section className="space-y-4 rounded-[26px] border border-[#807d4a] bg-[#e9e8d9]/75 p-5 text-sm sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">Hasil Rekomendasi Upcycling</h2>
             <div className="flex flex-wrap gap-2">
@@ -593,7 +638,7 @@ function BuyerUpcyclingContent() {
                 <details
                   key={rec.id}
                   open={rec.eligibility === "eligible"}
-                  className="rounded-lg border border-zinc-300 p-4 dark:border-zinc-700"
+                  className="rounded-[20px] border border-[#c9c7bf]/60 bg-white p-4"
                 >
                   <summary className="cursor-pointer list-none">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -696,9 +741,9 @@ function BuyerUpcyclingContent() {
       )}
 
       {/* Structured Consultation */}
-      <section className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
-        <h2 className="text-base font-semibold">Konsultasi Terstruktur</h2>
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+      <section className="space-y-3 rounded-[26px] border border-[#c9c7bf]/60 bg-white p-5 text-sm sm:p-6">
+        <h2 className="text-lg font-semibold text-[#24231d]">Konsultasi Terstruktur</h2>
+        <p className="text-xs text-[#514f48]">
           Pilih topik terstruktur untuk menanyakan kelayakan, alat, atau kesesuaian anggaran tanpa mengarang resep di luar engine.
         </p>
 
@@ -758,14 +803,14 @@ function BuyerUpcyclingContent() {
             type="button"
             disabled={running}
             onClick={() => void handleConsult()}
-            className="rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
+            className="min-h-11 rounded-[13px] border border-[#807d4a] bg-[#fbf7e8] px-4 py-2 text-sm font-semibold text-[#24231d] hover:bg-[#e9e8d9] disabled:opacity-50"
           >
             Tanyakan Konsultasi
           </button>
         </div>
 
         {consultResult && (
-          <div className="space-y-1 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="space-y-1 rounded-[16px] border border-[#807d4a]/40 bg-[#fbf7e8] p-3.5 text-xs text-[#24231d]">
             <p className="font-semibold">Jawaban ({consultResult.status}):</p>
             <p>{consultResult.message}</p>
             {consultResult.status !== "unsupported" && consultResult.focusedRecommendation && (
@@ -783,19 +828,21 @@ function BuyerUpcyclingContent() {
       <form
         id="economic-simulator-section"
         onSubmit={handleEstimateEconomics}
-        className="space-y-4 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700"
+        className="space-y-4 rounded-[26px] border border-[#c9c7bf]/60 bg-white p-5 text-sm sm:p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold">Hitung Ekonomi Batch (Simulasi)</h2>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            <h2 className="text-lg font-semibold text-[#24231d]">
+              Hitung Ekonomi Batch (Simulasi)
+            </h2>
+            <p className="text-xs text-[#514f48]">
               Nilai simulasi menggunakan asumsi input Anda, bukan harga pasar ataupun jaminan keuntungan.
             </p>
           </div>
           <button
             type="button"
             onClick={fillExampleEconomics}
-            className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+            className="min-h-10 rounded-full border border-[#807d4a] bg-[#fbf7e8] px-4 py-1.5 text-xs font-semibold text-[#24231d] hover:bg-[#e9e8d9]"
           >
             Isi Contoh Simulasi
           </button>
@@ -824,13 +871,13 @@ function BuyerUpcyclingContent() {
 
         <button
           type="submit"
-          className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+          className="inline-flex min-h-11 items-center justify-center rounded-[13px] bg-[#ebd67b] px-5 py-2.5 text-sm font-semibold text-[#24231d] hover:bg-[#e2c95e]"
         >
           Hitung Ekonomi
         </button>
 
         {economicsResult && (
-          <div className="space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="space-y-2 rounded-[16px] border border-[#807d4a]/40 bg-[#fbf7e8] p-4 text-xs text-[#24231d]">
             <Badge tone={economicsResult.status === "complete" ? "success" : "warning"}>
               {economicsResult.status === "complete"
                 ? "Simulasi Lengkap (Asumsi)"
@@ -876,6 +923,7 @@ function BuyerUpcyclingContent() {
       </form>
         </div>
       )}
+      </div>
     </div>
   );
 }

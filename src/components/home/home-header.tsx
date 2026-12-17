@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { SaberBrand } from "@/components/shared/saber-brand";
 import { useApp } from "@/providers/app-provider";
 
 const sectionLinks = [
@@ -45,16 +46,15 @@ export function HomeHeader() {
       <div className="flex min-h-[68px] w-full items-center justify-between gap-4 rounded-full border border-[#e9e8d9] bg-[rgba(241,238,248,0.2)] px-6 py-3 backdrop-blur-[4px] sm:min-h-[82px] sm:px-10 lg:min-h-[94px] lg:px-14">
         <Link
           href="#beranda"
+          aria-label="SABER Beranda"
           className="inline-flex min-h-11 items-center rounded-full px-1 py-1 text-white transition-opacity duration-200 hover:opacity-90 focus-visible:outline-white"
         >
-          <span className="inline-block -rotate-[1.5deg] text-2xl font-black tracking-tight sm:text-[28px]">
-            SABER
-          </span>
+          <SaberBrand variant="white" size="md" wordmarkClassName="-rotate-[1.5deg]" />
         </Link>
 
         <nav
           aria-label="Navigasi Utama"
-          className="hidden items-center gap-8 md:flex lg:gap-14"
+          className="hidden items-center gap-6 md:flex lg:gap-10"
         >
           {sectionLinks.map((item, idx) => (
             <a
@@ -67,6 +67,12 @@ export function HomeHeader() {
               {item.label}
             </a>
           ))}
+          <Link
+            href="/upcycling"
+            className="inline-flex min-h-11 items-center rounded-full px-2 text-lg font-medium text-white transition-opacity duration-200 hover:opacity-80 focus-visible:outline-white lg:text-[22px]"
+          >
+            AI Upcycling
+          </Link>
           {(!hydrated || !sessionUser) && (
             <Link
               href="/buyer/marketplace"
@@ -112,6 +118,13 @@ export function HomeHeader() {
                 {item.label}
               </a>
             ))}
+            <Link
+              href="/upcycling"
+              onClick={() => setMenuOpen(false)}
+              className="inline-flex min-h-11 items-center rounded-2xl px-4 py-2 text-base font-medium text-white hover:bg-white/10"
+            >
+              AI Upcycling
+            </Link>
             {(!hydrated || !sessionUser) && (
               <Link
                 href="/buyer/marketplace"

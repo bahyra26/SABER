@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { SaberBrand } from "@/components/shared/saber-brand";
 import { AuthGuardState, Badge, LoadingState } from "@/components/shared/ui-states";
 import { buildAuthHref, sanitizeNextPath, type AuthPromptReason } from "@/lib/utils/auth-redirect";
 import { roleLabels } from "@/lib/utils/format";
@@ -14,6 +15,10 @@ function isPublicCatalogPath(pathname: string): boolean {
 
 function isAiUpcyclingPath(pathname: string): boolean {
   return pathname === "/buyer/upcycling" || pathname.startsWith("/buyer/upcycling/");
+}
+
+function isHiFiBuyerRoute(pathname: string): boolean {
+  return isPublicCatalogPath(pathname) || isAiUpcyclingPath(pathname);
 }
 
 type NavItem = { href: string; label: string; badge?: string };
@@ -266,9 +271,11 @@ function SellerShellContent({ children }: { children: ReactNode }) {
       <aside className="border-b border-zinc-200 p-4 dark:border-zinc-800 lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <Link href={sessionUser ? "/seller/dashboard" : "/login"} className="inline-flex items-baseline gap-1.5 text-lg font-bold tracking-tight">
-              <span>SABER</span>
-              <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">Sisa Bermanfaat</span>
+            <Link
+              href={sessionUser ? "/seller/dashboard" : "/login"}
+              className="inline-flex items-center"
+            >
+              <SaberBrand variant="color" size="sm" subtitle="Sisa Bermanfaat" />
             </Link>
             <div className="mt-1 flex flex-wrap gap-1.5">
               <Badge tone="info">Area Penjual</Badge>
@@ -429,67 +436,9 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
   }
 
   if (!sessionUser && isPublicCatalog) {
-    const isCatalogGrid = pathname === "/buyer/marketplace";
-    if (isCatalogGrid) {
-      return (
-        <div lang="id" className="flex min-h-full flex-1 flex-col bg-white text-[#24231d]">
-          <main className="min-w-0 flex-1">{children}</main>
-        </div>
-      );
-    }
-
-    const loginHref = buildAuthHref("/login", currentPath);
-    const registerHref = buildAuthHref("/register/buyer", currentPath);
     return (
-      <div lang="id" className="flex min-h-full flex-1 flex-col">
-        <header className="border-b border-zinc-200 bg-background dark:border-zinc-800">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/"
-                className="inline-flex min-h-11 items-center gap-1.5 text-lg font-bold tracking-tight"
-              >
-                <span>SABER</span>
-                <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">
-                  Sisa Bermanfaat
-                </span>
-              </Link>
-              <Badge tone="neutral">Katalog Publik</Badge>
-              {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
-            </div>
-
-            <nav aria-label="Navigasi Katalog Publik" className="flex flex-wrap items-center gap-2 text-sm">
-              <Link
-                href="/"
-                className="inline-flex min-h-11 items-center rounded-lg px-3 py-1.5 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-              >
-                Beranda
-              </Link>
-              <Link
-                href="/buyer/marketplace"
-                className="inline-flex min-h-11 items-center rounded-lg bg-zinc-900 px-3 py-1.5 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-              >
-                Katalog
-              </Link>
-              <Link
-                href={registerHref}
-                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
-              >
-                Daftar
-              </Link>
-              <Link
-                href={loginHref}
-                className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-3.5 py-1.5 font-medium text-background hover:opacity-90"
-              >
-                Masuk
-              </Link>
-            </nav>
-          </div>
-        </header>
-
-        <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 sm:p-6">
-          {children}
-        </main>
+      <div lang="id" className="flex min-h-full flex-1 flex-col bg-white text-[#24231d]">
+        <main className="min-w-0 flex-1">{children}</main>
       </div>
     );
   }
@@ -511,6 +460,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
 
   const navLinks: NavItem[] = [
     { href: "/buyer/marketplace", label: "Marketplace" },
+    { href: "/upcycling", label: "AI Upcycling" },
     { href: "/buyer/favorites", label: "Favorit" },
     { href: "/buyer/cart", label: "Keranjang", badge: cartCount > 0 ? String(cartCount) : undefined },
     { href: "/buyer/orders", label: "Pesanan" },
@@ -528,30 +478,30 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
     router.push("/login");
   }
 
-  const isCatalogGrid = pathname === "/buyer/marketplace";
+  const isHiFiCanvas = isHiFiBuyerRoute(pathname);
 
   return (
     <div lang="id" className="flex min-h-full flex-1 flex-col">
       <header
         className={
-          isCatalogGrid
+          isHiFiCanvas
             ? "border-b border-[#e9e8d9] bg-[#fbf7e8]/90 text-[#24231d] backdrop-blur-sm"
             : "border-b border-zinc-200 bg-background dark:border-zinc-800"
         }
       >
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8 lg:px-20">
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/buyer/marketplace" className="inline-flex items-baseline gap-1.5 text-lg font-bold tracking-tight">
-              <span>SABER</span>
-              <span
-                className={
-                  isCatalogGrid
+            <Link href="/buyer/marketplace" className="inline-flex items-center">
+              <SaberBrand
+                variant="color"
+                size="sm"
+                subtitle="Sisa Bermanfaat"
+                subtitleClassName={
+                  isHiFiCanvas
                     ? "text-xs font-normal text-[#73716a]"
                     : "text-xs font-normal text-zinc-600 dark:text-zinc-400"
                 }
-              >
-                Sisa Bermanfaat
-              </span>
+              />
             </Link>
             <Badge tone="info">Pembeli</Badge>
             {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
@@ -565,7 +515,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
                   key={item.href}
                   href={item.href}
                   className={`rounded-lg px-2.5 py-1.5 transition-colors ${
-                    isCatalogGrid
+                    isHiFiCanvas
                       ? active
                         ? "bg-[#807d4a] font-medium text-white"
                         : "text-[#24231d] hover:bg-[#e9e8d9]"
@@ -586,7 +536,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
                   : "/register/seller"
               }
               className={
-                isCatalogGrid
+                isHiFiCanvas
                   ? "rounded-lg bg-[#24231d] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#3a382f]"
                   : "rounded-lg bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90"
               }
@@ -601,7 +551,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => void handleLogout()}
               className={
-                isCatalogGrid
+                isHiFiCanvas
                   ? "rounded-lg border border-[#807d4a] px-3 py-1.5 text-sm font-medium text-[#24231d] hover:bg-[#e9e8d9]"
                   : "rounded-lg border border-zinc-500 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
               }
@@ -614,7 +564,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
 
       <main
         className={
-          isCatalogGrid
+          isHiFiCanvas
             ? "min-w-0 flex-1 bg-white text-[#24231d]"
             : "mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 sm:p-6"
         }
@@ -622,7 +572,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
         {!isMock && sessionUser.emailVerified === false && (
           <div
             className={
-              isCatalogGrid
+              isHiFiCanvas
                 ? "mx-auto max-w-[1440px] px-4 pt-4 sm:px-8 lg:px-20"
                 : ""
             }
@@ -704,8 +654,8 @@ function AdminShellContent({ children }: { children: ReactNode }) {
       <aside className="border-b border-zinc-200 p-4 dark:border-zinc-800 lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <Link href="/admin/dashboard" className="text-lg font-bold tracking-tight">
-              SABER Admin
+            <Link href="/admin/dashboard" className="inline-flex items-center">
+              <SaberBrand variant="color" size="sm" subtitle="Admin" />
             </Link>
             <div className="mt-1 flex flex-wrap gap-1.5">
               <Badge tone="danger">Moderator</Badge>

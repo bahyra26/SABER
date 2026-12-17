@@ -241,22 +241,30 @@ function BuyerMarketplaceContent({
             />
           </Link>
 
-          {!sessionUser && (
-            <nav aria-label="Akses Akun Tamu" className="flex items-center gap-2.5">
-              <Link
-                href={buildAuthHref("/register/buyer", catalogReturnPath)}
-                className="inline-flex min-h-11 items-center justify-center rounded-full border-[0.5px] border-[#807d4a] bg-white/80 px-5 py-2 text-sm font-semibold text-[#24231d] shadow-[0_2px_8px_rgba(36,35,29,0.05)] backdrop-blur-xs transition-colors hover:bg-[#fbf7e8]"
-              >
-                Daftar
-              </Link>
-              <Link
-                href={buildAuthHref("/login", catalogReturnPath)}
-                className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#807d4a] px-6 py-2 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(128,125,74,0.28)] transition-colors hover:bg-[#6d6a3e]"
-              >
-                Masuk
-              </Link>
-            </nav>
-          )}
+          <nav aria-label="Akses Cepat Katalog" className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/upcycling"
+              className="inline-flex min-h-11 items-center justify-center rounded-full border-[0.5px] border-[#b69b42] bg-[#fbf7e8] px-5 py-2 text-sm font-semibold text-[#80651f] shadow-[0_2px_8px_rgba(36,35,29,0.05)] transition-colors hover:bg-[#f2e5ae]"
+            >
+              AI Upcycling
+            </Link>
+            {!sessionUser && (
+              <>
+                <Link
+                  href={buildAuthHref("/register/buyer", catalogReturnPath)}
+                  className="inline-flex min-h-11 items-center justify-center rounded-full border-[0.5px] border-[#807d4a] bg-white/80 px-5 py-2 text-sm font-semibold text-[#24231d] shadow-[0_2px_8px_rgba(36,35,29,0.05)] backdrop-blur-xs transition-colors hover:bg-[#fbf7e8]"
+                >
+                  Daftar
+                </Link>
+                <Link
+                  href={buildAuthHref("/login", catalogReturnPath)}
+                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#807d4a] px-6 py-2 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(128,125,74,0.28)] transition-colors hover:bg-[#6d6a3e]"
+                >
+                  Masuk
+                </Link>
+              </>
+            )}
+          </nav>
         </div>
 
         {/* Title + Search & Filter Bar (Figma 69:311) */}
@@ -520,13 +528,21 @@ function BuyerMarketplaceContent({
               <p className="mt-1.5 text-sm text-[#75736c]">
                 Coba ganti kategori, ubah kata kunci pencarian, atau atur ulang filter lanjutan.
               </p>
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-[12px] bg-[#807d4a] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(128,125,74,0.24)] hover:bg-[#6d6a3e]"
-              >
-                Reset Filter
-              </button>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex min-h-11 items-center justify-center rounded-[12px] bg-[#807d4a] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(128,125,74,0.24)] hover:bg-[#6d6a3e]"
+                >
+                  Reset Filter
+                </button>
+                <Link
+                  href="/buyer/marketplace/pratinjau"
+                  className="inline-flex min-h-11 items-center justify-center rounded-[12px] border border-[#b69b42] bg-white px-5 py-2.5 text-sm font-semibold text-[#80651f] hover:bg-[#f2e5ae]/50"
+                >
+                  Pratinjau Detail Produk
+                </Link>
+              </div>
             </section>
           )}
 

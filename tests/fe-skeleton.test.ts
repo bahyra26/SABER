@@ -23,6 +23,11 @@ import {
 } from "../src/lib/policy/mock-revised-policy";
 import { createInitialMockStore } from "../src/mocks/store";
 import { buildAuthHref, sanitizeNextPath } from "../src/lib/utils/auth-redirect";
+import {
+  DETAIL_PREVIEW_SLUG,
+  STATIC_PREVIEW_MATERIAL,
+  UPCYCLING_CATEGORY_PRESETS,
+} from "../src/lib/static/figma-hifi-data";
 import { AppServiceError, cleanBackendErrorMessage } from "../src/types/domain";
 
 const HOUR_MS = 3_600_000;
@@ -1333,4 +1338,22 @@ test("guest can browse public catalog & detail without login, while buy, favorit
     "/login?next=%2Fbuyer%2Fupcycling%2Fmat-1&reason=ai",
   );
   assert.equal(buildAuthHref("/login", "//evil.example", "buy"), "/login?reason=buy");
+});
+
+test("Figma Hi-Fi static preview data stays non-purchasable and covers all 5 upcycling categories", () => {
+  assert.equal(STATIC_PREVIEW_MATERIAL.id, DETAIL_PREVIEW_SLUG);
+  assert.equal(STATIC_PREVIEW_MATERIAL.canPurchase, false);
+  assert.equal(STATIC_PREVIEW_MATERIAL.imageUrls.length, 3);
+
+  const categories = ["wood", "textile", "plastic", "paper", "organic"] as const;
+  for (const cat of categories) {
+    const preset = UPCYCLING_CATEGORY_PRESETS[cat];
+    assert.equal(preset.category, cat);
+    assert.equal(preset.ideas.length, 3);
+    for (const idea of preset.ideas) {
+      assert.equal(idea.steps.length, 4);
+      assert(idea.tools.length >= 3);
+      assert(idea.image.startsWith("/images/"));
+    }
+  }
 });

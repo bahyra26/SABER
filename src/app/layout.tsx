@@ -24,6 +24,9 @@ export const metadata: Metadata = {
   title: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
   description:
     "SABER (Sisa Bermanfaat) adalah platform jual beli bahan sisa produksi UMKM dengan verifikasi keselamatan material dan rekomendasi upcycling.",
+  icons: {
+    icon: "/images/brand/saber-mark.svg",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
