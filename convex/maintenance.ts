@@ -36,12 +36,14 @@ export const expireOverdueListings = internalMutation({
     const now = Date.now();
     const overdue = await ctx.db
       .query("listings")
-      .withIndex("by_expiresAt", (q) => q.lte("expiresAt", now))
+      .withIndex("by_status_expiresAt", (q) =>
+        q.eq("status", "terbit").gt("expiresAt", 0).lte("expiresAt", now),
+      )
       .take(BATCH_SIZE);
 
     let expiredCount = 0;
     for (const listing of overdue) {
-      if (listing.status === "terbit") {
+      if (listing.status === "terbit" && listing.expiresAt !== undefined && listing.expiresAt <= now) {
         await ctx.db.patch("listings", listing._id, {
           status: "kedaluwarsa",
           updatedAt: now,
@@ -115,7 +117,7 @@ export const cleanupExpiredSessions = internalMutation({
   args: {},
   handler: async (ctx) => {
     const cutoff = Date.now() - DAY_MS;
-    const [oldSessions, oldVerifications, oldResets, oldAiUsage] = await Promise.all([
+    const [oldSessions, oldVerifications, oldResets, oldAiUsage, oldRateLimits] = await Promise.all([
       ctx.db
         .query("sessions")
         .withIndex("by_expiresAt", (q) => q.lt("expiresAt", cutoff))
@@ -132,6 +134,10 @@ export const cleanupExpiredSessions = internalMutation({
         .query("aiUsage")
         .withIndex("by_windowStart", (q) => q.lt("windowStart", cutoff))
         .take(CLEANUP_BATCH_SIZE),
+      ctx.db
+        .query("rateLimits")
+        .withIndex("by_windowStart", (q) => q.lt("windowStart", cutoff))
+        .take(CLEANUP_BATCH_SIZE),
     ]);
 
     for (const s of oldSessions) {
@@ -146,12 +152,16 @@ export const cleanupExpiredSessions = internalMutation({
     for (const row of oldAiUsage) {
       await ctx.db.delete("aiUsage", row._id);
     }
+    for (const row of oldRateLimits) {
+      await ctx.db.delete("rateLimits", row._id);
+    }
 
     if (
       oldSessions.length === CLEANUP_BATCH_SIZE ||
       oldVerifications.length === CLEANUP_BATCH_SIZE ||
       oldResets.length === CLEANUP_BATCH_SIZE ||
-      oldAiUsage.length === CLEANUP_BATCH_SIZE
+      oldAiUsage.length === CLEANUP_BATCH_SIZE ||
+      oldRateLimits.length === CLEANUP_BATCH_SIZE
     ) {
       await ctx.scheduler.runAfter(0, internal.maintenance.cleanupExpiredSessions, {});
     }
@@ -161,6 +171,7 @@ export const cleanupExpiredSessions = internalMutation({
       deletedVerifications: oldVerifications.length,
       deletedPasswordResets: oldResets.length,
       deletedAiUsage: oldAiUsage.length,
+      deletedRateLimits: oldRateLimits.length,
     };
   },
 });

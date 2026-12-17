@@ -1,5 +1,6 @@
 import { ConvexHttpClient } from "convex/browser";
 import { api as convexApi } from "../../../convex/_generated/api";
+import { readSessionCookieFromRequest } from "./session-cookie";
 
 const rateBuckets = new Map<string, number[]>();
 
@@ -40,7 +41,7 @@ export async function authenticateAiRouteRequest(
   | { ok: true; rateKey: string; userId: string | null }
   | { ok: false; status: number; message: string }
 > {
-  const token = getBearerToken(request);
+  const token = readSessionCookieFromRequest(request) ?? getBearerToken(request);
   const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL?.trim();
   const isDev = process.env.NODE_ENV === "development";
 
@@ -49,6 +50,14 @@ export async function authenticateAiRouteRequest(
       const client = new ConvexHttpClient(convexUrl);
       const me = await client.query(convexApi.auth.me, { sessionToken: token });
       if (me?.user?._id) {
+        if (me.user.role !== "admin" && me.user.emailVerified !== true) {
+          return {
+            ok: false,
+            status: 403,
+            message:
+              "Verifikasi email akun Anda terlebih dahulu di halaman Verifikasi Email sebelum menggunakan layanan AI SABER.",
+          };
+        }
         return {
           ok: true,
           rateKey: `user:${me.user._id}`,

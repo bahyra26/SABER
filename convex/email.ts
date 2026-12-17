@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
-import { escapeHtml } from "./lib/security";
+import { escapeHtml, isDemoOtpPreviewEnabled } from "./lib/security";
 
 export const sendVerificationEmail = internalAction({
   args: {
@@ -12,15 +12,20 @@ export const sendVerificationEmail = internalAction({
   },
   handler: async (_ctx, args): Promise<{ delivered: boolean; provider: "resend" | "demo_log" }> => {
     const apiKey = process.env.RESEND_API_KEY;
-    const from = process.env.EMAIL_FROM || "SABER <no-reply@saber.id>";
-    const appBaseUrl = (process.env.APP_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const from = process.env.EMAIL_FROM || "SABER <no-reply@saber.web.id>";
+    const appBaseUrl = (process.env.APP_BASE_URL || "https://saber.web.id").replace(/\/$/, "");
     const verifyLink = `${appBaseUrl}/verifikasi-email?token=${encodeURIComponent(args.token)}`;
 
     if (!apiKey) {
-      // Demo / development mode without external SMTP/Resend key
-      console.info(
-        `[SABER Email Verification - MODE DEMO] To: ${args.to} | OTP: ${args.code} | Link: ${verifyLink}`,
-      );
+      if (isDemoOtpPreviewEnabled()) {
+        console.info(
+          `[SABER Email Verification - MODE DEMO] To: ${args.to} | OTP: ${args.code} | Link: ${verifyLink}`,
+        );
+      } else {
+        console.warn(
+          "[SABER Email Verification] RESEND_API_KEY belum dikonfigurasi; email verifikasi tidak dikirim.",
+        );
+      }
       return { delivered: false, provider: "demo_log" };
     }
 
@@ -77,14 +82,20 @@ export const sendPasswordResetEmail = internalAction({
   },
   handler: async (_ctx, args): Promise<{ delivered: boolean; provider: "resend" | "demo_log" }> => {
     const apiKey = process.env.RESEND_API_KEY;
-    const from = process.env.EMAIL_FROM || "SABER <no-reply@saber.id>";
-    const appBaseUrl = (process.env.APP_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const from = process.env.EMAIL_FROM || "SABER <no-reply@saber.web.id>";
+    const appBaseUrl = (process.env.APP_BASE_URL || "https://saber.web.id").replace(/\/$/, "");
     const resetLink = `${appBaseUrl}/reset-password?token=${encodeURIComponent(args.token)}`;
 
     if (!apiKey) {
-      console.info(
-        `[SABER Password Reset - MODE DEMO] To: ${args.to} | OTP: ${args.code} | Link: ${resetLink}`,
-      );
+      if (isDemoOtpPreviewEnabled()) {
+        console.info(
+          `[SABER Password Reset - MODE DEMO] To: ${args.to} | OTP: ${args.code} | Link: ${resetLink}`,
+        );
+      } else {
+        console.warn(
+          "[SABER Password Reset] RESEND_API_KEY belum dikonfigurasi; email reset tidak dikirim.",
+        );
+      }
       return { delivered: false, provider: "demo_log" };
     }
 

@@ -1,23 +1,33 @@
 import Link from "next/link";
 
-export default function NotFoundPage() {
+export default function NotFound() {
   return (
-    <main lang="id" className="mx-auto my-16 w-full max-w-lg px-4">
-      <section className="space-y-4 rounded-xl border border-zinc-300 p-6 text-center dark:border-zinc-700">
-        <p className="font-mono text-sm text-zinc-500">404</p>
-        <h1 className="text-2xl font-semibold">Halaman tidak ditemukan</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Rute yang Anda buka tidak tersedia atau tidak dapat diakses di lingkungan ini.
+    <main className="min-h-[70vh] flex items-center justify-center px-6 py-16">
+      <div className="max-w-md w-full rounded-2xl border border-stone-200 bg-white p-8 shadow-sm text-center space-y-4">
+        <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
+          404 — Tidak Ditemukan
         </p>
-        <div className="flex flex-wrap justify-center gap-3 pt-2">
+        <h1 className="text-2xl font-bold text-stone-900">
+          Halaman tidak ditemukan
+        </h1>
+        <p className="text-sm text-stone-600 leading-relaxed">
+          Tautan yang Anda buka mungkin sudah berubah atau bahan sudah tidak tersedia.
+        </p>
+        <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
           <Link
-            href="/login"
-            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+            href="/buyer/marketplace"
+            className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 transition-colors"
           >
-            Kembali ke Halaman Masuk
+            Jelajahi Katalog
+          </Link>
+          <Link
+            href="/"
+            className="rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-50 transition-colors"
+          >
+            Beranda
           </Link>
         </div>
-      </section>
+      </div>
     </main>
   );
 }

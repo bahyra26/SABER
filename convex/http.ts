@@ -7,9 +7,10 @@ import { isDemoSeedEnabled } from "./lib/security";
 
 const http = httpRouter();
 
-function getCorsHeaders(): Record<string, string> {
+export function getCorsHeaders(): Record<string, string> {
+  const origin = process.env.APP_BASE_URL?.trim().replace(/\/+$/, "");
   return {
-    "Access-Control-Allow-Origin": process.env.APP_BASE_URL || "*",
+    ...(origin ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
     "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
   };
@@ -40,30 +41,44 @@ function getBearerToken(request: Request): string | undefined {
   return match ? match[1].trim() : undefined;
 }
 
-async function readJsonBody<T = Record<string, unknown>>(request: Request): Promise<T> {
+export async function readJsonBody<T = Record<string, unknown>>(request: Request): Promise<T> {
+  let parsed: unknown;
   try {
-    return (await request.json()) as T;
+    parsed = await request.json();
   } catch {
     throw new ConvexError("Body JSON tidak valid.");
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new ConvexError("Body JSON harus berupa objek.");
+  }
+  return parsed as T;
 }
 
-function handleError(error: unknown) {
+export function handleError(error: unknown) {
   if (error instanceof ConvexError) {
     const msg = typeof error.data === "string" ? error.data : error.message;
-    const status = msg.toLowerCase().includes("sesi tidak valid")
+    const lower = msg.toLowerCase();
+    const status = lower.includes("sesi tidak valid")
       ? 401
-      : msg.toLowerCase().includes("tidak memiliki izin") ||
-          msg.toLowerCase().includes("tidak berhak")
+      : lower.includes("tidak memiliki izin") || lower.includes("tidak berhak")
         ? 403
-        : msg.toLowerCase().includes("tidak ditemukan")
+        : lower.includes("tidak ditemukan")
           ? 404
-          : 400;
+          : lower.includes("terlalu banyak")
+            ? 429
+            : 400;
     return fail(msg, status);
   }
-  const message =
-    error instanceof Error ? error.message : "Terjadi kesalahan pada server.";
-  return fail(message, 500);
+  if (
+    error instanceof Error &&
+    (error.name === "ArgumentValidationError" ||
+      error.message.includes("ArgumentValidationError") ||
+      error.message.includes("Value does not match validator"))
+  ) {
+    return fail("Data permintaan tidak sesuai format yang diharapkan.", 400);
+  }
+  console.error("[SABER HTTP] Internal error:", error);
+  return fail("Terjadi kesalahan pada server.", 500);
 }
 
 // Preflight CORS handler for all /api/* routes
@@ -112,12 +127,22 @@ http.route({
         name: string;
         email: string;
         password: string;
-        role: "buyer" | "seller";
         province?: string;
         city?: string;
         whatsapp?: string;
       }>(req);
-      return ok(await ctx.runMutation(api.auth.register, body), 201);
+      return ok(
+        await ctx.runMutation(api.auth.register, {
+          name: body.name,
+          email: body.email,
+          password: body.password,
+          role: "buyer",
+          province: body.province,
+          city: body.city,
+          whatsapp: body.whatsapp,
+        }),
+        201,
+      );
     } catch (e) {
       return handleError(e);
     }

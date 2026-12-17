@@ -11,7 +11,9 @@ import {
   canTransitionOrder,
   computeDeliveryOptions,
   evaluateListingSafety,
+  isListingPubliclyActive,
   isSameCity,
+  isSameProvince,
   mapLegacyCategoryToSaber,
   resolveCategoryTtlHours,
   sanitizeClassifierOutput,
@@ -24,20 +26,34 @@ import {
   escapeHtml,
   generateOtpCode,
   hashPassword,
+  safeDeleteStoredPhoto,
   sanitizeAvatarUrl,
   sha256Hex,
+  validatePassword,
   validateSafePhotoUrl,
+  validateStoredPhotoIds,
   verifyPassword,
 } from "../convex/lib/security";
 import { analyzeMaterial, generateUpcycling, type AnalyzeMaterialOutput, type GenerateUpcyclingOutput } from "../convex/ai";
 import { saveDraft, createAndSubmit, updateMine } from "../convex/listings";
 import { resolveUserAndRateLimit, saveAiResultOnListing } from "../convex/aiInternal";
-import { approveMaterial } from "../convex/admin";
-import { loginDemo, requestPasswordReset, verifyEmailByCode } from "../convex/auth";
+import { approveMaterial, saveReviewNotes, updateUserStatus } from "../convex/admin";
+import { login, loginDemo, requestPasswordReset, verifyEmailByCode } from "../convex/auth";
+import { generateUploadUrl } from "../convex/files";
+import { getCorsHeaders, handleError, readJsonBody } from "../convex/http";
+import { expireOverdueListings } from "../convex/maintenance";
 import { cancelOrder, simulatePay } from "../convex/orders";
 import { toggle as toggleFavorite } from "../convex/favorites";
-import { resetDemoData } from "../convex/seed";
+import { addItem as addCartItem, updateQuantity as updateCartQuantity } from "../convex/cart";
+import { markAllRead as markAllNotifsRead, markRead as markNotifRead } from "../convex/notifications";
+import { purgeDemoData, resetDemoData } from "../convex/seed";
 import { detectImageMagicMime } from "../src/lib/server/ai-route-guard";
+import {
+  buildAuthoritativeConvexMaterial,
+  isTrustedListingPhotoUrl,
+  validateClientChatImages,
+} from "../src/lib/server/upcycling-chat-server";
+import { buildUpcyclingSystemPrompt } from "../src/lib/ai/upcycling-chat";
 import { materialModelVersion } from "../src/lib/materials";
 import { assessClassification, type ClassificationEvidence } from "../src/lib/ai/classification-policy";
 
@@ -445,19 +461,24 @@ test("Security: verifyEmailByCode does not leak PII for verified users on unauth
   })._handler;
   const fakeCtx = {
     db: {
-      query: () => ({
+      query: (table: string) => ({
         withIndex: () => ({
-          unique: async () => ({
-            _id: "user-1",
-            name: "Korban",
-            email: "victim@example.com",
-            whatsapp: "08123456789",
-            role: "seller",
-            status: "active",
-            emailVerified: true,
-          }),
+          unique: async () =>
+            table === "rateLimits"
+              ? null
+              : {
+                  _id: "user-1",
+                  name: "Korban",
+                  email: "victim@example.com",
+                  whatsapp: "08123456789",
+                  role: "seller",
+                  status: "active",
+                  emailVerified: true,
+                },
         }),
       }),
+      insert: async () => "rl-1",
+      patch: async () => undefined,
     },
   } as unknown as MutationCtx;
 
@@ -810,4 +831,780 @@ test("Security: favorites blocks non-public listings, resetDemoData preserves re
   // Image magic byte detection rejects spoofed text payload
   assert.equal(detectImageMagicMime(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])), "image/jpeg");
   assert.equal(detectImageMagicMime(new TextEncoder().encode("<html>not an image</html>")), null);
+});
+
+test("Security Audit #1 & #3: login blocks demo accounts when ALLOW_DEMO_AUTH is off, hides suspended status on wrong password, enforces rate limits & 8-char password", async () => {
+  const prevDemoAuth = process.env.ALLOW_DEMO_AUTH;
+  delete process.env.ALLOW_DEMO_AUTH;
+
+  assert.throws(() => validatePassword("1234567"), /8 hingga 128 karakter/i);
+  assert.doesNotThrow(() => validatePassword("12345678"));
+
+  const passwordHash = await hashPassword("SaberDemo123!");
+  const loginHandler = (login as unknown as {
+    _handler: (ctx: MutationCtx, args: { email: string; password: string }) => Promise<unknown>;
+  })._handler;
+
+  const rateStore = new Map<string, { _id: string; key: string; windowStart: number; count: number }>();
+
+  function makeLoginCtx(userRecord: Record<string, unknown>) {
+    return {
+      db: {
+        query: (table: string) => ({
+          withIndex: (_idx: string, fn?: (q: { eq: (k: string, v: string) => unknown }) => unknown) => {
+            let queriedKey = "";
+            if (fn) {
+              fn({
+                eq: (_k: string, v: string) => {
+                  queriedKey = v;
+                  return null;
+                },
+              });
+            }
+            return {
+              unique: async () =>
+                table === "rateLimits" ? (rateStore.get(queriedKey) ?? null) : userRecord,
+            };
+          },
+        }),
+        insert: async (table: string, doc: Record<string, unknown>) => {
+          if (table === "rateLimits") {
+            const id = `rl-${rateStore.size + 1}`;
+            rateStore.set(String(doc.key), {
+              _id: id,
+              key: String(doc.key),
+              windowStart: Number(doc.windowStart),
+              count: Number(doc.count),
+            });
+            return id;
+          }
+          return "inserted";
+        },
+        patch: async (table: string, _id: string, data: Record<string, unknown>) => {
+          if (table === "rateLimits") {
+            for (const entry of rateStore.values()) {
+              if (entry._id === _id) {
+                Object.assign(entry, data);
+              }
+            }
+          }
+        },
+      },
+    } as unknown as MutationCtx;
+  }
+
+  try {
+    // 1. Seeded demo admin must be rejected with generic invalid-credentials error when ALLOW_DEMO_AUTH is off
+    const demoAdminCtx = makeLoginCtx({
+      _id: "admin-demo",
+      email: "admin@saber.id",
+      role: "admin",
+      status: "active",
+      isDemoAccount: true,
+      passwordHash,
+    });
+    await assert.rejects(
+      () => loginHandler(demoAdminCtx, { email: "admin@saber.id", password: "SaberDemo123!" }),
+      /email atau kata sandi salah/i,
+    );
+
+    // 2. Suspended user with wrong password must get generic error, NOT "Akun Anda sedang ditangguhkan"
+    const suspendedCtx = makeLoginCtx({
+      _id: "user-susp",
+      email: "susp@saber.web.id",
+      role: "buyer",
+      status: "suspended",
+      isDemoAccount: false,
+      passwordHash,
+    });
+    await assert.rejects(
+      () => loginHandler(suspendedCtx, { email: "susp@saber.web.id", password: "WrongPassword!" }),
+      /email atau kata sandi salah/i,
+    );
+
+    // 3. After 10 attempts for the same email, rate limiter blocks with "Terlalu banyak percobaan"
+    for (let i = 0; i < 10; i++) {
+      await assert.rejects(
+        () => loginHandler(suspendedCtx, { email: "bruteforce@saber.web.id", password: "WrongPassword!" }),
+        /email atau kata sandi salah/i,
+      );
+    }
+    await assert.rejects(
+      () => loginHandler(suspendedCtx, { email: "bruteforce@saber.web.id", password: "WrongPassword!" }),
+      /terlalu banyak percobaan/i,
+    );
+  } finally {
+    if (prevDemoAuth !== undefined) process.env.ALLOW_DEMO_AUTH = prevDemoAuth;
+  }
+});
+
+test("Security Audit #3: unverified accounts are blocked from file uploads and AI screening", async () => {
+  const uploadHandler = (generateUploadUrl as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string }) => Promise<unknown>;
+  })._handler;
+  const aiRateHandler = (resolveUserAndRateLimit as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string }) => Promise<unknown>;
+  })._handler;
+
+  const unverifiedSellerCtx = {
+    db: {
+      query: () => ({
+        withIndex: () => ({
+          unique: async () => ({
+            userId: "seller-unverified",
+            expiresAt: Date.now() + 60_000,
+            sellerVerifiedAt: Date.now() - 1_000,
+          }),
+        }),
+      }),
+      get: async () => ({
+        _id: "seller-unverified",
+        role: "seller",
+        status: "active",
+        emailVerified: false,
+      }),
+    },
+    storage: {
+      generateUploadUrl: async () => "https://storage.convex.cloud/upload",
+    },
+  } as unknown as MutationCtx;
+
+  await assert.rejects(
+    () => uploadHandler(unverifiedSellerCtx, { sessionToken: "tok-unverified-123456" }),
+    /email anda belum terverifikasi/i,
+  );
+  await assert.rejects(
+    () => aiRateHandler(unverifiedSellerCtx, { sessionToken: "tok-unverified-123456" }),
+    /email anda belum terverifikasi/i,
+  );
+});
+
+test("Security Audit #4: expireOverdueListings uses by_status_expiresAt and still expires terbit rows past 105 already-expired/draft rows", async () => {
+  const expireHandler = (expireOverdueListings as unknown as {
+    _handler: (ctx: MutationCtx, args: Record<string, never>) => Promise<{ expiredCount: number }>;
+  })._handler;
+
+  const now = Date.now();
+  const rows: Array<{ _id: string; status: string; expiresAt?: number }> = [];
+  for (let i = 0; i < 60; i++) {
+    rows.push({ _id: `draft-${i}`, status: "draf", expiresAt: undefined });
+  }
+  for (let i = 0; i < 60; i++) {
+    rows.push({ _id: `old-exp-${i}`, status: "kedaluwarsa", expiresAt: now - 100_000 - i });
+  }
+  rows.push({ _id: "overdue-terbit-1", status: "terbit", expiresAt: now - 5_000 });
+  rows.push({ _id: "future-terbit-1", status: "terbit", expiresAt: now + 60_000 });
+
+  let usedIndex = "";
+  const patched: Array<{ id: string; status: string }> = [];
+
+  const fakeCtx = {
+    db: {
+      query: (table: string) => {
+        assert.equal(table, "listings");
+        return {
+          withIndex: (indexName: string, fn: (q: {
+            eq: (f: string, v: unknown) => { gt: (f2: string, v2: number) => { lte: (f3: string, v3: number) => unknown } };
+          }) => unknown) => {
+            usedIndex = indexName;
+            let statusFilter = "";
+            let minExp = -Infinity;
+            let maxExp = Infinity;
+            fn({
+              eq: (_f, v) => {
+                statusFilter = String(v);
+                return {
+                  gt: (_f2, v2) => {
+                    minExp = v2;
+                    return {
+                      lte: (_f3, v3) => {
+                        maxExp = v3;
+                        return null;
+                      },
+                    };
+                  },
+                };
+              },
+            });
+            return {
+              take: async (limit: number) =>
+                rows
+                  .filter(
+                    (r) =>
+                      r.status === statusFilter &&
+                      typeof r.expiresAt === "number" &&
+                      r.expiresAt > minExp &&
+                      r.expiresAt <= maxExp,
+                  )
+                  .slice(0, limit),
+            };
+          },
+        };
+      },
+      patch: async (_table: string, id: string, data: Record<string, unknown>) => {
+        patched.push({ id, status: String(data.status) });
+      },
+    },
+    scheduler: {
+      runAfter: async () => undefined,
+    },
+  } as unknown as MutationCtx;
+
+  const result = await expireHandler(fakeCtx, {});
+  assert.equal(usedIndex, "by_status_expiresAt");
+  assert.equal(result.expiredCount, 1);
+  assert.deepEqual(patched, [{ id: "overdue-terbit-1", status: "kedaluwarsa" }]);
+});
+
+test("Security Audit #5 & Minor: saveReviewNotes auto-withdraws live listing marked diblokir, isListingPubliclyActive rejects diblokir, and updateUserStatus revokes sessions on suspend", async () => {
+  assert.equal(
+    isListingPubliclyActive({
+      status: "terbit",
+      stock: 5,
+      expiresAt: Date.now() + 60_000,
+      safetyDecision: "diblokir",
+    }),
+    false,
+  );
+
+  const saveNotesHandler = (saveReviewNotes as unknown as {
+    _handler: (ctx: MutationCtx, args: Record<string, unknown>) => Promise<{ autoWithdrawn: boolean; safety: { decision: string } }>;
+  })._handler;
+
+  const patches: Array<{ table: string; data: Record<string, unknown> }> = [];
+  const adminLogs: Record<string, unknown>[] = [];
+  const reviewCtx = {
+    db: {
+      query: () => ({
+        withIndex: () => ({
+          unique: async () => ({ userId: "admin-1", expiresAt: Date.now() + 60_000 }),
+        }),
+      }),
+      get: async (table: string) =>
+        table === "users"
+          ? { _id: "admin-1", role: "admin", status: "active" }
+          : {
+              _id: "listing-live",
+              status: "terbit",
+              category: "kayu",
+              condition: "kering",
+              cleanliness: "bersih",
+              declaredFreeOfProhibited: true,
+            },
+      patch: async (table: string, _id: string, data: Record<string, unknown>) => {
+        patches.push({ table, data });
+      },
+      insert: async (_table: string, doc: Record<string, unknown>) => {
+        adminLogs.push(doc);
+        return "log-1";
+      },
+    },
+  } as unknown as MutationCtx;
+
+  const noteRes = await saveNotesHandler(reviewCtx, {
+    sessionToken: "valid-admin-token-123456",
+    listingId: "listing-live",
+    blacklistChecklist: { limbah_medis: "ada" },
+    reviewNotes: "Ditemukan residu medis saat inspeksi ulang.",
+  });
+  assert.equal(noteRes.safety.decision, "diblokir");
+  assert.equal(noteRes.autoWithdrawn, true);
+  assert.equal(patches[0]?.data.status, "ditarik");
+  assert.equal(adminLogs.length, 1);
+
+  // Suspending user revokes active sessions
+  const updateStatusHandler = (updateUserStatus as unknown as {
+    _handler: (ctx: MutationCtx, args: Record<string, unknown>) => Promise<unknown>;
+  })._handler;
+  const revokedSessions: string[] = [];
+  const suspendCtx = {
+    db: {
+      query: (table: string) => ({
+        withIndex: () => ({
+          unique: async () =>
+            table === "sessions" ? { userId: "admin-1", expiresAt: Date.now() + 60_000 } : null,
+          take: async () =>
+            table === "sessions" ? [{ _id: "sess-target-1" }, { _id: "sess-target-2" }] : [],
+          order: () => ({
+            take: async () =>
+              table === "sessions" ? [{ _id: "sess-target-1" }, { _id: "sess-target-2" }] : [],
+          }),
+        }),
+      }),
+      get: async (_table: string, id: string) =>
+        id === "admin-1"
+          ? { _id: "admin-1", role: "admin", status: "active" }
+          : { _id: "user-target", role: "seller", status: "active" },
+      patch: async (table: string, id: string, data: Record<string, unknown>) => {
+        if (table === "sessions" && typeof data.revokedAt === "number") {
+          revokedSessions.push(id);
+        }
+      },
+      delete: async () => undefined,
+      insert: async () => "log-susp",
+    },
+  } as unknown as MutationCtx;
+
+  await updateStatusHandler(suspendCtx, {
+    sessionToken: "valid-admin-token-123456",
+    userId: "user-target",
+    status: "suspended",
+    reason: "Pelanggaran berulang material B3.",
+  });
+  assert.deepEqual(revokedSessions, ["sess-target-1", "sess-target-2"]);
+});
+
+test("Security Audit #6: upcycling-chat strips client-injected fields, blocks diblokir listings, and rejects spoofed base64 images", () => {
+  const authoritative = buildAuthoritativeConvexMaterial({
+    _id: "listing-safe-1",
+    title: "Kain Perca Katun",
+    category: "kain",
+    categoryLabel: "Kain",
+    description: "Potongan kain katun bersih",
+    condition: "kering",
+    characteristic: "kering_tahan_lama",
+    stock: 15,
+    unit: "kg",
+    pricePerUnit: 8_000,
+    minOrder: 2,
+    city: "Bandung",
+    deliveryMethods: ["pickup", "ekspedisi_antarkota"],
+    seller: { businessName: "Konveksi Aman" },
+    purchasable: true,
+    status: "terbit",
+    declaredFreeOfProhibited: true,
+    safetyDecision: "lolos_awal",
+  });
+  assert.equal("sellerDescription" in authoritative, false);
+  assert.equal("intendedUse" in authoritative, false);
+  assert.equal(authoritative.safetyStatus, "no_known_policy_trigger");
+  const prompt = buildUpcyclingSystemPrompt(authoritative);
+  assert.ok(prompt.includes("Kain Perca Katun"));
+
+  const blocked = buildAuthoritativeConvexMaterial({
+    _id: "listing-b3-1",
+    title: "Jerigen Bekas Kimia",
+    category: "plastik",
+    categoryLabel: "Plastik",
+    description: "Jerigen bekas pelarut",
+    condition: "kering",
+    characteristic: "kering_tahan_lama",
+    stock: 10,
+    unit: "pcs",
+    pricePerUnit: 5_000,
+    minOrder: 1,
+    city: "Surabaya",
+    purchasable: true,
+    status: "terbit",
+    declaredFreeOfProhibited: true,
+    safetyDecision: "diblokir",
+    upcycling: {
+      ide: [{ nama_produk: "Pot", tingkat_kesulitan: "mudah", alat_atau_proses: ["gunting"] }],
+    },
+  });
+  assert.equal(blocked.recommendationMode, "blocked");
+  assert.equal(blocked.safetyStatus, "blocked");
+  assert.equal(blocked.canPurchase, false);
+  assert.deepEqual(blocked.baselineIdeas, []);
+
+  // Magic-byte validation drops spoofed text disguised as image/jpeg
+  const validPngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  const validated = validateClientChatImages([
+    { mimeType: "image/jpeg", data: Buffer.from("<html>xss</html>").toString("base64") },
+    { mimeType: "image/jpeg", data: validPngBytes.toString("base64") },
+  ]);
+  assert.equal(validated.length, 1);
+  assert.equal(validated[0].mimeType, "image/png");
+
+  assert.equal(isTrustedListingPhotoUrl("https://abc.convex.cloud/api/storage/123"), true);
+  assert.equal(isTrustedListingPhotoUrl("https://evil.tracker.example/pixel.png"), false);
+});
+
+test("Security Audit #8, #9, #10, #12, #18: province unknown handling, seller cancel re-verification, photo ownership, createAndSubmit idempotency, and photo URL allowlist", async () => {
+  // #8: Unknown province ("Indonesia") never falsely matches same province
+  assert.equal(isSameProvince("Indonesia", "Indonesia"), false);
+  assert.equal(isSameProvince("", ""), false);
+  assert.equal(isSameProvince("Jawa Timur", "jawa timur"), true);
+
+  // #18: Untrusted external photo host blocked by default
+  const prevAllowExt = process.env.ALLOW_EXTERNAL_PHOTO_URLS;
+  delete process.env.ALLOW_EXTERNAL_PHOTO_URLS;
+  try {
+    assert.throws(() => validateSafePhotoUrl("https://tracker.evil.example/a.jpg"), /tidak diizinkan/i);
+    assert.equal(
+      validateSafePhotoUrl("https://happy-cat-123.convex.cloud/api/storage/abc"),
+      "https://happy-cat-123.convex.cloud/api/storage/abc",
+    );
+    assert.equal(
+      validateSafePhotoUrl("https://saber.web.id/images/sample.jpg"),
+      "https://saber.web.id/images/sample.jpg",
+    );
+  } finally {
+    if (prevAllowExt !== undefined) process.env.ALLOW_EXTERNAL_PHOTO_URLS = prevAllowExt;
+  }
+
+  // #9: Seller cancelling order without sellerVerifiedAt is rejected
+  const cancelHandler = (cancelOrder as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; orderId: string; reason: string }) => Promise<unknown>;
+  })._handler;
+  const unverifiedSellerOrderCtx = {
+    db: {
+      query: () => ({
+        withIndex: () => ({
+          unique: async () => ({
+            userId: "seller-1",
+            expiresAt: Date.now() + 60_000,
+            sellerVerifiedAt: undefined,
+          }),
+        }),
+      }),
+      get: async (table: string) =>
+        table === "users"
+          ? { _id: "seller-1", role: "seller", status: "active" }
+          : { _id: "ord-paid", buyerId: "buyer-1", sellerId: "seller-1", status: "dibayar" },
+    },
+  } as unknown as MutationCtx;
+  await assert.rejects(
+    () =>
+      cancelHandler(unverifiedSellerOrderCtx, {
+        sessionToken: "tok-seller-unverified-123",
+        orderId: "ord-paid",
+        reason: "Batal sepihak",
+      }),
+    /verifikasi ulang kata sandi penjual/i,
+  );
+
+  // #10: validateStoredPhotoIds blocks cross-owner reuse; safeDeleteStoredPhoto preserves other-owner file
+  const deletedStorageIds: string[] = [];
+  const storageCtx = {
+    db: {
+      system: {
+        get: async () => ({ contentType: "image/jpeg", size: 2048 }),
+      },
+      query: (table: string) => ({
+        withIndex: () => ({
+          unique: async () =>
+            table === "uploadedFiles"
+              ? { _id: "uf-1", storageId: "storage-victim", ownerId: "seller-victim" }
+              : null,
+        }),
+        take: async () => [],
+      }),
+    },
+    storage: {
+      delete: async (id: string) => {
+        deletedStorageIds.push(id);
+      },
+    },
+  } as unknown as MutationCtx;
+
+  await assert.rejects(
+    () =>
+      validateStoredPhotoIds(
+        storageCtx,
+        ["storage-victim" as never],
+        "seller-attacker" as never,
+        "seller",
+      ),
+    /milik pengguna lain/i,
+  );
+  const deleted = await safeDeleteStoredPhoto(
+    storageCtx,
+    "storage-victim" as never,
+    "seller-attacker" as never,
+    "seller",
+  );
+  assert.equal(deleted, false);
+  assert.deepEqual(deletedStorageIds, []);
+
+  // #12: listings.createAndSubmit returns existing listing when requestId already exists
+  const createSubmitHandler = (createAndSubmit as unknown as {
+    _handler: (ctx: MutationCtx, args: Record<string, unknown>) => Promise<{ listingId: string; status: string }>;
+  })._handler;
+  let insertCalled = false;
+  const idemCtx = {
+    db: {
+      query: (table: string) => ({
+        withIndex: () => ({
+          unique: async () => {
+            if (table === "sessions") {
+              return {
+                userId: "seller-1",
+                expiresAt: Date.now() + 60_000,
+                sellerVerifiedAt: Date.now() - 1_000,
+              };
+            }
+            if (table === "listings") {
+              return {
+                _id: "listing-existing-idem",
+                status: "menunggu_verifikasi",
+                safetyDecision: "lolos_awal",
+                flags: [],
+              };
+            }
+            return null;
+          },
+        }),
+      }),
+      get: async () => ({ _id: "seller-1", role: "seller", status: "active", emailVerified: true }),
+      insert: async () => {
+        insertCalled = true;
+        return "should-not-insert";
+      },
+    },
+  } as unknown as MutationCtx;
+  const idemRes = await createSubmitHandler(idemCtx, {
+    sessionToken: "tok-seller-1234567890",
+    requestId: "req-uuid-123",
+    title: "Kardus Bekas",
+    description: "Kardus kering",
+    category: "kardus",
+    jenisBahan: "Kardus bergelombang",
+    condition: "kering",
+    cleanliness: "bersih",
+    quantity: 20,
+    unit: "kg",
+    minOrder: 5,
+    pricePerUnit: 3_000,
+    province: "Jawa Barat",
+    city: "Bandung",
+    pickupAddress: "Jl. Asia Afrika 10",
+    declaredFreeOfProhibited: true,
+  });
+  assert.equal(idemRes.listingId, "listing-existing-idem");
+  assert.equal(insertCalled, false);
+});
+
+test("Security Audit #11: convex/http.ts omits wildcard CORS when APP_BASE_URL is unset, rejects non-object JSON with 400, and hides raw 500 strings", async () => {
+  const prevBaseUrl = process.env.APP_BASE_URL;
+  delete process.env.APP_BASE_URL;
+  try {
+    const cors = getCorsHeaders();
+    assert.equal("Access-Control-Allow-Origin" in cors, false);
+
+    process.env.APP_BASE_URL = "https://saber.web.id/";
+    const corsWithOrigin = getCorsHeaders();
+    assert.equal(corsWithOrigin["Access-Control-Allow-Origin"], "https://saber.web.id");
+
+    const arrayReq = new Request("https://saber.web.id/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify([1, 2, 3]),
+    });
+    await assert.rejects(() => readJsonBody(arrayReq), /harus berupa objek/i);
+
+    const nullReq = new Request("https://saber.web.id/api/auth/login", {
+      method: "POST",
+      body: "null",
+    });
+    await assert.rejects(() => readJsonBody(nullReq), /harus berupa objek/i);
+
+    const valErr = new Error("ArgumentValidationError: Object contains extra field");
+    const valRes = handleError(valErr);
+    assert.equal(valRes.status, 400);
+
+    const internalErr = new Error("SECRET_INTERNAL_STACK_DETAIL_123");
+    const internalRes = handleError(internalErr);
+    assert.equal(internalRes.status, 500);
+    const bodyText = await internalRes.text();
+    assert.equal(bodyText.includes("SECRET_INTERNAL_STACK_DETAIL_123"), false);
+  } finally {
+    if (prevBaseUrl === undefined) delete process.env.APP_BASE_URL;
+    else process.env.APP_BASE_URL = prevBaseUrl;
+  }
+});
+
+test("Server-synced cart enforces ownership, self-purchase block, safety block, and stock limits", async () => {
+  const addHandler = (addCartItem as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; listingId: string; quantity: number }) => Promise<unknown>;
+  })._handler;
+  const updateQtyHandler = (updateCartQuantity as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; cartItemId: string; quantity: number }) => Promise<unknown>;
+  })._handler;
+
+  const inserted: Record<string, unknown>[] = [];
+  const makeCartCtx = (listing: Record<string, unknown>, cartRow?: Record<string, unknown>) =>
+    ({
+      db: {
+        query: (table: string) => ({
+          withIndex: () => ({
+            unique: async () =>
+              table === "sessions" ? { userId: "buyer-1", expiresAt: Date.now() + 60_000 } : null,
+            take: async () => [],
+          }),
+        }),
+        get: async (table: string) =>
+          table === "users"
+            ? { _id: "buyer-1", role: "buyer", status: "active" }
+            : table === "cartItems"
+              ? (cartRow ?? null)
+              : listing,
+        insert: async (_table: string, doc: Record<string, unknown>) => {
+          inserted.push(doc);
+          return "cart-item-1";
+        },
+        patch: async () => undefined,
+        delete: async () => undefined,
+      },
+    }) as unknown as MutationCtx;
+
+  // Cannot buy own listing
+  await assert.rejects(
+    () =>
+      addHandler(
+        makeCartCtx({
+          _id: "l-own",
+          sellerId: "buyer-1",
+          status: "terbit",
+          stock: 10,
+          minOrder: 1,
+          unit: "kg",
+        }),
+        { sessionToken: "tok-buyer-1234567890", listingId: "l-own", quantity: 2 },
+      ),
+    /milik sendiri/i,
+  );
+
+  // Cannot add diblokir listing
+  await assert.rejects(
+    () =>
+      addHandler(
+        makeCartCtx({
+          _id: "l-b3",
+          sellerId: "seller-1",
+          status: "terbit",
+          safetyDecision: "diblokir",
+          stock: 10,
+          minOrder: 1,
+          unit: "kg",
+        }),
+        { sessionToken: "tok-buyer-1234567890", listingId: "l-b3", quantity: 2 },
+      ),
+    /habis atau masa tayangnya berakhir/i,
+  );
+
+  // Valid item inserts cleanly
+  await addHandler(
+    makeCartCtx({
+      _id: "l-ok",
+      sellerId: "seller-1",
+      status: "terbit",
+      safetyDecision: "lolos_awal",
+      stock: 10,
+      minOrder: 2,
+      unit: "kg",
+      expiresAt: Date.now() + 60_000,
+    }),
+    { sessionToken: "tok-buyer-1234567890", listingId: "l-ok", quantity: 3 },
+  );
+  assert.equal(inserted.length, 1);
+  assert.equal(inserted[0].quantity, 3);
+
+  // Cross-user IDOR on cartItems.updateQuantity is blocked
+  await assert.rejects(
+    () =>
+      updateQtyHandler(
+        makeCartCtx({}, { _id: "cart-victim", userId: "buyer-other", listingId: "l-ok", quantity: 1 }),
+        { sessionToken: "tok-buyer-1234567890", cartItemId: "cart-victim", quantity: 5 },
+      ),
+    /tidak ditemukan/i,
+  );
+});
+
+test("Server-synced notificationReads deduplicates keys and purgeDemoData preserves real production records", async () => {
+  const markReadHandler = (markNotifRead as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; notifKey: string }) => Promise<unknown>;
+  })._handler;
+  const markAllHandler = (markAllNotifsRead as unknown as {
+    _handler: (ctx: MutationCtx, args: { sessionToken: string; notifKeys: string[] }) => Promise<unknown>;
+  })._handler;
+
+  const savedKeys = new Set<string>();
+  const notifCtx = {
+    db: {
+      query: (table: string) => ({
+        withIndex: (_idx: string, fn?: (q: { eq: (f: string, v: string) => { eq?: (f2: string, v2: string) => unknown } }) => unknown) => {
+          let queriedKey = "";
+          if (fn) {
+            fn({
+              eq: (_f, v) => {
+                queriedKey = v;
+                return {
+                  eq: (_f2, v2) => {
+                    queriedKey = v2;
+                    return null;
+                  },
+                };
+              },
+            });
+          }
+          return {
+            unique: async () =>
+              table === "sessions"
+                ? { userId: "buyer-1", expiresAt: Date.now() + 60_000 }
+                : savedKeys.has(queriedKey)
+                  ? { _id: "nr-1", notifKey: queriedKey }
+                  : null,
+          };
+        },
+      }),
+      get: async () => ({ _id: "buyer-1", role: "buyer", status: "active" }),
+      insert: async (_table: string, doc: Record<string, unknown>) => {
+        savedKeys.add(String(doc.notifKey));
+        return "nr-new";
+      },
+    },
+  } as unknown as MutationCtx;
+
+  await markReadHandler(notifCtx, { sessionToken: "tok-buyer-1234567890", notifKey: "notif-a" });
+  await markAllHandler(notifCtx, {
+    sessionToken: "tok-buyer-1234567890",
+    notifKeys: ["notif-a", "notif-b", "notif-b"],
+  });
+  assert.deepEqual([...savedKeys].sort(), ["notif-a", "notif-b"]);
+
+  // purgeDemoData deletes only demo accounts & simulation rows, never real production rows
+  const purgeHandler = (purgeDemoData as unknown as {
+    _handler: (ctx: MutationCtx, args: { confirmPurge: boolean }) => Promise<{ deletedUsers: number; deletedListings: number; deletedOrders: number }>;
+  })._handler;
+  const deletedIds: string[] = [];
+  const purgeCtx = {
+    db: {
+      query: (table: string) => ({
+        collect: async () => {
+          if (table === "users") {
+            return [
+              { _id: "u-demo", isDemoAccount: true },
+              { _id: "u-real", isDemoAccount: false },
+            ];
+          }
+          if (table === "listings") {
+            return [
+              { _id: "l-sim", isSimulation: true },
+              { _id: "l-real", isSimulation: false },
+            ];
+          }
+          if (table === "orders") {
+            return [
+              { _id: "o-sim", isSimulation: true },
+              { _id: "o-real" },
+            ];
+          }
+          return [];
+        },
+        withIndex: () => ({
+          collect: async () => [],
+          unique: async () => null,
+        }),
+      }),
+      delete: async (_table: string, id: string) => {
+        deletedIds.push(id);
+      },
+    },
+  } as unknown as MutationCtx;
+
+  const purgeRes = await purgeHandler(purgeCtx, { confirmPurge: true });
+  assert.equal(purgeRes.deletedUsers, 1);
+  assert.equal(purgeRes.deletedListings, 1);
+  assert.equal(purgeRes.deletedOrders, 1);
+  assert.deepEqual(deletedIds.sort(), ["l-sim", "o-sim", "u-demo"]);
 });

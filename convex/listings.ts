@@ -28,19 +28,33 @@ import {
   cleanRequiredText,
   requireRole,
   requireVerifiedSeller,
+  safeDeleteStoredPhoto,
   validateSafePhotoUrl,
   validateStoredPhotoIds,
 } from "./lib/security";
+
+async function resolvePhotosWithMeta(
+  ctx: QueryCtx | MutationCtx,
+  listing: Pick<Doc<"listings">, "photoIds" | "photoUrls">,
+): Promise<Array<{ url: string; storageId?: Id<"_storage"> }>> {
+  const storageEntries = (
+    await Promise.all(
+      listing.photoIds.map(async (id) => {
+        const url = await ctx.storage.getUrl(id);
+        return url ? { url, storageId: id } : null;
+      }),
+    )
+  ).filter((entry): entry is { url: string; storageId: Id<"_storage"> } => entry !== null);
+  const fallbackEntries = (listing.photoUrls ?? []).map((url) => ({ url }));
+  return [...storageEntries, ...fallbackEntries];
+}
 
 async function resolvePhotoUrls(
   ctx: QueryCtx | MutationCtx,
   listing: Pick<Doc<"listings">, "photoIds" | "photoUrls">,
 ): Promise<string[]> {
-  const storageUrls = (
-    await Promise.all(listing.photoIds.map((id) => ctx.storage.getUrl(id)))
-  ).filter((u): u is string => Boolean(u));
-  const fallbackUrls = listing.photoUrls ?? [];
-  return [...storageUrls, ...fallbackUrls];
+  const photos = await resolvePhotosWithMeta(ctx, listing);
+  return photos.map((p) => p.url);
 }
 
 async function getSellerPublicMeta(
@@ -278,7 +292,7 @@ export const saveDraft = mutation({
     const pickupAddress = cleanRequiredText(args.pickupAddress, "Alamat pickup", 240);
     const conditionNote = cleanOptionalText(args.conditionNote, 300);
 
-    const photoIds = await validateStoredPhotoIds(ctx, args.photoIds ?? []);
+    const photoIds = await validateStoredPhotoIds(ctx, args.photoIds ?? [], user._id, user.role);
     const photoUrls = (args.photoUrls ?? []).slice(0, 4).map(validateSafePhotoUrl);
     const rule = CATEGORY_RULES[args.category];
     const ttlHours = resolveCategoryTtlHours(args.category, args.ttlHours);
@@ -348,7 +362,7 @@ export const saveDraft = mutation({
       const nextPhotoIdSet = new Set(photoIds);
       for (const oldId of existing.photoIds) {
         if (!nextPhotoIdSet.has(oldId)) {
-          await ctx.storage.delete(oldId).catch(() => {});
+          await safeDeleteStoredPhoto(ctx, oldId, user._id, user.role, args.listingId);
         }
       }
       await ctx.db.patch("listings", args.listingId, {
@@ -373,16 +387,43 @@ export const saveDraft = mutation({
 export const createAndSubmit = mutation({
   args: {
     sessionToken: v.string(),
+    requestId: v.optional(v.string()),
     ...listingInputArgs,
   },
   handler: async (ctx, args) => {
     const { user } = await requireVerifiedSeller(ctx, args.sessionToken);
+    const requestId = cleanOptionalText(args.requestId, 80);
+    if (requestId) {
+      const existing = await ctx.db
+        .query("listings")
+        .withIndex("by_seller_request", (q) =>
+          q.eq("sellerId", user._id).eq("requestId", requestId),
+        )
+        .unique();
+      if (existing) {
+        const existingSafety = evaluateListingSafety({
+          category: existing.category,
+          condition: existing.condition,
+          cleanliness: existing.cleanliness,
+          generatedAt: existing.generatedAt,
+          declaredFreeOfProhibited: existing.declaredFreeOfProhibited,
+          blacklistChecklist: existing.blacklistChecklist,
+          aiResult: existing.aiResult ?? null,
+          clientOnnxAnalysis: existing.clientOnnxAnalysis,
+        });
+        return {
+          listingId: existing._id,
+          status: existing.status,
+          safety: existingSafety,
+        };
+      }
+    }
     if (!args.declaredFreeOfProhibited) {
       throw new ConvexError(
         "Pernyataan bahan bebas dari bahan terlarang wajib dicentang sebelum mengirim.",
       );
     }
-    const photoIds = await validateStoredPhotoIds(ctx, args.photoIds ?? []);
+    const photoIds = await validateStoredPhotoIds(ctx, args.photoIds ?? [], user._id, user.role);
     const photoUrls = (args.photoUrls ?? []).slice(0, 4).map(validateSafePhotoUrl);
     if (photoIds.length === 0 && photoUrls.length === 0) {
       throw new ConvexError("Unggah minimal 1 foto bahan sisa sebelum mengirim.");
@@ -413,6 +454,7 @@ export const createAndSubmit = mutation({
 
     const listingId = await ctx.db.insert("listings", {
       sellerId: user._id,
+      requestId,
       title: cleanRequiredText(args.title, "Nama bahan", 120),
       description: cleanRequiredText(args.description, "Deskripsi", 2000),
       category: args.category,
@@ -590,7 +632,7 @@ export const updateMine = mutation({
       ? sanitizeDeliveryMethods(listing.category, args.deliveryMethods)
       : listing.deliveryMethods;
     const nextPhotoIds = args.photoIds
-      ? await validateStoredPhotoIds(ctx, args.photoIds)
+      ? await validateStoredPhotoIds(ctx, args.photoIds, user._id, user.role)
       : listing.photoIds;
     const nextPhotoUrls = args.photoUrls
       ? args.photoUrls.slice(0, 4).map(validateSafePhotoUrl)
@@ -658,7 +700,7 @@ export const updateMine = mutation({
       const nextSet = new Set(nextPhotoIds);
       for (const oldId of listing.photoIds) {
         if (!nextSet.has(oldId)) {
-          await ctx.storage.delete(oldId).catch(() => {});
+          await safeDeleteStoredPhoto(ctx, oldId, user._id, user.role, listing._id);
         }
       }
     }
@@ -744,7 +786,7 @@ export const removeDraft = mutation({
       throw new ConvexError("Hanya draf yang dapat dihapus permanen. Gunakan tarik untuk bahan lain.");
     }
     for (const photoId of listing.photoIds) {
-      await ctx.storage.delete(photoId).catch(() => {});
+      await safeDeleteStoredPhoto(ctx, photoId, user._id, user.role, listing._id);
     }
     await ctx.db.delete("listings", listing._id);
     return { ok: true };
@@ -780,12 +822,16 @@ export const listMine = query({
 
     const now = Date.now();
     return await Promise.all(
-      filtered.map(async (row) => ({
-        ...row,
-        resolvedPhotoUrls: await resolvePhotoUrls(ctx, row),
-        remainingMs: row.expiresAt ? Math.max(0, row.expiresAt - now) : null,
-        categoryLabel: CATEGORY_RULES[row.category].label,
-      })),
+      filtered.map(async (row) => {
+        const resolvedPhotos = await resolvePhotosWithMeta(ctx, row);
+        return {
+          ...row,
+          resolvedPhotoUrls: resolvedPhotos.map((p) => p.url),
+          resolvedPhotos,
+          remainingMs: row.expiresAt ? Math.max(0, row.expiresAt - now) : null,
+          categoryLabel: CATEGORY_RULES[row.category].label,
+        };
+      }),
     );
   },
 });
@@ -810,9 +856,11 @@ export const getMine = query({
       .order("desc")
       .take(10);
 
+    const resolvedPhotos = await resolvePhotosWithMeta(ctx, listing);
     return {
       ...listing,
-      resolvedPhotoUrls: await resolvePhotoUrls(ctx, listing),
+      resolvedPhotoUrls: resolvedPhotos.map((p) => p.url),
+      resolvedPhotos,
       remainingMs: listing.expiresAt ? Math.max(0, listing.expiresAt - Date.now()) : null,
       categoryLabel: CATEGORY_RULES[listing.category].label,
       moderationHistory: logs,
@@ -970,7 +1018,9 @@ export const listExpiredPublic = query({
             .take(limit),
       ctx.db
         .query("listings")
-        .withIndex("by_expiresAt", (q) => q.lte("expiresAt", now))
+        .withIndex("by_status_expiresAt", (q) =>
+          q.eq("status", "terbit").gt("expiresAt", 0).lte("expiresAt", now),
+        )
         .order("desc")
         .take(50),
     ]);
@@ -1034,7 +1084,10 @@ export const getPublicDetail = query({
     const isExpired = listing.expiresAt !== undefined && listing.expiresAt <= now;
     const effectiveStatus =
       listing.status === "terbit" && isExpired ? "kedaluwarsa" : listing.status;
-    const purchasable = effectiveStatus === "terbit" && listing.stock > 0;
+    const purchasable =
+      effectiveStatus === "terbit" &&
+      listing.safetyDecision !== "diblokir" &&
+      listing.stock > 0;
 
     const deliveryOptions = computeDeliveryOptions({
       category: listing.category,
@@ -1066,6 +1119,8 @@ export const getPublicDetail = query({
       ...toPublicListingCard(listing, photoUrls, seller, now),
       status: effectiveStatus,
       purchasable,
+      safetyDecision: listing.safetyDecision,
+      flags: listing.flags,
       safetyGuidance: CATEGORY_RULES[listing.category].safetyGuidance,
       nonConsumptionOnly: CATEGORY_RULES[listing.category].nonConsumptionOnly,
       declaredFreeOfProhibited: listing.declaredFreeOfProhibited,

@@ -3,3 +3,6 @@ allowBuilds:
   protobufjs: false
   sharp: false
   unrs-resolver: false
+
+overrides:
+  ws: ">=8.23.0"

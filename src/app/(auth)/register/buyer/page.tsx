@@ -138,11 +138,11 @@ function RegisterBuyerContent() {
           </label>
 
           <label className="block space-y-1 text-sm font-medium">
-            <span>Kata sandi (min. 6 karakter) *</span>
+            <span>Kata sandi (min. 8 karakter) *</span>
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -155,7 +155,7 @@ function RegisterBuyerContent() {
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}

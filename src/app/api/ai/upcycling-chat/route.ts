@@ -13,11 +13,16 @@ import {
 import {
   authenticateAiRouteRequest,
   checkRouteRateLimit,
+  detectImageMagicMime,
   isSameOriginAllowed,
   resolveGeminiModels,
 } from "@/lib/server/ai-route-guard";
-import { categoryLabels, deliveryMethodLabels, materialCharacteristicsLabels } from "@/lib/utils/format";
-import type { Category, DeliveryMethod, MaterialCharacteristics, MaterialVM } from "@/types/domain";
+import {
+  buildAuthoritativeConvexMaterial,
+  isTrustedListingPhotoUrl,
+  validateClientChatImages,
+} from "@/lib/server/upcycling-chat-server";
+import type { MaterialVM } from "@/types/domain";
 
 export const maxDuration = 60;
 
@@ -43,31 +48,34 @@ async function getDevDemoMaterials(): Promise<MaterialVM[]> {
   return cachedDemoMaterials;
 }
 
-const SABER_TO_UI_CATEGORY: Record<string, Category> = {
-  organik: "organic",
-  kain: "textile",
-  kayu: "wood",
-  kardus: "paper",
-  plastik: "plastic",
-};
-
-const SABER_TO_UI_CHAR: Record<string, MaterialCharacteristics> = {
-  cepat_rusak: "perishable",
-  kering_tahan_lama: "dry_durable",
-  berisiko_terkontaminasi: "prohibited",
-};
-
-const SABER_TO_UI_DELIVERY: Record<string, DeliveryMethod> = {
-  pickup: "pickup",
-  kurir_lokal: "local_courier",
-  kurir_instan: "instant_local",
-  kurir_sameday: "same_day_local",
-  ekspedisi_antarkota: "intercity_expedition",
-};
+async function fetchListingPhotoAsInlineImage(url: string): Promise<UpcyclingChatImage | null> {
+  if (!isTrustedListingPhotoUrl(url)) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6_000);
+  try {
+    const res = await fetch(url, { signal: controller.signal, redirect: "error" });
+    if (!res.ok) return null;
+    const contentLength = Number(res.headers.get("content-length") ?? "0");
+    if (Number.isFinite(contentLength) && contentLength > 4 * 1024 * 1024) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength <= 0 || buf.byteLength > 4 * 1024 * 1024) return null;
+    const detectedMime = detectImageMagicMime(buf);
+    if (!detectedMime) return null;
+    return { mimeType: detectedMime, data: buf.toString("base64") };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function resolveAuthoritativeMaterial(
   clientMaterial: UpcyclingMaterialContext,
-): Promise<{ material: UpcyclingMaterialContext; source: "convex" | "demo_fixture" | "client" } | null> {
+): Promise<{
+  material: UpcyclingMaterialContext;
+  source: "convex" | "demo_fixture" | "client";
+  authoritativePhotoUrls?: string[];
+} | null> {
   // 1. In development only, cross-check against demo fixtures if ID matches.
   const demoMaterials = await getDevDemoMaterials();
   const demoMatch = demoMaterials.find((m) => m.id === clientMaterial.id);
@@ -95,8 +103,8 @@ async function resolveAuthoritativeMaterial(
             ? "needs_review"
             : "no_known_policy_trigger",
         safetyConcerns: Array.from(new Set(safetyConcerns)).slice(0, 8),
-        requiredInformation: isBlocked ? [] : clientMaterial.requiredInformation,
-        baselineIdeas: isBlocked ? [] : clientMaterial.baselineIdeas,
+        requiredInformation: isBlocked ? [] : baseCtx.requiredInformation,
+        baselineIdeas: isBlocked ? [] : baseCtx.baselineIdeas,
       },
     };
   }
@@ -115,56 +123,10 @@ async function resolveAuthoritativeMaterial(
         listingId: clientMaterial.id as Id<"listings">,
       });
       if (detail) {
-        const uiCategory = SABER_TO_UI_CATEGORY[detail.category] ?? clientMaterial.category;
-        const uiChar = SABER_TO_UI_CHAR[detail.characteristic] ?? clientMaterial.characteristics;
-        const uiDeliveries: DeliveryMethod[] = Array.from(
-          new Set(
-            (detail.deliveryMethods ?? [])
-              .map((m) => SABER_TO_UI_DELIVERY[m])
-              .filter((m): m is DeliveryMethod => Boolean(m)),
-          ),
-        );
-        const isBlocked =
-          String(detail.characteristic) === "berisiko_terkontaminasi" ||
-          !detail.declaredFreeOfProhibited;
         return {
           source: "convex",
-          material: {
-            ...clientMaterial,
-            id: String(detail._id),
-            name: detail.title,
-            category: uiCategory,
-            categoryLabel: categoryLabels[uiCategory] ?? detail.categoryLabel,
-            subtype: detail.jenisBahan || clientMaterial.subtype,
-            description: detail.description,
-            conditionNote: detail.conditionNote ?? detail.condition ?? clientMaterial.conditionNote,
-            characteristics: uiChar,
-            characteristicsLabel: materialCharacteristicsLabels[uiChar] ?? uiChar,
-            quantity: detail.stock,
-            unit: detail.unit,
-            pricePerUnit: detail.pricePerUnit,
-            minimumOrder: Math.max(1, detail.minOrder),
-            city: detail.city,
-            deliveryMethods: uiDeliveries.length ? uiDeliveries : clientMaterial.deliveryMethods,
-            deliveryMethodLabels: (uiDeliveries.length
-              ? uiDeliveries
-              : clientMaterial.deliveryMethods
-            ).map((m) => deliveryMethodLabels[m] ?? m),
-            sellerName: detail.seller?.businessName || clientMaterial.sellerName,
-            canPurchase: detail.purchasable,
-            recommendationMode: isBlocked ? "blocked" : "ordinary",
-            safetyStatus: isBlocked ? "blocked" : "no_known_policy_trigger",
-            safetyConcerns: isBlocked ? ["Material berisiko / belum memenuhi deklarasi bebas B3."] : [],
-            baselineIdeas: isBlocked
-              ? []
-              : (detail.upcycling?.ide ?? []).slice(0, 5).map((idea) => ({
-                  productName: idea.nama_produk,
-                  eligibility: "eligible",
-                  difficulty: idea.tingkat_kesulitan,
-                  tools: idea.alat_atau_proses,
-                  additionalMaterials: [],
-                })),
-          },
+          material: buildAuthoritativeConvexMaterial(detail),
+          authoritativePhotoUrls: detail.photoUrls ?? [],
         };
       }
     } catch {
@@ -409,7 +371,18 @@ export async function POST(request: Request) {
       { status: 404, headers: { "Cache-Control": "no-store" } },
     );
   }
-  const images = validated.data.images ?? [];
+  // When backed by Convex, load photos strictly from the listing's stored Convex photos
+  // (prevents arbitrary Gemini Vision proxy abuse). In dev/demo mode, verify magic bytes.
+  const images: UpcyclingChatImage[] =
+    resolved.source === "convex"
+      ? (
+          await Promise.all(
+            (resolved.authoritativePhotoUrls ?? [])
+              .slice(0, 2)
+              .map(fetchListingPhotoAsInlineImage),
+          )
+        ).filter((img): img is UpcyclingChatImage => img !== null)
+      : validateClientChatImages(validated.data.images ?? []);
   const systemPrompt = buildUpcyclingSystemPrompt(
     resolved.material,
     validated.data.buyer,

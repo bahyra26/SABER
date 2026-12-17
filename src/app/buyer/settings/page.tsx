@@ -28,8 +28,8 @@ export default function BuyerSettingsPage() {
   async function handleChangePassword(event: FormEvent) {
     event.preventDefault();
     if (savingPassword) return;
-    if (newPassword.length < 6) {
-      setPasswordError({ code: "VALIDATION", message: "Kata sandi baru minimal 6 karakter." });
+    if (newPassword.length < 8) {
+      setPasswordError({ code: "VALIDATION", message: "Kata sandi baru minimal 8 karakter." });
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -121,11 +121,11 @@ export default function BuyerSettingsPage() {
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1 font-medium">
-              <span>Kata sandi baru (min. 6 karakter) *</span>
+              <span>Kata sandi baru (min. 8 karakter) *</span>
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
@@ -137,7 +137,7 @@ export default function BuyerSettingsPage() {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}

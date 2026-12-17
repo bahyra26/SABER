@@ -25,6 +25,47 @@ import {
 const inputClass =
   "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
 
+const INDONESIAN_PROVINCES = [
+  "Aceh",
+  "Sumatera Utara",
+  "Sumatera Barat",
+  "Riau",
+  "Kepulauan Riau",
+  "Jambi",
+  "Sumatera Selatan",
+  "Kepulauan Bangka Belitung",
+  "Bengkulu",
+  "Lampung",
+  "DKI Jakarta",
+  "Banten",
+  "Jawa Barat",
+  "Jawa Tengah",
+  "DI Yogyakarta",
+  "Jawa Timur",
+  "Bali",
+  "Nusa Tenggara Barat",
+  "Nusa Tenggara Timur",
+  "Kalimantan Barat",
+  "Kalimantan Tengah",
+  "Kalimantan Selatan",
+  "Kalimantan Timur",
+  "Kalimantan Utara",
+  "Sulawesi Utara",
+  "Gorontalo",
+  "Sulawesi Tengah",
+  "Sulawesi Barat",
+  "Sulawesi Selatan",
+  "Sulawesi Tenggara",
+  "Maluku",
+  "Maluku Utara",
+  "Papua",
+  "Papua Barat",
+  "Papua Selatan",
+  "Papua Tengah",
+  "Papua Pegunungan",
+  "Papua Barat Daya",
+] as const;
+
 function BuyerCheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -39,6 +80,7 @@ function BuyerCheckoutContent() {
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("pickup");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [buyerCity, setBuyerCity] = useState("");
+  const [buyerProvince, setBuyerProvince] = useState("");
   const [estimatedDistanceKmStr, setEstimatedDistanceKmStr] = useState("");
   const [pickupSchedule, setPickupSchedule] = useState("Besok pukul 10.00 WIB");
   const [paymentMethodId, setPaymentMethodId] = useState("demo_va");
@@ -67,7 +109,7 @@ function BuyerCheckoutContent() {
         const city = sessionUser?.city ?? "";
         setBuyerCity(city);
         setDeliveryAddress(sessionUser?.address ?? "");
-        const opts = await api.checkout.getDeliveryOptions(foundDraft.id, city, null);
+        const opts = await api.checkout.getDeliveryOptions(foundDraft.id, city, null, "");
         setOptions(opts);
         const firstAllowed = opts.find((o) => o.allowed);
         if (firstAllowed) setDeliveryMethod(firstAllowed.method);
@@ -90,16 +132,26 @@ function BuyerCheckoutContent() {
     };
   }, [hydrated, load]);
 
-  async function refreshDeliveryOptions(nextCity: string, nextDistanceStr = estimatedDistanceKmStr) {
+  async function refreshDeliveryOptions(
+    nextCity: string,
+    nextDistanceStr = estimatedDistanceKmStr,
+    nextProvince = buyerProvince,
+  ) {
     if (!draft) return;
     setBuyerCity(nextCity);
+    setBuyerProvince(nextProvince);
     setEstimatedDistanceKmStr(nextDistanceStr);
     const dist =
       nextDistanceStr.trim() !== "" && Number.isFinite(Number(nextDistanceStr))
         ? Number(nextDistanceStr)
         : null;
     try {
-      const opts = await api.checkout.getDeliveryOptions(draft.id, nextCity, dist);
+      const opts = await api.checkout.getDeliveryOptions(
+        draft.id,
+        nextCity,
+        dist,
+        nextProvince || undefined,
+      );
       setOptions(opts);
       const stillAllowed = opts.some((o) => o.method === deliveryMethod && o.allowed);
       if (!stillAllowed) {
@@ -130,6 +182,10 @@ function BuyerCheckoutContent() {
 
   async function handleCreateOrder() {
     if (!draft || busy) return;
+    if (!buyerCity.trim()) {
+      setError({ code: "VALIDATION", message: "Kota pembeli wajib diisi sebelum membuat pesanan." });
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -141,6 +197,8 @@ function BuyerCheckoutContent() {
       const order = await api.orders.create({
         checkoutId: draft.id,
         deliveryMethod,
+        buyerCity: buyerCity.trim(),
+        buyerProvince: buyerProvince.trim() || undefined,
         deliveryAddress: deliveryMethod !== "pickup" ? deliveryAddress : undefined,
         pickupSchedule: deliveryMethod === "pickup" ? pickupSchedule : undefined,
         estimatedDistanceKm: parsedDist,
@@ -282,14 +340,36 @@ function BuyerCheckoutContent() {
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1 text-xs font-medium">
-                <span>Kota pembeli</span>
+                <span>Kota pembeli *</span>
                 <input
+                  required
                   value={buyerCity}
                   onChange={(e) => setBuyerCity(e.target.value)}
+                  onBlur={(e) => void refreshDeliveryOptions(e.target.value)}
+                  placeholder="Contoh: Surabaya, Bandung, Medan"
                   className={inputClass}
                 />
               </label>
               <label className="block space-y-1 text-xs font-medium">
+                <span>Provinsi pembeli</span>
+                <select
+                  value={buyerProvince}
+                  onChange={(e) => {
+                    const nextProv = e.target.value;
+                    setBuyerProvince(nextProv);
+                    void refreshDeliveryOptions(buyerCity, estimatedDistanceKmStr, nextProv);
+                  }}
+                  className={inputClass}
+                >
+                  <option value="">Otomatis dari kota / Pilih provinsi</option>
+                  {INDONESIAN_PROVINCES.map((prov) => (
+                    <option key={prov} value={prov}>
+                      {prov}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1 text-xs font-medium sm:col-span-2">
                 <span>Estimasi jarak ke penjual (km, opsional — uji radius 15 km)</span>
                 <div className="flex gap-2">
                   <input

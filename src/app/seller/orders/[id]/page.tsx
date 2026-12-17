@@ -22,7 +22,7 @@ import { toServiceError, type OrderVM, type ServiceError } from "@/types/domain"
 
 function SellerOrderDetailContent() {
   const params = useParams<{ id: string }>();
-  const { api, hydrated, revision } = useApp();
+  const { api, hydrated, isMock, revision } = useApp();
   const [order, setOrder] = useState<OrderVM | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ServiceError | null>(null);
@@ -135,12 +135,12 @@ function SellerOrderDetailContent() {
             type="button"
             disabled={busy}
             onClick={() => void runTransition(() => api.orders.markReady(order.id))}
-            className="rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium disabled:opacity-50"
+            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
           >
-            Siap Diambil / Dikirim
+            {isMock ? "Siap Diambil / Dikirim" : "Siap Diambil / Diserahkan"}
           </button>
         )}
-        {["accepted", "preparing", "ready"].includes(order.status) && (
+        {isMock && order.status === "ready" && (
           <button
             type="button"
             disabled={busy}

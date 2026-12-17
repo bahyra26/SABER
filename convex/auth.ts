@@ -10,6 +10,7 @@ import {
   cleanOptionalText,
   cleanRequiredText,
   constantTimeEqualHex,
+  enforceRateLimit,
   generateOtpCode,
   generateRawToken,
   getSessionExpiry,
@@ -31,11 +32,12 @@ async function issueEmailVerification(
   input: { userId: Id<"users">; email: string; name: string },
 ) {
   const now = Date.now();
-  // Invalidate any previous unused verification codes for this user
+  // Invalidate recent unused verification codes for this user (bounded)
   const existing = await ctx.db
     .query("emailVerifications")
     .withIndex("by_user", (q) => q.eq("userId", input.userId))
-    .collect();
+    .order("desc")
+    .take(100);
   for (const row of existing) {
     if (!row.usedAt && row.expiresAt > now) {
       await ctx.db.patch("emailVerifications", row._id, { usedAt: now });
@@ -90,13 +92,25 @@ export const register = mutation({
     name: v.string(),
     email: v.string(),
     password: v.string(),
-    role: v.union(v.literal("buyer"), v.literal("seller")),
+    role: v.optional(v.literal("buyer")),
     province: v.optional(v.string()),
     city: v.optional(v.string()),
     whatsapp: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const email = normalizeEmail(args.email);
+    await enforceRateLimit(ctx, {
+      key: `auth:register:email:${email}`,
+      windowMs: 15 * 60 * 1000,
+      maxAttempts: 5,
+      message: "Terlalu banyak percobaan pendaftaran untuk email ini. Coba lagi nanti.",
+    });
+    await enforceRateLimit(ctx, {
+      key: "auth:register:global",
+      windowMs: 60 * 1000,
+      maxAttempts: 30,
+      message: "Pendaftaran sedang padat. Silakan coba lagi dalam 1 menit.",
+    });
     validatePassword(args.password);
     const name = cleanRequiredText(args.name, "Nama lengkap", 100);
     const province = cleanOptionalText(args.province, 80) ?? "";
@@ -118,7 +132,7 @@ export const register = mutation({
       name,
       email,
       passwordHash,
-      role: args.role,
+      role: "buyer",
       status: "active",
       province,
       city,
@@ -139,7 +153,7 @@ export const register = mutation({
       userId,
       tokenHash,
       expiresAt,
-      sellerVerifiedAt: args.role === "seller" ? now : undefined,
+      sellerVerifiedAt: undefined,
       createdAt: now,
     });
 
@@ -252,8 +266,20 @@ export const verifyEmailByCode = mutation({
     if (args.sessionToken) {
       const resolved = await requireAuth(ctx, args.sessionToken);
       user = resolved.user;
+      await enforceRateLimit(ctx, {
+        key: `auth:verifyOtp:user:${user._id}`,
+        windowMs: 15 * 60 * 1000,
+        maxAttempts: 10,
+        message: "Terlalu banyak percobaan verifikasi OTP. Coba lagi nanti.",
+      });
     } else if (args.email) {
       const email = normalizeEmail(args.email);
+      await enforceRateLimit(ctx, {
+        key: `auth:verifyOtp:email:${email}`,
+        windowMs: 15 * 60 * 1000,
+        maxAttempts: 10,
+        message: "Terlalu banyak percobaan verifikasi OTP. Coba lagi nanti.",
+      });
       user = await ctx.db
         .query("users")
         .withIndex("by_email", (q) => q.eq("email", email))
@@ -425,21 +451,28 @@ export const login = mutation({
   },
   handler: async (ctx, args) => {
     const email = normalizeEmail(args.email);
+    await enforceRateLimit(ctx, {
+      key: `auth:login:email:${email}`,
+      windowMs: 15 * 60 * 1000,
+      maxAttempts: 10,
+      message: "Terlalu banyak percobaan masuk. Tunggu beberapa menit lalu coba lagi.",
+    });
+
     const user = await ctx.db
       .query("users")
       .withIndex("by_email", (q) => q.eq("email", email))
       .unique();
 
-    if (!user) {
+    if (!user || (user.isDemoAccount && !isDemoAuthEnabled())) {
       throw new ConvexError("Email atau kata sandi salah.");
-    }
-    if (user.status !== "active") {
-      throw new ConvexError("Akun Anda sedang ditangguhkan. Hubungi admin SABER.");
     }
 
     const valid = await verifyPassword(args.password, user.passwordHash);
     if (!valid) {
       throw new ConvexError("Email atau kata sandi salah.");
+    }
+    if (user.status !== "active") {
+      throw new ConvexError("Akun Anda sedang ditangguhkan. Hubungi admin SABER.");
     }
 
     const now = Date.now();
@@ -717,6 +750,12 @@ export const activateSeller = mutation({
     if (user.role === "admin") {
       throw new ConvexError("Akun admin tidak dapat diaktifkan sebagai penjual.");
     }
+    await enforceRateLimit(ctx, {
+      key: `auth:activateSeller:user:${user._id}`,
+      windowMs: 15 * 60 * 1000,
+      maxAttempts: 8,
+      message: "Terlalu banyak percobaan aktivasi penjual. Coba lagi beberapa menit lagi.",
+    });
     const email = normalizeEmail(args.email);
     if (email !== user.email) {
       throw new ConvexError("Email verifikasi harus sama dengan akun pembeli yang sedang masuk.");
@@ -814,6 +853,12 @@ export const verifySellerCredentials = mutation({
     if (user.role !== "seller") {
       throw new ConvexError("Akun Anda belum terdaftar sebagai penjual.");
     }
+    await enforceRateLimit(ctx, {
+      key: `auth:verifySeller:user:${user._id}`,
+      windowMs: 15 * 60 * 1000,
+      maxAttempts: 8,
+      message: "Terlalu banyak percobaan verifikasi penjual. Coba lagi beberapa menit lagi.",
+    });
     const email = normalizeEmail(args.email);
     if (email !== user.email) {
       throw new ConvexError("Email verifikasi tidak cocok dengan akun yang sedang masuk.");
@@ -851,6 +896,12 @@ export const requestPasswordReset = mutation({
     }
 
     const email = normalizeEmail(args.email);
+    await enforceRateLimit(ctx, {
+      key: `auth:pwdResetReq:email:${email}`,
+      windowMs: 60 * 60 * 1000,
+      maxAttempts: 5,
+      message: "Terlalu banyak permintaan reset kata sandi. Coba lagi dalam 1 jam.",
+    });
     const user = await ctx.db
       .query("users")
       .withIndex("by_email", (q) => q.eq("email", email))
@@ -887,7 +938,8 @@ export const requestPasswordReset = mutation({
     const existing = await ctx.db
       .query("passwordResets")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .collect();
+      .order("desc")
+      .take(100);
     for (const row of existing) {
       if (!row.usedAt && row.expiresAt > now) {
         await ctx.db.patch("passwordResets", row._id, { usedAt: now });
@@ -950,12 +1002,22 @@ export const confirmPasswordReset = mutation({
 
     if (args.token && args.token.trim().length >= 16) {
       const tokenHash = await sha256Hex(args.token.trim());
+      await enforceRateLimit(ctx, {
+        key: `auth:pwdResetConfirm:tok:${tokenHash.slice(0, 16)}`,
+        windowMs: 15 * 60 * 1000,
+        maxAttempts: 10,
+      });
       record = await ctx.db
         .query("passwordResets")
         .withIndex("by_tokenHash", (q) => q.eq("tokenHash", tokenHash))
         .unique();
     } else if (args.email && args.code) {
       const email = normalizeEmail(args.email);
+      await enforceRateLimit(ctx, {
+        key: `auth:pwdResetConfirm:email:${email}`,
+        windowMs: 15 * 60 * 1000,
+        maxAttempts: 10,
+      });
       const cleanedCode = args.code.trim();
       if (!/^\d{6}$/.test(cleanedCode)) {
         throw new ConvexError("Kode OTP reset harus berupa 6 digit angka.");
@@ -1009,7 +1071,8 @@ export const confirmPasswordReset = mutation({
     const allSessions = await ctx.db
       .query("sessions")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .collect();
+      .order("desc")
+      .take(100);
     for (const s of allSessions) {
       if (!s.revokedAt) {
         await ctx.db.patch("sessions", s._id, { revokedAt: now });
@@ -1040,11 +1103,12 @@ export const changePassword = mutation({
       updatedAt: now,
     });
 
-    // Revoke other active sessions for this user
+    // Revoke other active sessions for this user (bounded)
     const allSessions = await ctx.db
       .query("sessions")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .collect();
+      .order("desc")
+      .take(100);
     for (const s of allSessions) {
       if (s._id !== session._id && !s.revokedAt) {
         await ctx.db.patch("sessions", s._id, { revokedAt: now });

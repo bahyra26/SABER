@@ -29,8 +29,8 @@ function ResetPasswordContent() {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (submitting) return;
-    if (newPassword.length < 6) {
-      setError({ code: "VALIDATION", message: "Kata sandi baru minimal 6 karakter." });
+    if (newPassword.length < 8) {
+      setError({ code: "VALIDATION", message: "Kata sandi baru minimal 8 karakter." });
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -127,11 +127,11 @@ function ResetPasswordContent() {
             )}
 
             <label className="block space-y-1 text-sm font-medium">
-              <span>Kata sandi baru (min. 6 karakter) *</span>
+              <span>Kata sandi baru (min. 8 karakter) *</span>
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
@@ -144,7 +144,7 @@ function ResetPasswordContent() {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}

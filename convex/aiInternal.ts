@@ -7,7 +7,7 @@ import {
   userRole,
 } from "./lib/validators";
 import { HOUR_MS, evaluateListingSafety } from "./lib/rules";
-import { requireRole, resolveSession } from "./lib/security";
+import { requireRole, requireVerifiedEmail, resolveSession } from "./lib/security";
 
 const AI_RATE_LIMIT_PER_HOUR = 15;
 
@@ -18,6 +18,7 @@ export const resolveUserAndRateLimit = internalMutation({
   },
   handler: async (ctx, args) => {
     const { user } = await requireRole(ctx, args.sessionToken, ["seller", "admin"]);
+    requireVerifiedEmail(user);
 
     if (args.listingId) {
       const listing = await ctx.db.get("listings", args.listingId);

@@ -263,7 +263,7 @@ export const saveReviewNotes = mutation({
     reviewNotes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireRole(ctx, args.sessionToken, ["admin"]);
+    const { user: admin } = await requireRole(ctx, args.sessionToken, ["admin"]);
     const listing = await ctx.db.get("listings", args.listingId);
     if (!listing) {
       throw new ConvexError("Bahan tidak ditemukan.");
@@ -282,18 +282,48 @@ export const saveReviewNotes = mutation({
       clientOnnxAnalysis: listing.clientOnnxAnalysis,
     });
 
+    const autoWithdraw = safety.decision === "diblokir" && listing.status === "terbit";
+    const cleanedReviewNotes =
+      args.reviewNotes !== undefined
+        ? cleanOptionalText(args.reviewNotes, 500)
+        : listing.reviewNotes;
+    const withdrawReason =
+      cleanedReviewNotes ||
+      `Ditarik otomatis karena evaluasi keselamatan berstatus diblokir: ${safety.reasons.join(" ")}`.slice(
+        0,
+        400,
+      );
+
     await ctx.db.patch("listings", listing._id, {
       blacklistChecklist: effectiveChecklist,
-      reviewNotes:
-        args.reviewNotes !== undefined
-          ? cleanOptionalText(args.reviewNotes, 500)
-          : listing.reviewNotes,
+      reviewNotes: cleanedReviewNotes,
       safetyDecision: safety.decision,
       flags: safety.flags,
+      ...(autoWithdraw
+        ? {
+            status: "ditarik" as const,
+            rejectionReason: withdrawReason,
+          }
+        : {}),
       updatedAt: now,
     });
 
-    return { listingId: listing._id, safety };
+    if (autoWithdraw) {
+      await ctx.db.insert("adminLogs", {
+        adminId: admin._id,
+        targetType: "listing",
+        targetId: listing._id,
+        decision: "tarik",
+        reason: withdrawReason,
+        createdAt: now,
+      });
+    }
+
+    return {
+      listingId: listing._id,
+      safety,
+      autoWithdrawn: autoWithdraw,
+    };
   },
 });
 
@@ -711,6 +741,18 @@ export const updateUserStatus = mutation({
     });
 
     if (args.status === "suspended") {
+      // Immediately revoke active sessions of the suspended user
+      const userSessions = await ctx.db
+        .query("sessions")
+        .withIndex("by_user", (q) => q.eq("userId", target._id))
+        .order("desc")
+        .take(100);
+      for (const s of userSessions) {
+        if (!s.revokedAt) {
+          await ctx.db.patch("sessions", s._id, { revokedAt: now });
+        }
+      }
+
       // Immediately withdraw active/pending listings of a suspended seller
       const sellerListings = await ctx.db
         .query("listings")

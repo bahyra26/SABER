@@ -176,6 +176,7 @@ export default defineSchema({
     pickupAddress: v.string(),
     photoIds: v.array(v.id("_storage")),
     photoUrls: v.optional(v.array(v.string())),
+    requestId: v.optional(v.string()),
     generatedAt: v.optional(v.number()),
     deliveryMethods: v.array(deliveryMethod),
     localShippingFeeIdr: v.number(),
@@ -206,7 +207,8 @@ export default defineSchema({
     .index("by_seller", ["sellerId"])
     .index("by_province_status", ["province", "status"])
     .index("by_city_status", ["city", "status"])
-    .index("by_expiresAt", ["expiresAt"])
+    .index("by_status_expiresAt", ["status", "expiresAt"])
+    .index("by_seller_request", ["sellerId", "requestId"])
     .index("by_seedKey", ["seedKey"]),
 
   orders: defineTable({
@@ -295,4 +297,38 @@ export default defineSchema({
     .index("by_status", ["status"])
     .index("by_reporter", ["reporterId"])
     .index("by_reporter_target", ["reporterId", "targetType", "targetId"]),
+
+  rateLimits: defineTable({
+    key: v.string(),
+    windowStart: v.number(),
+    count: v.number(),
+  })
+    .index("by_key", ["key"])
+    .index("by_windowStart", ["windowStart"]),
+
+  uploadedFiles: defineTable({
+    storageId: v.id("_storage"),
+    ownerId: v.id("users"),
+    createdAt: v.number(),
+  })
+    .index("by_storageId", ["storageId"])
+    .index("by_owner", ["ownerId"]),
+
+  cartItems: defineTable({
+    userId: v.id("users"),
+    listingId: v.id("listings"),
+    quantity: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_listing", ["userId", "listingId"]),
+
+  notificationReads: defineTable({
+    userId: v.id("users"),
+    notifKey: v.string(),
+    readAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_key", ["userId", "notifKey"]),
 });

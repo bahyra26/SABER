@@ -275,8 +275,8 @@ export const createOrder = mutation({
     }
 
     const now = Date.now();
-    if (listing.status !== "terbit") {
-      throw new ConvexError("Bahan tidak berstatus terbit.");
+    if (listing.status !== "terbit" || listing.safetyDecision === "diblokir") {
+      throw new ConvexError("Bahan tidak berstatus terbit atau sedang ditahan kebijakan keselamatan.");
     }
     if (listing.expiresAt !== undefined && listing.expiresAt <= now) {
       await ctx.db.patch("listings", listing._id, {
@@ -552,7 +552,7 @@ export const cancelOrder = mutation({
     reason: v.string(),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireAuth(ctx, args.sessionToken);
+    const { user, session } = await requireAuth(ctx, args.sessionToken);
     const order = await ctx.db.get("orders", args.orderId);
     if (!order) {
       throw new ConvexError("Pesanan tidak ditemukan.");
@@ -563,6 +563,11 @@ export const cancelOrder = mutation({
     const isAdmin = user.role === "admin";
     if (!isBuyer && !isSeller && !isAdmin) {
       throw new ConvexError("Anda tidak berhak membatalkan pesanan ini.");
+    }
+    if (isSeller && !isAdmin && !isBuyer && !session.sellerVerifiedAt) {
+      throw new ConvexError(
+        "Verifikasi ulang kata sandi penjual diperlukan sebelum membatalkan atau menolak pesanan.",
+      );
     }
     if (!canTransitionOrder(order.status, "dibatalkan")) {
       throw new ConvexError(`Pesanan berstatus ${order.status} tidak dapat dibatalkan.`);

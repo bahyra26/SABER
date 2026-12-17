@@ -170,6 +170,8 @@ export type EconomicSimulationInput = RecipeEconomics & {
 export type CreateOrderInput = {
   checkoutId: string;
   deliveryMethod: DeliveryMethod;
+  buyerCity?: string;
+  buyerProvince?: string;
   deliveryAddress?: string;
   pickupSchedule?: string;
   estimatedDistanceKm?: number | null;
@@ -266,6 +268,7 @@ export interface AppApi {
       checkoutId: string,
       buyerCity?: string,
       estimatedDistanceKm?: number | null,
+      buyerProvince?: string,
     ): Promise<DeliveryOptionVM[]>;
     listPaymentMethods(): Promise<PaymentMethodVM[]>;
   };

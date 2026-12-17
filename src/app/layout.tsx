@@ -20,6 +20,7 @@ const montserrat = Montserrat({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://saber.web.id"),
   title: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
   description:
     "SABER (Sisa Bermanfaat) adalah platform jual beli bahan sisa produksi UMKM dengan verifikasi keselamatan material dan rekomendasi upcycling.",

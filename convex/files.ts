@@ -1,7 +1,11 @@
 import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { HOUR_MS } from "./lib/rules";
-import { requireAuth } from "./lib/security";
+import {
+  requireAuth,
+  requireVerifiedEmail,
+  validateStoredPhotoIds,
+} from "./lib/security";
 
 const MAX_UPLOADS_PER_HOUR = 30;
 
@@ -11,6 +15,7 @@ export const generateUploadUrl = mutation({
   },
   handler: async (ctx, args) => {
     const { user } = await requireAuth(ctx, args.sessionToken);
+    requireVerifiedEmail(user);
     if (user.role !== "admin") {
       const windowStart = Math.floor(Date.now() / HOUR_MS) * HOUR_MS + 1; // offset +1ms to separate upload quota from AI quota
       const existing = await ctx.db
@@ -37,5 +42,18 @@ export const generateUploadUrl = mutation({
     }
     const uploadUrl = await ctx.storage.generateUploadUrl();
     return { uploadUrl };
+  },
+});
+
+export const confirmUpload = mutation({
+  args: {
+    sessionToken: v.string(),
+    storageId: v.id("_storage"),
+  },
+  handler: async (ctx, args) => {
+    const { user } = await requireAuth(ctx, args.sessionToken);
+    requireVerifiedEmail(user);
+    await validateStoredPhotoIds(ctx, [args.storageId], user._id, user.role);
+    return { storageId: args.storageId };
   },
 });

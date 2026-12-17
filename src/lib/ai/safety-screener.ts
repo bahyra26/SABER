@@ -1,5 +1,4 @@
 import type { InferenceSession } from "onnxruntime-web";
-import { getStoredRealSessionToken } from "../api/real-adapter";
 import { materialModelVersion } from "../materials";
 import {
   mergeVisualSafety,
@@ -226,10 +225,9 @@ async function runGeminiSafetyScreen(
     signal?.throwIfAborted();
     const formData = new FormData();
     formData.append("photo", uploadPhoto);
-    const token = getStoredRealSessionToken();
     const response = await fetch("/api/ai/screen-photo", {
       method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      credentials: "same-origin",
       body: formData,
       signal,
     });

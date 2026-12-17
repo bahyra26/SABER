@@ -1,4 +1,11 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
+
+function timingSafeSecretEqual(a: string, b: string): boolean {
+  const hashA = createHash("sha256").update(a).digest();
+  const hashB = createHash("sha256").update(b).digest();
+  return timingSafeEqual(hashA, hashB);
+}
 
 export async function GET(request: Request) {
   // Access request headers so Next.js evaluates live runtime state per request.
@@ -6,7 +13,9 @@ export async function GET(request: Request) {
 
   const secret = process.env.HEALTH_CHECK_SECRET?.trim();
   const provided = request.headers.get("x-health-secret")?.trim();
-  const authorizedDetails = Boolean(secret && provided && provided === secret);
+  const authorizedDetails = Boolean(
+    secret && provided && timingSafeSecretEqual(provided, secret),
+  );
 
   if (!authorizedDetails) {
     return Response.json(

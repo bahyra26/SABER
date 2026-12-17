@@ -191,9 +191,16 @@ export function isSameCity(cityA: string, cityB: string): boolean {
   return a.length > 0 && a === b;
 }
 
+const UNKNOWN_PROVINCE_VALUES = new Set(["", "indonesia", "lainnya", "unknown", "-"]);
+
 export function isSameProvince(provA?: string, provB?: string): boolean {
   if (!provA || !provB) return false;
-  return provA.trim().toLowerCase() === provB.trim().toLowerCase();
+  const a = provA.trim().toLowerCase();
+  const b = provB.trim().toLowerCase();
+  if (UNKNOWN_PROVINCE_VALUES.has(a) || UNKNOWN_PROVINCE_VALUES.has(b)) {
+    return false;
+  }
+  return a === b;
 }
 
 export function resolveCategoryTtlHours(
@@ -482,11 +489,17 @@ export function shouldRevealSellerContact(status: OrderStatus): boolean {
 }
 
 export function isListingPubliclyActive(
-  listing: { status: SaberListingStatus; stock: number; expiresAt?: number },
+  listing: {
+    status: SaberListingStatus;
+    stock: number;
+    expiresAt?: number;
+    safetyDecision?: SafetyDecision;
+  },
   now = Date.now(),
 ): boolean {
   return (
     listing.status === "terbit" &&
+    listing.safetyDecision !== "diblokir" &&
     listing.stock > 0 &&
     (listing.expiresAt === undefined || listing.expiresAt > now)
   );

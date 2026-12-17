@@ -14,7 +14,7 @@ import {
   type SaberCategory,
   type SaberListingStatus,
 } from "./lib/rules";
-import { hashPassword } from "./lib/security";
+import { cleanRequiredText, hashPassword, normalizeEmail, validatePassword } from "./lib/security";
 
 export const DEMO_PASSWORD = "SaberDemo123!";
 
@@ -1068,5 +1068,139 @@ export const resetDemoData = internalMutation({
     }
 
     return await runSeed(ctx);
+  },
+});
+
+export const purgeDemoData = internalMutation({
+  args: {
+    confirmPurge: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    if (!args.confirmPurge) {
+      throw new Error("Set confirmPurge: true untuk menghapus akun & data simulasi dari deployment.");
+    }
+
+    let deletedOrders = 0;
+    let deletedListings = 0;
+    let deletedLogs = 0;
+    let deletedUsers = 0;
+    let deletedSessions = 0;
+
+    const [orders, listings, logs, users] = await Promise.all([
+      ctx.db.query("orders").collect(),
+      ctx.db.query("listings").collect(),
+      ctx.db.query("adminLogs").collect(),
+      ctx.db.query("users").collect(),
+    ]);
+
+    for (const o of orders) {
+      if (o.isSimulation) {
+        await ctx.db.delete("orders", o._id);
+        deletedOrders += 1;
+      }
+    }
+    for (const l of listings) {
+      if (l.isSimulation) {
+        await ctx.db.delete("listings", l._id);
+        deletedListings += 1;
+      }
+    }
+    for (const log of logs) {
+      if (log.isSimulation) {
+        await ctx.db.delete("adminLogs", log._id);
+        deletedLogs += 1;
+      }
+    }
+
+    for (const u of users) {
+      if (!u.isDemoAccount) continue;
+      const [sessions, profile, verifs, resets, favs, carts, reads] = await Promise.all([
+        ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("userId", u._id)).collect(),
+        ctx.db.query("sellerProfiles").withIndex("by_user", (q) => q.eq("userId", u._id)).unique(),
+        ctx.db.query("emailVerifications").withIndex("by_user", (q) => q.eq("userId", u._id)).collect(),
+        ctx.db.query("passwordResets").withIndex("by_user", (q) => q.eq("userId", u._id)).collect(),
+        ctx.db.query("favorites").withIndex("by_user", (q) => q.eq("userId", u._id)).collect(),
+        ctx.db.query("cartItems").withIndex("by_user", (q) => q.eq("userId", u._id)).collect(),
+        ctx.db.query("notificationReads").withIndex("by_user", (q) => q.eq("userId", u._id)).collect(),
+      ]);
+      for (const s of sessions) {
+        await ctx.db.delete("sessions", s._id);
+        deletedSessions += 1;
+      }
+      if (profile) await ctx.db.delete("sellerProfiles", profile._id);
+      for (const row of verifs) await ctx.db.delete("emailVerifications", row._id);
+      for (const row of resets) await ctx.db.delete("passwordResets", row._id);
+      for (const row of favs) await ctx.db.delete("favorites", row._id);
+      for (const row of carts) await ctx.db.delete("cartItems", row._id);
+      for (const row of reads) await ctx.db.delete("notificationReads", row._id);
+      await ctx.db.delete("users", u._id);
+      deletedUsers += 1;
+    }
+
+    return {
+      ok: true,
+      deletedUsers,
+      deletedSessions,
+      deletedListings,
+      deletedOrders,
+      deletedLogs,
+    };
+  },
+});
+
+export const bootstrapAdmin = internalMutation({
+  args: {
+    email: v.string(),
+    name: v.string(),
+    password: v.string(),
+    whatsapp: v.optional(v.string()),
+    province: v.optional(v.string()),
+    city: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const email = normalizeEmail(args.email);
+    const name = cleanRequiredText(args.name, "Nama admin", 100);
+    validatePassword(args.password);
+    const passwordHash = await hashPassword(args.password);
+    const now = Date.now();
+
+    const existing = await ctx.db
+      .query("users")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .unique();
+
+    if (existing) {
+      await ctx.db.patch("users", existing._id, {
+        name,
+        role: "admin",
+        status: "active",
+        passwordHash,
+        emailVerified: true,
+        emailVerifiedAt: now,
+        onboarded: true,
+        isDemoAccount: false,
+        demoKey: undefined,
+        updatedAt: now,
+      });
+      return { userId: existing._id, email, updated: true };
+    }
+
+    const userId = await ctx.db.insert("users", {
+      name,
+      email,
+      passwordHash,
+      role: "admin",
+      status: "active",
+      province: args.province?.trim() || "DKI Jakarta",
+      city: args.city?.trim() || "Jakarta",
+      whatsapp: args.whatsapp?.trim() || "081100000000",
+      emailVerified: true,
+      emailVerifiedAt: now,
+      onboarded: true,
+      isDemoAccount: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { userId, email, updated: false };
   },
 });
