@@ -21,9 +21,48 @@ const montserrat = Montserrat({
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://saber.web.id"),
-  title: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
+  title: {
+    default: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
+    template: "%s | SABER",
+  },
   description:
-    "SABER (Sisa Bermanfaat) adalah platform jual beli bahan sisa produksi UMKM dengan verifikasi keselamatan material dan rekomendasi upcycling.",
+    "SABER (Sisa Bermanfaat) adalah marketplace bahan sisa produksi UMKM Indonesia dengan kurasi keselamatan berlapis, AI Upcycling, dan logistik lokal hingga antarkota.",
+  keywords: [
+    "SABER",
+    "Sisa Bermanfaat",
+    "marketplace bahan sisa UMKM",
+    "ekonomi sirkular Indonesia",
+    "upcycling bahan bekas",
+    "limbah produksi UMKM",
+    "kain perca",
+    "potongan kayu",
+    "kardus bekas",
+    "plastik daur ulang",
+    "bahan organik kompos",
+  ],
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    siteName: "SABER (Sisa Bermanfaat)",
+    title: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
+    description:
+      "Temukan bahan sisa produksi UMKM yang terverifikasi untuk diolah ulang menjadi produk bernilai baru bersama SABER.",
+    images: [
+      {
+        url: "/og-image",
+        width: 1200,
+        height: 630,
+        alt: "SABER (Sisa Bermanfaat) - Marketplace Bahan Sisa Produksi UMKM",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
+    description:
+      "Marketplace bahan sisa produksi UMKM Indonesia dengan kurasi keselamatan berlapis dan AI Upcycling.",
+    images: ["/og-image"],
+  },
   icons: {
     icon: "/images/brand/saber-mark.svg",
   },

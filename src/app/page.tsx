@@ -6,6 +6,7 @@ import { HeroArtisanPortrait } from "@/components/home/hero-artisan-portrait";
 import { HomeHeader } from "@/components/home/home-header";
 import { HomeMotion } from "@/components/home/home-motion";
 import { SaberBrand } from "@/components/shared/saber-brand";
+import { APP_URL, safeJsonLd } from "@/lib/server/public-listing-seo";
 
 function delayStyle(
   variable: "--enter-delay" | "--reveal-delay",
@@ -18,6 +19,51 @@ export const metadata: Metadata = {
   title: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
   description:
     "Temukan bahan sisa produksi UMKM yang terverifikasi untuk diolah ulang. Manfaatkan kembali, ciptakan nilai baru bersama SABER.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    siteName: "SABER (Sisa Bermanfaat)",
+    url: "/",
+    title: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
+    description:
+      "Temukan bahan sisa produksi UMKM yang terverifikasi untuk diolah ulang. Manfaatkan kembali, ciptakan nilai baru bersama SABER.",
+    images: [
+      {
+        url: "/og-image",
+        width: 1200,
+        height: 630,
+        alt: "SABER (Sisa Bermanfaat) - Marketplace Bahan Sisa Produksi UMKM",
+      },
+    ],
+  },
+};
+
+const homeStructuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      name: "SABER (Sisa Bermanfaat)",
+      url: APP_URL,
+      logo: `${APP_URL}/images/brand/saber-mark.svg`,
+      description:
+        "Marketplace bahan sisa produksi UMKM Indonesia dengan kurasi keselamatan berlapis dan AI Upcycling.",
+    },
+    {
+      "@type": "WebSite",
+      name: "SABER (Sisa Bermanfaat)",
+      url: APP_URL,
+      inLanguage: "id-ID",
+      potentialAction: {
+        "@type": "SearchAction",
+        target: `${APP_URL}/buyer/marketplace?search={search_term_string}`,
+        "query-input": "required name=search_term_string",
+      },
+    },
+  ],
 };
 
 const heroAvatars = [
@@ -156,6 +202,10 @@ export default function HomePage() {
 
       <HomeHeader />
       <HomeMotion />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(homeStructuredData) }}
+      />
 
       <main id="konten-utama" className="flex-1">
         {/* Section 1: Beranda / Hero */}

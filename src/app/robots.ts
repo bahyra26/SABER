@@ -7,7 +7,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/buyer/marketplace", "/buyer/marketplace/"],
+        allow: ["/", "/buyer/marketplace", "/buyer/marketplace/", "/dampak", "/upcycling", "/og-image"],
         disallow: [
           "/admin",
           "/admin/",
