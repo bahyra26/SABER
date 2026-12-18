@@ -1,76 +1,133 @@
+<div align="center">
+
 # SABER (Sisa Bermanfaat)
 
-**Marketplace & AI Upcycling Studio untuk Bahan Sisa Produksi UMKM Indonesia.**
+**Marketplace & AI Upcycling Studio untuk Bahan Sisa Produksi UMKM Indonesia**
 
-Live Production: **[https://www.saber.web.id](https://www.saber.web.id)**
+[![Live Production](https://img.shields.io/badge/Live%20App-www.saber.web.id-807d4a?style=for-the-badge)](https://www.saber.web.id)
+[![TECHCOMFEST 2027](https://img.shields.io/badge/TECHCOMFEST%202027-Web%20Application-24231d?style=for-the-badge)](#kesesuaian-tema-techcomfest-2027--sdg-8)
+[![Sub-Tema 2](https://img.shields.io/badge/Sub--Tema%202-UMKM%20%26%20Ekonomi%20Kreatif-ebd67b?style=for-the-badge&labelColor=24231d)](#kesesuaian-tema-techcomfest-2027--sdg-8)
+[![SDG 8](https://img.shields.io/badge/SDG%208-Decent%20Work%20%26%20Economic%20Growth-2c4c27?style=for-the-badge)](#kesesuaian-tema-techcomfest-2027--sdg-8)
 
-SABER menghubungkan UMKM penghasil bahan sisa produksi (kayu, tekstil, plastik bersih, kardus/kertas, dan organik non-pangan) dengan perajin, kreator upcycling, dan pelaku usaha daur ulang di seluruh Indonesia, dilengkapi **kurasi keselamatan 3 lapis**, **asisten AI Upcycling + visualisasi produk**, **pengiriman cerdas berbasis jarak**, dan **transparansi dampak sirkular terbuka**.
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
+![Tailwind CSS v4](https://img.shields.io/badge/Tailwind%20CSS-v4-06b6d4?logo=tailwindcss&logoColor=white)
+![Convex Cloud](https://img.shields.io/badge/Convex-Cloud-ee342f)
+
+**[Buka Aplikasi Live (`https://www.saber.web.id`)](https://www.saber.web.id)** · **[Panduan Uji Coba Juri](#panduan-uji-coba-juri--akun-demo)** · **[Fitur Utama](#fitur-utama)** · **[Arsitektur & Keamanan](#arsitektur--tech-stack)**
+
+</div>
 
 ---
 
-## Masalah yang Diselesaikan
+## Ringkasan Produk
 
-1. **Bahan sisa layak olah berakhir menjadi limbah:** Konveksi, bengkel mebel, percetakan, kedai kopi, dan UMKM pangan menghasilkan potongan kayu, kain perca, kardus, botol bersih, dan ampas organik setiap hari tanpa saluran distribusi yang rapi.
-2. **Risiko keamanan bahan (B3, medis, jamur berat):** Marketplace umum tidak memisahkan bahan sisa aman dari limbah berbahaya dan tidak menjaga kesegaran bahan organik.
-3. **Pembeli bingung mengolah bahan sisa:** Perajin atau pemula sering kesulitan menentukan ide produk bernilai jual, langkah pengerjaan, serta estimasi biaya dan margin.
+**SABER (Sisa Bermanfaat)** adalah aplikasi web full-stack yang menghubungkan **UMKM penghasil bahan sisa produksi** (kayu, kain & tekstil, plastik bersih, kardus/kertas, serta organik non-pangan) dengan **perajin, kreator upcycling, dan pelaku ekonomi kreatif** di seluruh Indonesia.
+
+Berbeda dari marketplace umum, SABER menggabungkan:
+1. **Kurasi Keselamatan 3 Lapis (Fail-Closed)** — skrining foto **SABER Vision AI**, deklarasi wajib bebas B3 penjual, dan moderasi manual Admin sebelum listing tayang.
+2. **SABER AI Upcycling Studio & Visual AI** — analisis foto/spesifikasi bahan sisa menjadi 3 rekomendasi produk bernilai jual lengkap dengan visualisasi foto konsep produk, panduan 4 langkah, serta chatbot streaming interaktif.
+3. **Pengiriman Cerdas Berbasis Kesegaran & Jarak (Haversine)** — bahan organik otomatis dibatasi khusus pickup/kurir lokal satu kota, sedangkan material kering mendukung pengiriman se-Indonesia.
+4. **Checkout & Pembayaran QRIS + Transparansi Dampak Sirkular Terbuka (`/dampak`)** — menghitung metrik material tersalurkan, estimasi `CO2e` terselamatkan, UMKM aktif, dan sebaran kota secara nyata dari basis data produksi.
+
+---
+
+## Kesesuaian Tema TECHCOMFEST 2027 & SDG 8
+
+| Dimensi Penilaian | Implementasi pada SABER |
+|---|---|
+| **Sub-Tema 2 — Economy & Digital Empowerment (UMKM / Ekonomi Kreatif)** | Mendigitalisasi rantai pasok bahan sisa produksi UMKM (konveksi, mebel, percetakan, kedai kopi, kuliner) agar langsung terserap oleh pelaku ekonomi kreatif dan perajin lokal dengan harga transparan serta biaya produksi lebih rendah. |
+| **SDG 8 — Decent Work and Economic Growth** | Mengubah beban biaya pembuangan limbah UMKM menjadi sumber pendapatan tambahan, sekaligus menurunkan hambatan memulai usaha kriya/upcycling bagi pemula melalui ide usaha, langkah produksi, dan estimasi modal dari **SABER AI**. |
+| **Masalah Nyata & Solusi Terukur** | Menyelesaikan 3 masalah inti sekaligus: (1) bahan sisa layak olah yang berakhir ke TPA, (2) risiko limbah B3/medis/busuk pada jual-beli barang bekas, dan (3) kebingungan calon pembeli dalam mengolah bahan sisa menjadi produk bernilai jual. |
+
+---
+
+## Panduan Uji Coba Juri & Akun Demo
+
+Seluruh fitur dapat diuji langsung secara live di **[https://www.saber.web.id](https://www.saber.web.id)** (tanpa perlu instalasi lokal).
+
+### 1. Akun Pengujian Siap Pakai (Live Produksi `saber.web.id`)
+
+| Peran | Halaman Masuk | Email | Kata Sandi | Cara Akses & Fitur Utama yang Dapat Diuji |
+|---|---|---|---|---|
+| **Publik (Tanpa Login)** | [saber.web.id](https://www.saber.web.id) | *(tanpa akun)* | *(tanpa akun)* | Beranda interaktif, Katalog Marketplace (`/buyer/marketplace`), Detail Produk + Ongkir, Pratinjau Studio AI (`/upcycling`), dan Dashboard Dampak Sirkular (`/dampak`). |
+| **Pembeli (Terverifikasi)** | [saber.web.id/login](https://www.saber.web.id/login) | `saberjuribuyernk7@euploading.com` | `SaberJuri2027!` | Masuk di `/login` → langsung uji **Marketplace, Favorit, Studio SABER AI + Visual AI (`/upcycling`), Chatbot Streaming SABER AI (`/buyer/upcycling/[id]`), Keranjang, Checkout Ongkir, dan Pembayaran QRIS** (unggah gambar apa saja sebagai bukti transfer simulasi untuk verifikasi otomatis). |
+| **Penjual UMKM (Disetujui Admin)** | [saber.web.id/login](https://www.saber.web.id/login) → [saber.web.id/register/seller](https://www.saber.web.id/register/seller) | `saberjuriseller4u6@euploading.com` | `SaberJuri2027!` | 1) Masuk dulu di `/login` menggunakan akun ini.<br>2) Klik menu profil kanan atas → **Mode Penjual** (atau buka `/register/seller`), lalu masukkan kembali sandi `SaberJuri2027!` untuk verifikasi ulang sesi penjual.<br>3) Masuk ke `/seller/dashboard` dan uji **Unggah Material Baru (`/seller/materials/new`)** dengan **SABER Vision AI + Deklarasi Wajib B3**, Kelola Listing, Pesanan, & Transaksi. |
+| **Daftar Akun Baru (Email OTP Real)** | [saber.web.id/register/buyer](https://www.saber.web.id/register/buyer) | *(email pribadi Anda)* | *(min. 8 karakter)* | Juri juga dapat mendaftar akun baru secara langsung; email **kode OTP 6 digit** akan terkirim secara real-time ke kotak masuk untuk verifikasi di `/verifikasi-email`. |
+| **Admin Kurator & Moderasi** | [saber.web.id/admin/login](https://www.saber.web.id/admin/login) | *(terlindungi)* | *(terlindungi)* | Alur lengkap Admin (**Dashboard KPI, Verifikasi Penjual UMKM Baru di `/admin/sellers`, Moderasi & Publikasi Material di `/admin/verification`, Audit Log**) diperagakan penuh pada **Video Demo** (Babak 9–10). Demi keamanan data produksi, kredensial Admin live tidak dipublikasikan di repositori publik (tersedia melalui narahubung tim, atau dapat diuji penuh di mode lokal melalui perintah `seed` di bawah). |
+
+### 2. Alur Rekomendasi Pengujian Cepat untuk Juri (~5 Menit)
+
+1. **Eksplorasi Publik (`/` & `/dampak`):** Lihat hero interaktif, kategori material, keunggulan 3 lapis, dan metrik Dampak Sirkular real-time (`/dampak`).
+2. **Masuk sebagai Pembeli (`/login`):** Pakai `saberjuribuyernk7@euploading.com` / `SaberJuri2027!`.
+   - Buka **`/upcycling`** → unggah foto material (kayu/kain/plastik/kardus) → klik **Analisis Material** → lihat analisis **SABER AI**, 3 foto produk **Visual AI**, dan tab **Cara Pengolahan**.
+   - Buka **`/buyer/marketplace`** → pilih produk → coba **AI Upcycling** (chatbot streaming **SABER AI** kontekstual per produk) → klik tombol **Keranjang** → **Checkout** → selesaikan pop-up **QRIS** (unggah bukti gambar simulasi) hingga status **Pembayaran Berhasil Diverifikasi**.
+3. **Masuk sebagai Penjual UMKM (`/login` → `/register/seller`):** Keluar dari akun Pembeli, masuk dengan `saberjuriseller4u6@euploading.com` / `SaberJuri2027!`, lalu buka `/register/seller` dan masukkan ulang sandi `SaberJuri2027!` untuk masuk ke **Dashboard Penjual (`UMKM Kreasi Sirkular Nusantara`)**.
+   - Buka **`/seller/materials/new`** → unggah foto material → lihat hasil skrining **SABER Vision AI**, pengisian deklarasi 6 daftar hitam B3, pratinjau aturan masa tayang & pengiriman otomatis, lalu kirim ke antrean moderasi Admin.
 
 ---
 
 ## Fitur Utama
 
 ### 1. Kurasi Keselamatan 3 Lapis (Fail-Closed)
-Setiap listing bahan sisa wajib melewati 3 tahap sebelum tampil di katalog publik:
-- **Lapis 1 - Skrining Foto AI (Gemini Vision):** Mengklasifikasi kategori (`wood`, `textile`, `plastic`, `paper`, `organic`) dan memberi flag risiko visual/inkonsistensi foto.
-- **Lapis 2 - Deklarasi Wajib Penjual:** Penjual mengisi bukti kondisi fisik, 7 indikator risiko, 6 daftar hitam bahan terlarang (B3, medis, kimia beracun, tajam berbahaya, busuk berat), serta deklarasi eksplisit bebas bahan terlarang.
-- **Lapis 3 - Tinjauan Manual Admin:** Admin memverifikasi bukti, memberi catatan pemeriksaan, atau memblokir listing berbahaya. Edit pada listing aktif otomatis mengirim ulang ke antrean verifikasi.
+Setiap listing bahan sisa wajib melewati 3 lapis verifikasi sebelum tampil di katalog publik:
+- **Lapis 1 — Skrining Foto SABER Vision AI:** Mengklasifikasi 5 kategori material (`wood`, `textile`, `plastic`, `paper`, `organic`) dan menandai indikasi limbah berbahaya B3 atau foto di luar kategori secara fail-closed.
+- **Lapis 2 — Deklarasi Wajib Penjual:** Penjual wajib mengisi bukti kondisi fisik, 7 indikator risiko, 6 daftar hitam bahan terlarang (limbah medis, kimia/B3, tajam berbahaya, busuk/berjamur berat), waktu bahan dihasilkan, serta centang deklarasi resmi bebas B3.
+- **Lapis 3 — Tinjauan Manual Admin:** Admin meninjau bukti, mencatat observasi pemeriksaan, dan memutuskan setuju/revisi/tolak/blokir. Setiap pengeditan pada listing aktif otomatis dikembalikan ke antrean verifikasi.
 
-### 2. AI Upcycling Studio & Visualisasi Produk AI
-- **Analisis Foto & Material (`/upcycling`):** Pengguna mengunggah foto/detail bahan sisa untuk dianalisis oleh **Google Gemini 2.5 Flash** guna menghasilkan skrining keselamatan B3, karakteristik bahan, dan 3 rekomendasi ide produk beserta panduan 4 langkah, alat, dan estimasi waktu.
-- **Visualisasi Produk AI (Cloudflare Workers AI):** Setiap ide produk upcycling dapat divisualisasikan langsung menjadi foto konsep produk melalui endpoint `/api/ai/upcycling-image` (terintegrasi dengan Cloudflare Workers AI).
-- **Asisten Produk & Simulator Ekonomi (`/buyer/upcycling/[id]`):** Chatbot Gemini kontekstual per produk katalog, rekomendasi berbasis aturan (`sisa-upcycling-v1`, 25 resep terkurasi), konsultasi terstruktur, dan simulator biaya-pendapatan-margin batch.
+### 2. SABER AI Upcycling Studio & Visualisasi Produk AI
+- **Analisis Foto & Material (`/upcycling`):** Pengguna mengunggah foto/spesifikasi bahan sisa untuk dianalisis oleh **SABER AI** menjadi skrining keselamatan B3, karakteristik bahan, dan 3 rekomendasi produk upcycling lengkap dengan panduan 4 langkah, alat, bahan tambahan, serta estimasi waktu.
+- **Visual AI Produk:** Setiap ide produk langsung divisualisasikan menjadi foto konsep produk melalui proxy aman `POST /api/ai/upcycling-image`.
+- **Asisten Diskusi Streaming & Simulator Ekonomi (`/buyer/upcycling/[id]`):** Chatbot streaming **SABER AI** yang terikat fakta listing dari basis data, dilengkapi rule engine `sisa-upcycling-v1` (25 resep terkurasi) dan simulator HPP/margin batch.
 
 ### 3. Katalog Beragam & Pengiriman Cerdas Indonesia
-- **Katalog Publik (`/buyer/marketplace`):** Urutan default diacak secara seimbang lintas 5 kategori (`Acak & Beragam`), pencarian cepat, filter kategori/kota/harga, optimasi gambar **AVIF/WebP**, dan skeleton loading.
-- **Guardrail Kesegaran & Jarak (Haversine):**
-  - Bahan **Organik (Non-Konsumsi)** memiliki masa tayang singkat otomatis dan dibatasi hanya **Pickup / Kurir Lokal satu kota** (radius lokal) demi keamanan kesegaran.
-  - Bahan **Kering & Plastik** mendukung pengiriman **Pickup, Lokal, hingga Ekspedisi Antarkota se-Indonesia** dengan estimasi ongkir berbasis jarak koordinat kota dan berat.
-- **Masa Tayang Otomatis:** Cron backend Convex (`expireOverdueListings`) otomatis menonaktifkan listing yang melewati batas waktu tayang.
+- **Katalog Publik (`/buyer/marketplace`):** Urutan default diacak seimbang lintas 5 kategori (`Acak & Beragam`), pencarian cepat, filter kategori/kota/harga, optimasi gambar **AVIF/WebP**, dan skeleton loading.
+- **Aturan Kesegaran & Jarak (Haversine):**
+  - Bahan **Organik (Non-Konsumsi)** memiliki masa tayang singkat otomatis dan dibatasi hanya **Pickup / Kurir Lokal satu kota** demi keamanan kesegaran.
+  - Bahan **Kering & Plastik** mendukung **Pickup, Kurir Lokal, hingga Ekspedisi Antarkota se-Indonesia** dengan estimasi ongkir berbasis koordinat kota dan berat.
+- **Kedaluwarsa Otomatis:** Cron backend Convex (`expireOverdueListings`) otomatis menonaktifkan listing melewati masa tayang.
 
-### 4. Checkout Transparan & Pembayaran QRIS
-- Keranjang belanja tersinkronisasi server per pengguna dan validasi stok real-time.
-- Modal **QRIS Interaktif** dengan unggah bukti pembayaran dan verifikasi alur transaksi end-to-end hingga pembukaan kontak WhatsApp serta alamat pengambilan penjual (kontak penjual terlindungi sebelum transaksi berstatus dibayar).
+### 4. Keranjang, Checkout & Pembayaran QRIS Interaktif
+- Keranjang tersinkronisasi server per pengguna dengan validasi stok real-time dan pengelompokan per penjual.
+- Pop-up **QRIS Interaktif** dengan hitung mundur, unggah bukti pembayaran, dan verifikasi otomatis (mode demo) yang membuka kontak WhatsApp serta titik pickup penjual pasca-bayar (melindungi privasi kontak sebelum transaksi lunas).
 
-### 5. Dashboard Dampak Sirkular Terbuka (`/dampak`)
-- Menampilkan indikator dampak langsung dari basis data produksi Convex: total stok material siap olah, estimasi berat tersalurkan (`kg`, tanpa imputasi unit non-berat), estimasi penghematan emisi `CO2e`, jaringan UMKM aktif, dan sebaran kota aktif dengan filter periode (`Semua Waktu`, `30 Hari`, `7 Hari`).
+### 5. Onboarding Penjual Berjenjang & Moderasi Admin
+- Setiap pengguna memulai sebagai Pembeli dengan verifikasi **email OTP 6 digit** nyata.
+- Pengajuan menjadi Penjual UMKM (`/register/seller`) wajib re-verifikasi sandi dan ditinjau/disetujui terlebih dahulu oleh Admin (`/admin/sellers`) sebelum dapat masuk ke Dashboard Penjual dan mengunggah material.
+- Seluruh tindakan kurasi Admin tercatat pada jejak audit (`adminLogs`).
 
-### 6. SEO, Metadata & Performa Produksi
-- Branded OpenGraph image `1200x630` di `/og-image`, `robots.txt`, `sitemap.xml` dinamis dari listing terbit, serta JSON-LD terstruktur (`Organization`, `WebSite`, dan `Product` per halaman detail katalog).
+### 6. Dashboard Dampak Sirkular (`/dampak`) & SEO Produksi
+- Menampilkan metrik dampak langsung dari basis data produksi Convex: total stok material siap olah, estimasi berat tersalurkan (`kg`, jujur tanpa imputasi unit non-berat), estimasi penghematan `CO2e`, jumlah UMKM aktif, dan sebaran kota aktif dengan filter periode (`Semua Waktu`, `30 Hari`, `7 Hari`).
+- Dilengkapi OpenGraph image dinamis `1200x630` (`/og-image`), `robots.txt`, `sitemap.xml` dinamis dari listing terbit, dan JSON-LD (`Organization`, `WebSite`, `Product`).
 
 ---
 
 ## Arsitektur & Tech Stack
 
+Repositori ini menggunakan arsitektur **monorepo** (Frontend + BFF API Routes di `src/`, Backend database/functions/storage/crons di `convex/`):
+
 | Lapisan | Teknologi |
 |---|---|
 | Frontend & BFF | **Next.js 16** (App Router, Turbopack, `cacheComponents`), **React 19**, **TypeScript**, **Tailwind CSS v4** |
 | Backend, Database & Storage | **Convex Cloud** (reactive queries/mutations, cron jobs, File Storage `_storage`, HTTP API) |
-| AI Vision & Upcycling LLM | **Google Gemini API** (`gemini-2.5-flash` / `gemini-2.5-flash-lite`) + Rule Engine `sisa-safety-v1` & `sisa-upcycling-v1` |
-| AI Product Image Generator | **Cloudflare Workers AI** via proxy aman `POST /api/ai/upcycling-image` |
-| Email Transaksional | **Resend** (verifikasi email OTP 6 digit & reset kata sandi) |
+| Mesin SABER AI & Vision AI | **Google Gemini API** (`gemini-2.5-flash-lite` / `gemini-2.5-flash`, non-thinking low-latency) + Rule Engine `sisa-safety-v1` & `sisa-upcycling-v1` |
+| Mesin Visualisasi Produk AI | **Cloudflare Workers AI** via proxy aman `POST /api/ai/upcycling-image` (proteksi SSRF + rate limit + auth gate) |
+| Email Transaksional | **Resend** (`no-reply@saber.web.id` — pengiriman kode OTP 6 digit & reset kata sandi real-time) |
 | Hosting & Edge | **Vercel** (`https://www.saber.web.id`) |
 
 ---
 
-## Alur Peran Pengguna
+## Keamanan & Verifikasi Kualitas
 
-1. **Publik (`/`, `/buyer/marketplace`, `/buyer/marketplace/[id]`, `/upcycling`, `/dampak`):** Menjelajahi katalog UMKM terverifikasi, melihat dampak sirkular real-time, dan mempelajari panduan AI Upcycling.
-2. **Pembeli (`/login`, `/register/buyer`, `/buyer/*`):** Verifikasi email OTP, kelola favorit & keranjang, gunakan AI Upcycling & visualisasi produk, checkout dengan hitung ongkir & QRIS, pantau status pesanan, dan beri ulasan pasca-transaksi.
-3. **Penjual UMKM (`/register/seller`, `/seller/*`):** Setiap pengguna mendaftar sebagai pembeli terlebih dahulu, mengajukan aktivasi UMKM untuk ditinjau dan disetujui Admin, melakukan verifikasi ulang kata sandi sesi penjual, lalu mengelola listing, foto material, pesanan masuk, dan laporan transaksi.
-4. **Admin Kurator (`/admin/login`, `/admin/*`):** Meninjau pengajuan penjual baru, memverifikasi/menolak/memblokir listing material dengan alasan tercatat, memantau pesanan, laporan pengguna, dan jejak audit (`adminLogs`).
+Aplikasi telah diaudit menyeluruh dan diperkeras untuk lingkungan produksi:
+- **Autentikasi & Sesi Aman:** Token sesi disimpan dalam **HttpOnly; Secure; SameSite=Lax** cookie (bukan `localStorage`), hashing kata sandi **PBKDF2-SHA256 (100.000 iterasi)**, re-verifikasi kata sandi sesi penjual, serta pemblokiran akun demo secara fail-closed saat produksi.
+- **Header Keamanan Browser:** `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `COOP`, dan `HSTS` pada [next.config.ts](next.config.ts).
+- **Anti-Abuse & Validasi:** Rate limiting pada endpoint autentikasi, AI, dan upload; gate `emailVerified` sebelum akses AI/storage; validasi magic-byte berkas gambar (`JPEG`/`PNG`/`WebP`); kepemilikan file storage (`uploadedFiles`); proteksi SSRF; serta isolasi prompt AI dari input tidak tepercaya.
 
 ---
 
-## Menjalankan Proyek Secara Lokal
+## Menjalankan Proyek Secara Lokal (Termasuk Mode Admin Lokal)
 
 ### Prasyarat
 - **Node.js** 20+
@@ -83,11 +140,11 @@ pnpm install
 
 ### 2. Konfigurasi Environment (`.env.local`)
 Siapkan variabel berikut di `.env.local` (dan di dashboard Convex / Vercel untuk produksi):
-- `NEXT_PUBLIC_CONVEX_URL` - URL deployment Convex Anda
-- `NEXT_PUBLIC_APP_URL` - URL aplikasi (contoh: `http://127.0.0.1:3000` atau `https://www.saber.web.id`)
-- `GEMINI_API_KEY` - Kunci API Google Gemini untuk skrining foto & AI Upcycling
-- `UPCYCLING_IMAGE_API_URL` - (Opsional) URL Worker AI Image Generator untuk visualisasi produk upcycling
-- `RESEND_API_KEY` & `EMAIL_FROM` - (Di Convex env) pengiriman OTP & reset kata sandi
+- `NEXT_PUBLIC_CONVEX_URL` — URL deployment Convex Anda
+- `NEXT_PUBLIC_APP_URL` — URL aplikasi (contoh: `http://127.0.0.1:3000` atau `https://www.saber.web.id`)
+- `GEMINI_API_KEY` — Kunci API mesin analisis & chat AI
+- `UPCYCLING_IMAGE_API_URL` — (Opsional) URL Worker generator visualisasi produk AI
+- `RESEND_API_KEY` & `EMAIL_FROM` — (Di Convex env) pengiriman email OTP & reset kata sandi
 
 ### 3. Jalankan Server Pengembangan
 ```powershell
@@ -95,20 +152,22 @@ pnpm dev:backend   # Terminal 1: Convex backend dev
 pnpm dev           # Terminal 2: Next.js di http://127.0.0.1:3000
 ```
 
----
+### 4. (Opsional Lokal) Seed Data Demo & Akun Admin Lokal
+Bila ingin mencoba **Panel Admin (`/admin/login`)** pada deployment Convex lokal/dev:
+```powershell
+# Buat akun admin lokal baru
+pnpm exec convex run seed:bootstrapAdmin '{"email":"admin@saber.local","name":"Admin SABER","password":"SaberAdmin2027!"}'
 
-## Keamanan & Verifikasi Kualitas
+# Atau seed seluruh data demo lokal (set ALLOW_DEMO_AUTH=true di Convex dev env terlebih dahulu)
+pnpm exec convex run seed:seedDemoData '{}'
+# Akun demo lokal hasil seed: admin@saber.id / seller@saber.id / buyer@saber.id (sandi: SaberDemo123!)
+```
 
-Keamanan aplikasi telah diaudit dan diperkeras untuk lingkungan produksi:
-- **Autentikasi & Sesi:** Token sesi disimpan dalam **HttpOnly; Secure; SameSite=Lax** cookie (bukan `localStorage`), hash kata sandi **PBKDF2-SHA256 (100.000 iterasi)**, verifikasi ulang sesi penjual, serta pemblokiran akun demo di produksi secara fail-closed.
-- **Header Keamanan Browser:** `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `COOP`, dan `HSTS` di `next.config.ts`.
-- **Anti-Abuse & Validasi:** Rate limiting pada endpoint auth, AI, dan upload; gate `emailVerified` sebelum memanggil API AI/storage; validasi magic-byte gambar (`JPEG`/`PNG`/`WebP`); kepemilikan file storage (`uploadedFiles`); serta isolasi prompt AI dari input tak tepercaya.
-
-### Perintah Verifikasi
+### 5. Perintah Verifikasi Kualitas
 ```powershell
 pnpm typecheck     # next typegen && tsc --noEmit
 pnpm lint          # ESLint
-pnpm test          # Suite unit & backend security/rules tests (Convex + AI + UI rules)
-pnpm build         # Production build lengkap (App Router + static/dynamic routes)
+pnpm test          # 5 suite unit & security/rules test (Convex + AI + UI)
+pnpm build         # Production build lengkap (59 route)
 pnpm audit --prod  # Audit kerentanan dependensi produksi
 ```
