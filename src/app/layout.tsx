@@ -22,7 +22,7 @@ const montserrat = Montserrat({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://saber.web.id"),
   title: {
-    default: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
+    default: "SABER (Sisa Bermanfaat)",
     template: "%s | SABER",
   },
   description:

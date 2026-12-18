@@ -4,8 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { SmartMaterialImage } from "@/components/shared/smart-material-image";
 import {
   ConfirmDialog,
+  DetailSkeleton,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -297,11 +299,7 @@ function BuyerMaterialDetailContent() {
   }
 
   if (loading) {
-    return (
-      <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-8 lg:px-20">
-        <LoadingState message="Memuat detail material..." />
-      </div>
-    );
+    return <DetailSkeleton />;
   }
   if (error && !item) {
     return (
@@ -531,17 +529,12 @@ function BuyerMaterialDetailContent() {
                           : "opacity-85 hover:opacity-100"
                       }`}
                     >
-                      <Image
+                      <SmartMaterialImage
                         src={url}
+                        fallbackSrc={categoryPlaceholderImages[item.category]}
                         alt={`${item.name} - pratinjau ${idx + 1}`}
-                        unoptimized
                         fill
                         sizes="193px"
-                        onError={(event) => {
-                          const fallback = categoryPlaceholderImages[item.category];
-                          if (event.currentTarget.src.endsWith(fallback)) return;
-                          event.currentTarget.src = fallback;
-                        }}
                         className="object-cover"
                       />
                     </button>
@@ -551,18 +544,13 @@ function BuyerMaterialDetailContent() {
             )}
 
             <div className="relative h-[380px] w-full flex-1 overflow-hidden rounded-[28px] bg-[#e9e8d9] sm:h-[560px] sm:rounded-[32px] xl:h-[613px]">
-              <Image
+              <SmartMaterialImage
                 src={activePhotoUrl}
+                fallbackSrc={categoryPlaceholderImages[item.category]}
                 alt={`${item.name} - Foto ${safePhotoIndex + 1}`}
-                unoptimized
                 fill
                 priority
-                sizes="(min-width: 1024px) 420px, 100vw"
-                onError={(event) => {
-                  const fallback = categoryPlaceholderImages[item.category];
-                  if (event.currentTarget.src.endsWith(fallback)) return;
-                  event.currentTarget.src = fallback;
-                }}
+                sizes="(max-width: 1023px) 100vw, 480px"
                 className="object-cover"
               />
             </div>

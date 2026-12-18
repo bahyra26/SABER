@@ -4,7 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { ErrorState, LoadingState } from "@/components/shared/ui-states";
+import { SmartMaterialImage } from "@/components/shared/smart-material-image";
+import { CatalogSkeletonGrid, ErrorState, LoadingState } from "@/components/shared/ui-states";
 import { materialCategories } from "@/lib/materials";
 import { buildAuthHref } from "@/lib/utils/auth-redirect";
 import { categoryPlaceholderImages } from "@/lib/utils/placeholders";
@@ -230,58 +231,9 @@ function BuyerMarketplaceContent({
         </div>
       </div>
 
-      <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 sm:px-8 sm:pt-9 lg:px-20 lg:pt-[45px] lg:pb-24">
-        {/* Top Row: Figma 63px circular back button + guest auth pills when logged out */}
-        <div className="flex items-center justify-between gap-4">
-          <Link
-            href="/"
-            aria-label="Kembali ke Beranda"
-            className="inline-flex size-12 items-center justify-center rounded-full bg-[#f1f0ea] shadow-[0_2px_10px_rgba(36,35,29,0.06)] transition-[background-color,transform] duration-200 hover:bg-[#e9e8d9] active:scale-[0.97] sm:size-[63px]"
-          >
-            <Image
-              src="/images/catalog/icon-arrow-left.svg"
-              alt=""
-              width={24}
-              height={24}
-              unoptimized
-              className="size-6 shrink-0"
-            />
-          </Link>
-
-          <nav aria-label="Akses Cepat Katalog" className="flex flex-wrap items-center gap-2.5">
-            <Link
-              href="/dampak"
-              className="inline-flex min-h-11 items-center justify-center rounded-full border-[0.5px] border-[#c9c7bf] bg-white/85 px-5 py-2 text-sm font-semibold text-[#24231d] shadow-[0_2px_8px_rgba(36,35,29,0.05)] transition-colors hover:border-[#807d4a] hover:bg-[#fbf7e8]"
-            >
-              Dampak
-            </Link>
-            <Link
-              href="/upcycling"
-              className="inline-flex min-h-11 items-center justify-center rounded-full border-[0.5px] border-[#b69b42] bg-[#fbf7e8] px-5 py-2 text-sm font-semibold text-[#80651f] shadow-[0_2px_8px_rgba(36,35,29,0.05)] transition-colors hover:bg-[#f2e5ae]"
-            >
-              AI Upcycling
-            </Link>
-            {!sessionUser && (
-              <>
-                <Link
-                  href={buildAuthHref("/register/buyer", catalogReturnPath)}
-                  className="inline-flex min-h-11 items-center justify-center rounded-full border-[0.5px] border-[#807d4a] bg-white/80 px-5 py-2 text-sm font-semibold text-[#24231d] shadow-[0_2px_8px_rgba(36,35,29,0.05)] backdrop-blur-xs transition-colors hover:bg-[#fbf7e8]"
-                >
-                  Daftar
-                </Link>
-                <Link
-                  href={buildAuthHref("/login", catalogReturnPath)}
-                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#807d4a] px-6 py-2 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(128,125,74,0.28)] transition-colors hover:bg-[#6d6a3e]"
-                >
-                  Masuk
-                </Link>
-              </>
-            )}
-          </nav>
-        </div>
-
+      <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 sm:px-8 sm:pt-8 lg:px-20 lg:pt-10 lg:pb-24">
         {/* Title + Search & Filter Bar (Figma 69:311) */}
-        <header className="mt-7 flex flex-col gap-6 lg:mt-[44px] lg:flex-row lg:items-center lg:justify-between lg:gap-[74px]">
+        <header className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-[74px]">
           <div className="flex max-w-[737px] flex-col gap-2">
             <h1 className="text-3xl leading-[1.15] tracking-[-0.01em] text-[#24231d] sm:text-[40px] lg:text-[48px]">
               <span className="font-medium">Temukan Bahan</span>{" "}
@@ -531,7 +483,7 @@ function BuyerMarketplaceContent({
 
         {/* Data States */}
         <div className="mt-8">
-          {loading && <LoadingState message="Memuat katalog bahan sisa..." />}
+          {loading && <CatalogSkeletonGrid count={6} />}
           {error && <ErrorState error={error} onRetry={() => void load()} />}
 
           {!loading && !error && activeTab === "active" && items.length === 0 && (
@@ -585,18 +537,13 @@ function BuyerMarketplaceContent({
                   >
                     {item.imageUrls[0] && (
                       <div className="relative h-48 w-full shrink-0 overflow-hidden rounded-[16px] bg-[#e9e8d9] sm:h-auto sm:min-h-[210px] sm:w-[46%] xl:w-[189px]">
-                        <Image
+                        <SmartMaterialImage
                           src={item.imageUrls[0]}
+                          fallbackSrc={categoryPlaceholderImages[item.category]}
                           alt={item.name}
-                          unoptimized
-                          width={378}
-                          height={440}
-                          onError={(event) => {
-                            const fallback = categoryPlaceholderImages[item.category];
-                            if (event.currentTarget.src.endsWith(fallback)) return;
-                            event.currentTarget.src = fallback;
-                          }}
-                          className="h-full w-full object-cover grayscale-[25%]"
+                          fill
+                          sizes="(max-width: 639px) 100vw, (max-width: 1279px) 260px, 200px"
+                          className="object-cover grayscale-[25%]"
                         />
                       </div>
                     )}
@@ -629,7 +576,7 @@ function BuyerMarketplaceContent({
           {!loading && !error && activeTab === "active" && items.length > 0 && (
             <>
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
-                {items.map((item) => {
+                {items.map((item, idx) => {
                   const fav = favoriteIds.has(item.id);
                   const upcyclingHref = sessionUser
                     ? `/buyer/upcycling/${item.id}`
@@ -645,20 +592,16 @@ function BuyerMarketplaceContent({
                           <Link
                             href={`/buyer/marketplace/${item.id}`}
                             aria-label={`Lihat detail ${item.name}`}
-                            className="block size-full"
+                            className="relative block size-full"
                           >
-                            <Image
+                            <SmartMaterialImage
                               src={item.imageUrls[0]}
+                              fallbackSrc={categoryPlaceholderImages[item.category]}
                               alt={item.name}
-                              unoptimized
-                              width={378}
-                              height={468}
-                              onError={(event) => {
-                                const fallback = categoryPlaceholderImages[item.category];
-                                if (event.currentTarget.src.endsWith(fallback)) return;
-                                event.currentTarget.src = fallback;
-                              }}
-                              className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03] motion-reduce:transition-none"
+                              fill
+                              priority={idx < 3}
+                              sizes="(max-width: 639px) 100vw, (max-width: 1279px) 260px, 200px"
+                              className="object-cover transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03] motion-reduce:transition-none"
                             />
                           </Link>
                         )}

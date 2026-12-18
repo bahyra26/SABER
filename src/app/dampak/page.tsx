@@ -3,8 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { SaberBrand } from "@/components/shared/saber-brand";
-import { Badge, ErrorState, LoadingState } from "@/components/shared/ui-states";
+import { AppTopHeader } from "@/components/layouts/app-top-header";
+import { Badge, ErrorState, ImpactSkeleton } from "@/components/shared/ui-states";
 import { categoryLabels, formatDate, formatIdr } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import {
@@ -29,7 +29,7 @@ const CO2_FACTORS: ReadonlyArray<{ category: string; factor: string }> = [
 ];
 
 export default function ImpactPage() {
-  const { api, hydrated, sessionUser } = useApp();
+  const { api, hydrated } = useApp();
   const [period, setPeriod] = useState<ImpactPeriod>("all");
   const [impact, setImpact] = useState<ImpactSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -62,19 +62,6 @@ export default function ImpactPage() {
   const categories = impact?.byCategory ?? [];
   const maxActiveListings = Math.max(1, ...categories.map((item) => item.activeListings ?? 0));
 
-  const accountHref =
-    hydrated && sessionUser
-      ? sessionUser.role === "admin"
-        ? "/admin/dashboard"
-        : "/buyer/marketplace"
-      : "/login";
-  const accountLabel =
-    hydrated && sessionUser
-      ? sessionUser.role === "admin"
-        ? "Area Admin"
-        : "Katalog"
-      : "Masuk";
-
   return (
     <div
       lang="id"
@@ -94,43 +81,9 @@ export default function ImpactPage() {
         </div>
       </div>
 
-      {/* Header */}
-      <header className="relative z-20 border-b border-[#e5e2d7] bg-[#fbf7e8]/90 backdrop-blur-xs">
-        <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8">
-          <Link href="/" className="inline-flex min-h-11 items-center">
-            <SaberBrand variant="color" size="sm" subtitle="Sisa Bermanfaat" />
-          </Link>
+      <AppTopHeader />
 
-          <nav aria-label="Navigasi Halaman Dampak" className="flex flex-wrap items-center gap-2 text-sm">
-            <Link
-              href="/"
-              className="inline-flex min-h-10 items-center rounded-full px-3.5 py-1.5 font-medium text-[#45433b] transition-colors hover:bg-[#e9e8d9] hover:text-[#24231d]"
-            >
-              Beranda
-            </Link>
-            <Link
-              href="/buyer/marketplace"
-              className="inline-flex min-h-10 items-center rounded-full px-3.5 py-1.5 font-medium text-[#45433b] transition-colors hover:bg-[#e9e8d9] hover:text-[#24231d]"
-            >
-              Katalog
-            </Link>
-            <Link
-              href="/upcycling"
-              className="inline-flex min-h-10 items-center rounded-full px-3.5 py-1.5 font-medium text-[#45433b] transition-colors hover:bg-[#e9e8d9] hover:text-[#24231d]"
-            >
-              AI Upcycling
-            </Link>
-            <Link
-              href={accountHref}
-              className="inline-flex min-h-10 items-center justify-center rounded-full bg-[#807d4a] px-5 py-1.5 font-semibold text-white transition-colors hover:bg-[#6e6b3e]"
-            >
-              {accountLabel}
-            </Link>
-          </nav>
-        </div>
-      </header>
-
-      <main className="relative z-10 mx-auto w-full max-w-[1280px] flex-1 space-y-10 px-4 py-10 sm:px-8 sm:py-14">
+      <main className="relative z-10 mx-auto w-full max-w-[1440px] flex-1 space-y-10 px-4 py-10 sm:px-8 sm:py-12 lg:px-20">
         {/* Heading + Period Controls */}
         <section className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl space-y-3">
@@ -178,7 +131,7 @@ export default function ImpactPage() {
           </div>
         </section>
 
-        {loading && <LoadingState message="Memuat ringkasan dampak lingkungan SABER..." />}
+        {loading && <ImpactSkeleton />}
         {error && <ErrorState error={error} onRetry={() => void load()} />}
 
         {!loading && !error && impact && (

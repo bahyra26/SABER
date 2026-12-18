@@ -16,7 +16,7 @@ function delayStyle(
 }
 
 export const metadata: Metadata = {
-  title: "SABER (Sisa Bermanfaat): Marketplace Bahan Sisa Produksi UMKM",
+  title: "SABER (Sisa Bermanfaat)",
   description:
     "Temukan bahan sisa produksi UMKM yang terverifikasi untuk diolah ulang. Manfaatkan kembali, ciptakan nilai baru bersama SABER.",
   alternates: {

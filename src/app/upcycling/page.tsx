@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { AppTopHeader } from "@/components/layouts/app-top-header";
 import type { UpcyclingAnalyzeResult } from "@/lib/ai/upcycling-analyze";
 import type { MaterialCategory } from "@/lib/materials";
 import {
@@ -310,12 +311,13 @@ export default function StandaloneAiUpcyclingPage() {
   return (
     <div
       lang="id"
-      className="min-h-full flex-1 font-[family-name:var(--font-montserrat)] text-[#24231d]"
+      className="flex min-h-full flex-1 flex-col font-[family-name:var(--font-montserrat)] text-[#24231d]"
       style={{
         backgroundImage:
           "linear-gradient(90deg, rgba(251, 247, 232, 0.44) 0%, rgba(251, 247, 232, 0.44) 100%), linear-gradient(90deg, rgb(255, 255, 255) 0%, rgb(255, 255, 255) 100%)",
       }}
     >
+      <AppTopHeader />
       <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-8 px-4 pt-6 pb-16 sm:gap-10 sm:px-8 sm:pt-10 lg:px-20 lg:pb-[72px]">
         {/* Page Header Banner (Figma 218:144) */}
         <header className="flex flex-wrap items-start justify-between gap-4 rounded-[28px] bg-[#24231d] px-6 py-6 sm:px-9 sm:py-[29px]">

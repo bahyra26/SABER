@@ -69,9 +69,122 @@ export function LoadingState({ message = "Memuat data…" }: { message?: string 
     <div
       role="status"
       aria-live="polite"
-      className="rounded-2xl border border-[#e5e2d7] bg-white p-6 text-sm text-[#5c5a52] shadow-[0_6px_24px_-14px_rgba(36,35,29,0.08)]"
+      className="flex flex-col items-center justify-center gap-3.5 rounded-2xl border border-[#e5e2d7] bg-white px-6 py-10 text-center shadow-[0_6px_24px_-14px_rgba(36,35,29,0.08)]"
     >
-      {message}
+      <div className="relative flex size-10 items-center justify-center">
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full border-[3px] border-[#e9e8d9]"
+        />
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 animate-spin rounded-full border-[3px] border-transparent border-t-[#807d4a] motion-reduce:animate-none"
+        />
+        <span
+          aria-hidden="true"
+          className="size-2.5 rounded-full bg-[#ebd67b]"
+        />
+      </div>
+      <p className="text-sm font-medium text-[#45433b]">{message}</p>
+      <div aria-hidden="true" className="flex w-full max-w-xs flex-col gap-2 pt-1">
+        <div className="h-2 w-full animate-pulse rounded-full bg-[#f1f0ea] motion-reduce:animate-none" />
+        <div className="mx-auto h-2 w-2/3 animate-pulse rounded-full bg-[#e9e8d9] motion-reduce:animate-none" />
+      </div>
+    </div>
+  );
+}
+
+export function CatalogSkeletonGrid({ count = 6 }: { count?: number }) {
+  return (
+    <div role="status" aria-live="polite" aria-label="Memuat katalog bahan sisa">
+      <div className="mb-4 flex items-center gap-2.5 text-xs font-medium text-[#5c5a52]">
+        <span
+          aria-hidden="true"
+          className="inline-block size-4 animate-spin rounded-full border-2 border-[#e9e8d9] border-t-[#807d4a] motion-reduce:animate-none"
+        />
+        <span>Memuat katalog bahan sisa UMKM…</span>
+      </div>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: count }, (_, idx) => (
+          <div
+            key={idx}
+            className="flex flex-col gap-3 overflow-hidden rounded-[26px] border border-[#e5e2d7] bg-[#fbf7e8]/80 p-[18px] sm:flex-row"
+          >
+            <div className="h-52 w-full shrink-0 animate-pulse rounded-[16px] bg-[#e9e8d9] motion-reduce:animate-none sm:h-[234px] sm:w-[48%] xl:w-[189px]" />
+            <div className="flex flex-1 flex-col justify-between gap-4 py-1">
+              <div className="space-y-2.5">
+                <div className="h-5 w-28 animate-pulse rounded-full bg-[#e9e8d9] motion-reduce:animate-none" />
+                <div className="h-4 w-full animate-pulse rounded-lg bg-[#e5e2d7] motion-reduce:animate-none" />
+                <div className="h-4 w-4/5 animate-pulse rounded-lg bg-[#e5e2d7] motion-reduce:animate-none" />
+                <div className="h-3 w-3/5 animate-pulse rounded-lg bg-[#efede3] motion-reduce:animate-none" />
+              </div>
+              <div className="space-y-2">
+                <div className="ml-auto h-5 w-24 animate-pulse rounded-lg bg-[#e5e2d7] motion-reduce:animate-none" />
+                <div className="h-9 w-full animate-pulse rounded-[10px] bg-[#d9d6c5] motion-reduce:animate-none" />
+                <div className="h-9 w-full animate-pulse rounded-[10px] bg-[#efede3] motion-reduce:animate-none" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function DetailSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Memuat detail material"
+      className="mx-auto max-w-[1440px] px-4 py-10 sm:px-8 lg:px-20"
+    >
+      <div className="mb-6 flex items-center gap-2.5 text-sm font-medium text-[#5c5a52]">
+        <span
+          aria-hidden="true"
+          className="inline-block size-4 animate-spin rounded-full border-2 border-[#e9e8d9] border-t-[#807d4a] motion-reduce:animate-none"
+        />
+        <span>Memuat detail material…</span>
+      </div>
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,628px)_minmax(0,1fr)] xl:gap-[108px]">
+        <div className="h-[380px] w-full animate-pulse rounded-[28px] bg-[#e9e8d9] motion-reduce:animate-none sm:h-[520px]" />
+        <div className="space-y-5 pt-2">
+          <div className="flex gap-2">
+            <div className="h-8 w-28 animate-pulse rounded-full bg-[#e9e8d9] motion-reduce:animate-none" />
+            <div className="h-8 w-36 animate-pulse rounded-full bg-[#f1f0ea] motion-reduce:animate-none" />
+          </div>
+          <div className="h-9 w-4/5 animate-pulse rounded-xl bg-[#e5e2d7] motion-reduce:animate-none" />
+          <div className="h-8 w-44 animate-pulse rounded-xl bg-[#e9e8d9] motion-reduce:animate-none" />
+          <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="h-20 animate-pulse rounded-2xl bg-[#fbf7e8] motion-reduce:animate-none" />
+            <div className="h-20 animate-pulse rounded-2xl bg-[#fbf7e8] motion-reduce:animate-none" />
+          </div>
+          <div className="h-12 w-full animate-pulse rounded-2xl bg-[#d9d6c5] motion-reduce:animate-none" />
+          <div className="h-12 w-full animate-pulse rounded-2xl bg-[#efede3] motion-reduce:animate-none" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ImpactSkeleton() {
+  return (
+    <div role="status" aria-live="polite" aria-label="Memuat ringkasan dampak" className="space-y-6">
+      <div className="flex items-center gap-2.5 text-sm font-medium text-[#5c5a52]">
+        <span
+          aria-hidden="true"
+          className="inline-block size-4 animate-spin rounded-full border-2 border-[#e9e8d9] border-t-[#807d4a] motion-reduce:animate-none"
+        />
+        <span>Memuat ringkasan dampak lingkungan SABER…</span>
+      </div>
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="h-52 animate-pulse rounded-[28px] bg-[#fbf7e8] motion-reduce:animate-none lg:col-span-7" />
+        <div className="h-52 animate-pulse rounded-[28px] bg-[#e9e8d9] motion-reduce:animate-none lg:col-span-5" />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="h-64 animate-pulse rounded-[28px] bg-[#f4f1e6] motion-reduce:animate-none lg:col-span-7" />
+        <div className="h-64 animate-pulse rounded-[28px] bg-[#f4f1e6] motion-reduce:animate-none lg:col-span-5" />
+      </div>
     </div>
   );
 }

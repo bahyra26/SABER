@@ -79,36 +79,36 @@ export function HeroArtisanPortrait() {
         if (reduced) {
           plane.style.transform = "none";
         } else {
-          const rx = (-s.curNy * 12).toFixed(2);
-          const ry = (s.curNx * 15).toFixed(2);
-          const tx = (s.curNx * 12).toFixed(2);
-          const ty = (Math.max(0, s.curNy * 4) + o * 4).toFixed(2);
-          const tz = (o * 28).toFixed(1);
-          const sc = (1 + o * 0.045).toFixed(4);
+          const rx = (-s.curNy * 4.5).toFixed(2);
+          const ry = (s.curNx * 5.5).toFixed(2);
+          const tx = (s.curNx * 4).toFixed(2);
+          const ty = (Math.max(0, s.curNy * 1.5) + o * 1.5).toFixed(2);
+          const tz = (o * 10).toFixed(1);
+          const sc = (1 + o * 0.018).toFixed(4);
           plane.style.transform = `translate3d(${tx}px, ${ty}px, ${tz}px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${sc})`;
         }
       }
 
       if (imgWrap) {
-        const b = (1 + o * 0.06).toFixed(3);
-        const c = (1 + o * 0.06).toFixed(3);
-        const sat = (1 + o * 0.08).toFixed(3);
+        const b = (1 + o * 0.03).toFixed(3);
+        const c = (1 + o * 0.025).toFixed(3);
+        const sat = (1 + o * 0.04).toFixed(3);
         imgWrap.style.filter = `brightness(${b}) contrast(${c}) saturate(${sat})`;
       }
 
       if (aura) {
-        aura.style.backgroundImage = `radial-gradient(circle 280px at ${px}% ${py}%, rgba(255, 252, 224, 0.95) 0%, rgba(235, 214, 123, 0.5) 40%, transparent 72%)`;
-        aura.style.opacity = o.toFixed(3);
+        aura.style.backgroundImage = `radial-gradient(circle 220px at ${px}% ${py}%, rgba(255, 252, 224, 0.72) 0%, rgba(235, 214, 123, 0.34) 42%, transparent 72%)`;
+        aura.style.opacity = (o * 0.55).toFixed(3);
       }
 
       if (glare) {
-        glare.style.backgroundImage = `radial-gradient(circle 230px at ${px}% ${py}%, rgba(255, 251, 220, 0.98) 0%, rgba(235, 214, 123, 0.72) 38%, rgba(182, 155, 66, 0.25) 62%, transparent 80%), linear-gradient(120deg, transparent calc(${px}% - 15%), rgba(255, 254, 242, 0.75) ${px}%, transparent calc(${px}% + 15%))`;
-        glare.style.opacity = o.toFixed(3);
+        glare.style.backgroundImage = `radial-gradient(circle 180px at ${px}% ${py}%, rgba(255, 251, 224, 0.78) 0%, rgba(235, 214, 123, 0.42) 40%, rgba(182, 155, 66, 0.12) 64%, transparent 80%), linear-gradient(120deg, transparent calc(${px}% - 14%), rgba(255, 254, 242, 0.45) ${px}%, transparent calc(${px}% + 14%))`;
+        glare.style.opacity = (o * 0.52).toFixed(3);
       }
 
       if (hotspot) {
-        hotspot.style.backgroundImage = `radial-gradient(circle 135px at ${px}% ${py}%, rgba(255, 255, 248, 0.92) 0%, rgba(255, 244, 196, 0.48) 42%, transparent 74%)`;
-        hotspot.style.opacity = (o * 0.92).toFixed(3);
+        hotspot.style.backgroundImage = `radial-gradient(circle 95px at ${px}% ${py}%, rgba(255, 255, 248, 0.68) 0%, rgba(255, 244, 196, 0.3) 44%, transparent 74%)`;
+        hotspot.style.opacity = (o * 0.42).toFixed(3);
       }
     };
 
@@ -117,7 +117,7 @@ export function HeroArtisanPortrait() {
       if (s.rafId !== null) return;
 
       const tick = () => {
-        const ease = 0.2;
+        const ease = 0.14;
         s.curNx += (s.targetNx - s.curNx) * ease;
         s.curNy += (s.targetNy - s.curNy) * ease;
         s.curPx += (s.targetPx - s.curPx) * ease;
@@ -156,18 +156,30 @@ export function HeroArtisanPortrait() {
       const rect = stage.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
 
-      const rawPx = ((pe.clientX - rect.left) / rect.width) * 100;
-      const rawPy = ((pe.clientY - rect.top) / rect.height) * 100;
-      const px = clamp(rawPx, 0, 100);
-      const py = clamp(rawPy, 0, 100);
-      const nx = clamp((rawPx - 50) / 50, -1, 1);
-      const ny = clamp((rawPy - 50) / 50, -1, 1);
+      const relX = (pe.clientX - rect.left) / rect.width;
+      const relY = (pe.clientY - rect.top) / rect.height;
+      const insidePortraitZone =
+        relX >= 0.14 && relX <= 0.86 && relY >= 0.02 && relY <= 1.02;
 
       const s = stateRef.current;
-      s.targetPx = px;
-      s.targetPy = py;
-      s.targetNx = nx;
-      s.targetNy = ny;
+      if (!insidePortraitZone) {
+        if (s.targetHover !== 0) {
+          s.targetNx = 0;
+          s.targetNy = 0;
+          s.targetPx = 50;
+          s.targetPy = 45;
+          s.targetHover = 0;
+          scheduleTick();
+        }
+        return;
+      }
+
+      const normX = clamp((relX - 0.5) / 0.36, -1, 1);
+      const normY = clamp((relY - 0.5) / 0.48, -1, 1);
+      s.targetPx = clamp(relX * 100, 12, 88);
+      s.targetPy = clamp(relY * 100, 8, 92);
+      s.targetNx = normX;
+      s.targetNy = normY;
       s.targetHover = 1;
       scheduleTick();
     };
@@ -199,7 +211,7 @@ export function HeroArtisanPortrait() {
   return (
     <div
       ref={stageRef}
-      style={{ perspective: "850px" }}
+      style={{ perspective: "1100px" }}
       className="hero-portrait-settle hero-portrait-stage relative z-20 mx-auto mt-4 -mb-3 w-full max-w-[440px] cursor-pointer sm:max-w-[520px] lg:absolute lg:left-[12.5%] lg:bottom-[-24px] lg:mt-0 lg:mb-0 lg:w-[59.5%] lg:max-w-[856px]"
     >
       <div
