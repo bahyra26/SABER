@@ -4,11 +4,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Badge, ErrorState, PageHeader } from "@/components/shared/ui-states";
+import {
+  SABER_ALERT_SUCCESS,
+  SABER_BTN_DARK,
+  SABER_BTN_PRIMARY,
+  SABER_BTN_SECONDARY,
+  SABER_CARD_COMPACT,
+  SABER_INPUT,
+} from "@/lib/ui/saber-ui";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ServiceError } from "@/types/domain";
 
-const inputClass =
-  "w-full rounded-lg border border-zinc-500 bg-background px-3 py-2 text-sm text-foreground dark:border-zinc-400";
+const inputClass = SABER_INPUT;
 
 export default function SellerSettingsPage() {
   const router = useRouter();
@@ -58,11 +65,11 @@ export default function SellerSettingsPage() {
     <div className="max-w-2xl space-y-6">
       <PageHeader title="Pengaturan Penjual" description="Pengelolaan akun, verifikasi email, dan keamanan sesi penjual." />
 
-      <section className="space-y-4 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+      <section className={`space-y-4 text-sm ${SABER_CARD_COMPACT}`}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">Akun masuk</p>
-            <p className="font-medium">
+            <p className="text-xs font-medium text-[#5c5a52]">Akun masuk</p>
+            <p className="font-semibold text-[#24231d]">
               {sessionUser?.name} ({sessionUser?.email})
             </p>
           </div>
@@ -74,40 +81,34 @@ export default function SellerSettingsPage() {
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <Link
-            href="/seller/profile"
-            className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 font-medium dark:border-zinc-400"
-          >
+          <Link href="/seller/profile" className={SABER_BTN_SECONDARY}>
             Edit Profil UMKM
           </Link>
           {!emailVerified && (
             <Link
               href="/verifikasi-email"
-              className="inline-flex min-h-11 items-center rounded-lg border border-[#d4be74] bg-[#fbf4da] px-4 py-2 font-medium text-[#5c4911]"
+              className="inline-flex min-h-11 items-center rounded-full border border-[#d4be74] bg-[#fbf4da] px-4 py-2 text-sm font-semibold text-[#5c4911] transition-colors hover:bg-[#f5e7b8]"
             >
               Verifikasi Email Sekarang
             </Link>
           )}
-          <Link
-            href="/buyer/marketplace"
-            className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 font-medium dark:border-zinc-400"
-          >
+          <Link href="/buyer/marketplace" className={SABER_BTN_SECONDARY}>
             Kembali ke Mode Pembeli
           </Link>
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 font-medium text-background"
+            className={SABER_BTN_DARK}
           >
             Keluar
           </button>
         </div>
       </section>
 
-      <section className="space-y-4 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+      <section className={`space-y-4 text-sm ${SABER_CARD_COMPACT}`}>
         <div className="space-y-1">
-          <h2 className="text-base font-semibold">Ubah Kata Sandi</h2>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">Ubah Kata Sandi</h2>
+          <p className="text-xs text-[#5c5a52]">
             Mengubah kata sandi akan otomatis mengeluarkan sesi aktif di perangkat lain.
           </p>
         </div>
@@ -152,17 +153,14 @@ export default function SellerSettingsPage() {
           </div>
           {passwordError && <ErrorState error={passwordError} />}
           {passwordMessage && (
-            <p
-              role="status"
-              className="rounded-lg border border-[#807d4a]/45 bg-[#eef2e2] p-3 text-xs text-[#2f3a1c]"
-            >
+            <p role="status" className={`${SABER_ALERT_SUCCESS} text-xs`}>
               {passwordMessage}
             </p>
           )}
           <button
             type="submit"
             disabled={savingPassword}
-            className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50"
+            className={SABER_BTN_PRIMARY}
           >
             {savingPassword ? "Menyimpan..." : "Simpan Kata Sandi Baru"}
           </button>

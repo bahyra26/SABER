@@ -67,7 +67,7 @@ function nowMs(): number {
 }
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
+  "min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] placeholder:text-[#89877f] transition-colors focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20";
 const initialAnalysis = { status: "idle" } as const;
 
 function fileToDataUrl(file: File): Promise<string> {
@@ -745,7 +745,7 @@ function MaterialForm({
         <h1 className="text-3xl font-semibold tracking-tight">
           {isEditing ? "Edit material" : "Tambah material"}
         </h1>
-        <p className="text-sm text-zinc-700 dark:text-zinc-300">
+        <p className="text-sm text-[#45433b]">
           Unggah foto sisa produksi, lengkapi bukti kondisi & risiko, dan ajukan ke admin. Semua listing ditinjau sebelum dapat tayang.
         </p>
 
@@ -755,7 +755,7 @@ function MaterialForm({
           <p>
             (1) Saran & flag AI lokal → (2) Bukti kondisi & deklarasi wajib penjual → (3) Keputusan publikasi oleh admin.
           </p>
-          <p className="text-zinc-600 dark:text-zinc-400">
+          <p className="text-[#5c5a52]">
             Catatan AI: Deteksi kondisi visual otomatis ({materialCapabilities.visualConditionClassification.status}), limbah B3/medis, benda tajam, atau jamur belum tersedia pada model AI. Keyakinan (confidence) kategori AI bukan bukti keamanan maupun kualitas.
           </p>
         </div>
@@ -770,7 +770,7 @@ function MaterialForm({
       <form className="mt-6 space-y-6" onSubmit={submit}>
         <fieldset disabled={saving} className="min-w-0 space-y-6">
           {/* 1. Foto & AI */}
-          <section id="sec-photo-ai" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+          <section id="sec-photo-ai" className="space-y-4 rounded-[22px] border border-[#e5e2d7] bg-white p-5 shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)]">
             <h2 className="text-base font-semibold">1. Foto & Analisis Kategori AI</h2>
             <div className="space-y-2">
               <label htmlFor="seller-photo" className="block text-sm font-medium">
@@ -786,13 +786,13 @@ function MaterialForm({
                 onChange={(event) => {
                   void selectPhoto(event.currentTarget.files?.[0]);
                 }}
-                className="block max-w-full text-sm file:mr-3 file:rounded-lg file:border file:border-zinc-500 file:px-3 file:py-2"
+                className="block max-w-full text-xs text-[#5c5a52] file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-[#d4d0c3] file:bg-[#e9e8d9] file:px-4 file:py-2 file:text-xs file:font-semibold file:text-[#24231d] hover:file:bg-[#dddac6]"
               />
-              <p id="photo-help" className="text-sm text-zinc-700 dark:text-zinc-300">
+              <p id="photo-help" className="text-sm text-[#45433b]">
                 JPEG, PNG, atau WebP. Maksimal 5 MiB.
               </p>
               {photoError && (
-                <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+                <p role="alert" className="text-sm font-medium text-[#713d2f]">
                   {photoError}
                 </p>
               )}
@@ -826,7 +826,7 @@ function MaterialForm({
                 <label htmlFor="seller-extra-photos" className="block text-sm font-medium">
                   Foto tambahan (opsional, maks. 4 foto)
                 </label>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                <p className="text-xs text-[#5c5a52]">
                   Foto tambahan ikut dianalisis AI untuk mengecek konsistensi kategori dan ditampilkan di galeri review admin.
                 </p>
               </div>
@@ -837,11 +837,11 @@ function MaterialForm({
                 multiple
                 accept={materialPhotoTypes.join(",")}
                 onChange={(event) => void selectExtraPhotos(event.currentTarget.files)}
-                className="block max-w-full text-xs file:mr-2 file:rounded-lg file:border file:border-zinc-500 file:px-2.5 file:py-1.5"
+                className="block max-w-full text-xs text-[#5c5a52] file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-[#d4d0c3] file:bg-[#e9e8d9] file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-[#24231d] hover:file:bg-[#dddac6]"
               />
               {extraPhotos.length > 0 && (
                 <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5c5a52]">
                     <span>{extraPhotos.length} dari 4 foto tambahan dipilih.</span>
                     <button
                       type="button"
@@ -878,7 +878,7 @@ function MaterialForm({
                           key={entry.id}
                           className={`space-y-1.5 rounded-lg border p-2 text-xs ${
                             perPhotoHazard
-                              ? "border-red-500 bg-red-50 dark:border-red-700 dark:bg-red-950/40"
+                              ? "border-[#d9a69b] bg-[#fdf2f0]"
                               : perPhotoFlagged
                                 ? "border-[#d4be74] bg-[#fbf4da]"
                                 : "border-[#d8d5c8]"
@@ -897,7 +897,7 @@ function MaterialForm({
                             <button
                               type="button"
                               onClick={() => void removeExtraPhoto(entry.id)}
-                              className="underline underline-offset-2 text-zinc-700 hover:text-foreground dark:text-zinc-300"
+                              className="underline underline-offset-2 text-[#5c5a52] hover:text-[#24231d]"
                             >
                               Hapus
                             </button>
@@ -906,8 +906,8 @@ function MaterialForm({
                             <p
                               className={`text-[11px] ${
                                 perPhotoHazard
-                                  ? "font-semibold text-red-800 dark:text-red-300"
-                                  : "text-zinc-700 dark:text-zinc-300"
+                                  ? "font-semibold text-[#713d2f]"
+                                  : "text-[#45433b]"
                               }`}
                             >
                               {perPhotoHazard
@@ -953,7 +953,7 @@ function MaterialForm({
               <button
                 type="button"
                 onClick={() => jumpToSection("sec-identity")}
-                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[#d4d0c3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
               >
                 Lanjut ke Identitas & Stok
               </button>
@@ -961,7 +961,7 @@ function MaterialForm({
           </section>
 
           {/* 2. Identitas, Tanggal Produksi, Stok & Harga */}
-          <section id="sec-identity" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+          <section id="sec-identity" className="space-y-4 rounded-[22px] border border-[#e5e2d7] bg-white p-5 shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)]">
             <h2 className="text-base font-semibold">2. Identitas, Waktu Dihasilkan, Stok & Harga</h2>
             <div className="block space-y-2 text-sm font-medium">
               {(() => {
@@ -1058,11 +1058,11 @@ function MaterialForm({
                       </div>
                     )}
 
-                    <span id="material-category-help" className="block text-xs font-normal text-zinc-600 dark:text-zinc-400">
+                    <span id="material-category-help" className="block text-xs font-normal text-[#5c5a52]">
                       AI mengisi kategori otomatis dari foto jika hasilnya yakin dan konsisten. Jika diedit manual, admin akan mengecek ulang kecocokannya.
                     </span>
                     {categoryLocked && (
-                      <span className="block text-xs text-amber-700 dark:text-amber-300">
+                      <span className="block text-xs font-medium text-[#80651f]">
                         Kategori dikunci karena moderator sudah mencatat observasi.
                       </span>
                     )}
@@ -1124,13 +1124,13 @@ function MaterialForm({
                         setGeneratedAtStr(toDateTimeLocalString(Date.now()));
                         setDirty(true);
                       }}
-                      className="rounded-lg border border-zinc-400 px-3 py-2 text-xs font-medium"
+                      className="rounded-full border border-[#d4d0c3] bg-white px-3.5 py-2 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
                     >
                       Isi Waktu Saat Ini
                     </button>
                   </div>
                 </label>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                <p className="text-xs text-[#5c5a52]">
                   Wajib diisi untuk pengajuan bahan sisa (terutama bahan cepat rusak). Server memvalidasi agar tidak berada di masa depan.
                 </p>
               </div>
@@ -1239,14 +1239,14 @@ function MaterialForm({
               <button
                 type="button"
                 onClick={() => jumpToSection("sec-photo-ai")}
-                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[#d4d0c3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
               >
                 Kembali
               </button>
               <button
                 type="button"
                 onClick={() => jumpToSection("sec-condition")}
-                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[#d4d0c3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
               >
                 Lanjut ke Bukti Kondisi &amp; Risiko
               </button>
@@ -1254,9 +1254,9 @@ function MaterialForm({
           </section>
 
           {/* 3. Bukti Kondisi & Risiko + Daftar Hitam + Deklarasi */}
-          <section id="sec-condition" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+          <section id="sec-condition" className="space-y-4 rounded-[22px] border border-[#e5e2d7] bg-white p-5 shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)]">
             <h2 className="text-base font-semibold">3. Bukti Kondisi, Risiko &amp; Deklarasi Wajib</h2>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            <p className="text-xs text-[#5c5a52]">
               Pilih &quot;Belum diketahui&quot; bila Anda tidak yakin; jangan menandai aman jika tidak pasti.
             </p>
 
@@ -1446,14 +1446,14 @@ function MaterialForm({
             </div>
 
             {/* Revised Blacklist 6 items */}
-            <div className="space-y-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+            <div className="space-y-3 border-t border-[#e5e2d7] pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-medium">Pemeriksaan 6 Daftar Hitam Revisi</h3>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setBlacklistModalOpen(true)}
-                    className="rounded-md border border-zinc-500 px-2.5 py-1 text-xs font-medium underline underline-offset-2"
+                    className="rounded-full border border-[#807d4a]/50 bg-white px-3 py-1 text-xs font-semibold text-[#24231d] underline underline-offset-2 hover:bg-[#f1f0ea]"
                   >
                     Lihat Daftar Bahan Terlarang
                   </button>
@@ -1467,7 +1467,7 @@ function MaterialForm({
                       );
                       setDirty(true);
                     }}
-                    className="rounded-md border border-zinc-400 px-2.5 py-1 text-xs font-medium"
+                    className="rounded-full border border-[#d4d0c3] bg-white px-3 py-1 text-xs font-semibold text-[#24231d] hover:border-[#807d4a] hover:bg-[#f1f0ea]"
                   >
                     Tandai semua tidak ditemukan
                   </button>
@@ -1498,7 +1498,7 @@ function MaterialForm({
             </div>
 
             {(anyBlacklistConfirmed || anyRiskConfirmed) && (
-              <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+              <div role="alert" className="rounded-2xl border border-[#d9a69b] bg-[#fdf2f0] p-3 text-xs text-[#713d2f]">
                 Peringatan: Anda menandai adanya risiko atau bahan terlarang. Jangan membuat pernyataan palsu. Simpan sebagai draf atau batalkan pengajuan jika material mengandung bahan terlarang.
               </div>
             )}
@@ -1518,7 +1518,7 @@ function MaterialForm({
                 />
                 <span>{MANDATORY_SELLER_DECLARATION_TEXT} *</span>
               </label>
-              <p className="pl-6 text-xs text-zinc-600 dark:text-zinc-400">
+              <p className="pl-6 text-xs text-[#5c5a52]">
                 Wajib dicentang oleh penjual untuk pengajuan verifikasi (kebijakan {MOCK_REVISED_POLICY_CONFIG.policyVersion}). Simpan Draft tetap diizinkan tanpa centang ini.
               </p>
             </div>
@@ -1527,14 +1527,14 @@ function MaterialForm({
               <button
                 type="button"
                 onClick={() => jumpToSection("sec-identity")}
-                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[#d4d0c3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
               >
                 Kembali
               </button>
               <button
                 type="button"
                 onClick={() => jumpToSection("sec-locality")}
-                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[#d4d0c3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
               >
                 Lanjut ke Lokasi &amp; Aturan Otomatis
               </button>
@@ -1542,7 +1542,7 @@ function MaterialForm({
           </section>
 
           {/* 4. Lokasi & Aturan Masa Tayang / Pengiriman Otomatis */}
-          <section id="sec-locality" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+          <section id="sec-locality" className="space-y-4 rounded-[22px] border border-[#e5e2d7] bg-white p-5 shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)]">
             <h2 className="text-base font-semibold">
               4. Lokasi Pickup &amp; Pratinjau Aturan Otomatis (Read-Only)
             </h2>
@@ -1599,17 +1599,17 @@ function MaterialForm({
               </div>
               <dl className="grid gap-2 sm:grid-cols-2">
                 <div>
-                  <dt className="text-zinc-500">Karakteristik Terdeteksi dari Bukti</dt>
+                  <dt className="text-[#75736c]">Karakteristik Terdeteksi dari Bukti</dt>
                   <dd className="font-medium">
                     {materialCharacteristicsLabels[policyPreview.characteristics]}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-zinc-500">Masa Tayang Otomatis (WIB)</dt>
+                  <dt className="text-[#75736c]">Masa Tayang Otomatis (WIB)</dt>
                   <dd className="font-medium">{policyPreview.autoExpiryLabel}</dd>
                 </div>
                 <div className="sm:col-span-2">
-                  <dt className="text-zinc-500">Opsi Pengiriman yang Akan Aktif</dt>
+                  <dt className="text-[#75736c]">Opsi Pengiriman yang Akan Aktif</dt>
                   <dd className="font-medium">
                     {policyPreview.allowedDeliveryMethods.length > 0
                       ? policyPreview.allowedDeliveryMethods
@@ -1619,9 +1619,9 @@ function MaterialForm({
                   </dd>
                 </div>
               </dl>
-              <p className="text-zinc-600 dark:text-zinc-400">{policyPreview.deliveryPolicyReason}</p>
+              <p className="text-[#5c5a52]">{policyPreview.deliveryPolicyReason}</p>
               {category === "organic" && (
-                <p className="font-medium text-amber-800 dark:text-amber-200">
+                <p className="font-medium text-[#80651f]">
                   Catatan khusus organik: Bahan organik hanya untuk olahan nonpangan/kompos dan tidak untuk konsumsi.
                 </p>
               )}
@@ -1631,14 +1631,14 @@ function MaterialForm({
               <button
                 type="button"
                 onClick={() => jumpToSection("sec-condition")}
-                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[#d4d0c3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
               >
                 Kembali
               </button>
               <button
                 type="button"
                 onClick={() => jumpToSection("sec-suitability")}
-                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[#d4d0c3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
               >
                 Lanjut ke Pratinjau Kelayakan
               </button>
@@ -1646,7 +1646,7 @@ function MaterialForm({
           </section>
 
           {/* 5. Tujuan Penggunaan & Preview Kelayakan Phase 8 */}
-          <section id="sec-suitability" className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+          <section id="sec-suitability" className="space-y-4 rounded-[22px] border border-[#e5e2d7] bg-white p-5 shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)]">
             <h2 className="text-base font-semibold">5. Tujuan Penggunaan &amp; Ringkasan Kelayakan</h2>
             <div className="flex flex-wrap items-end gap-3">
               <label className="min-w-0 flex-1 space-y-1 text-sm font-medium">
@@ -1707,7 +1707,7 @@ function MaterialForm({
                   </strong>
                 </p>
                 {policyPreview.blockedReasons.length > 0 && (
-                  <ul className="list-disc pl-5 text-xs text-red-700 dark:text-red-300">
+                  <ul className="list-disc pl-5 text-xs text-[#713d2f]">
                     {policyPreview.blockedReasons.map((r, idx) => (
                       <li key={idx}>{r}</li>
                     ))}
@@ -1725,7 +1725,7 @@ function MaterialForm({
                     </ul>
                   </details>
                 )}
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                <p className="text-xs text-[#5c5a52]">
                   Pratinjau ini bersifat lokal. Keputusan verifikasi &amp; publikasi akhir ditetapkan oleh admin dan guardrail server (pengajuan akan masuk ke antrean peninjauan).
                 </p>
               </div>
@@ -1734,7 +1734,7 @@ function MaterialForm({
         </fieldset>
 
         {!canSave && (
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">
+          <p className="text-sm text-[#45433b]">
             Penyimpanan memerlukan akun penjual yang terhubung.{" "}
             <Link href="/login" className="underline underline-offset-4">
               Masuk sebagai penjual
@@ -1747,7 +1747,7 @@ function MaterialForm({
           <button
             type="submit"
             disabled={!canSave || saving || !photoReady || !category || policyPreview.status === "blocked"}
-            className="rounded-full bg-foreground px-5 py-3 text-sm font-medium text-background disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#807d4a] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e] disabled:opacity-50"
           >
             {saving ? "Mengirim listing…" : "Kirim untuk ditinjau"}
           </button>
@@ -1757,7 +1757,7 @@ function MaterialForm({
               type="button"
               disabled={saving}
               onClick={() => void handleSaveDraft()}
-              className="rounded-full border border-zinc-500 px-5 py-3 text-sm font-medium disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#d4d0c3] bg-white px-5 py-2.5 text-sm font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea] disabled:opacity-50"
             >
               Simpan Draft
             </button>
@@ -1771,7 +1771,7 @@ function MaterialForm({
                 if (dirty) setCancelConfirmOpen(true);
                 else router.push("/seller/materials");
               }}
-              className="rounded-full border border-zinc-400 px-4 py-3 text-sm"
+              className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#d4d0c3] bg-white px-4 py-2.5 text-sm font-medium text-[#45433b] transition-colors hover:bg-[#f1f0ea]"
             >
               Batal
             </button>
@@ -1779,7 +1779,7 @@ function MaterialForm({
         </div>
 
         {submitError && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          <p role="alert" className="text-sm font-medium text-[#713d2f]">
             {submitError}
           </p>
         )}
@@ -1798,18 +1798,18 @@ function MaterialForm({
           aria-labelledby="blacklist-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
-          <div className="max-h-[85vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-xl border border-zinc-300 bg-background p-5 shadow-lg dark:border-zinc-700">
+          <div className="max-h-[85vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-[24px] border border-[#e5e2d7] bg-white p-6 shadow-xl">
             <h2 id="blacklist-modal-title" className="text-lg font-semibold">
               Daftar Bahan Terlarang SABER (Dokumen Revisi)
             </h2>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            <p className="text-xs text-[#5c5a52]">
               Material yang termasuk dalam daftar berikut dilarang diperdagangkan dan akan ditahan publikasinya oleh admin:
             </p>
             <ul className="space-y-2 text-xs">
               {REVISED_BLACKLIST_ITEMS.map((item) => (
-                <li key={item.key} className="rounded-lg border border-zinc-200 p-2.5 dark:border-zinc-800">
+                <li key={item.key} className="rounded-xl border border-[#e5e2d7] bg-[#fbf7e8]/60 p-3">
                   <p className="font-semibold">{item.title}</p>
-                  <p className="text-zinc-600 dark:text-zinc-400">{item.examples}</p>
+                  <p className="text-[#5c5a52]">{item.examples}</p>
                 </li>
               ))}
             </ul>
@@ -1820,7 +1820,7 @@ function MaterialForm({
               <button
                 type="button"
                 onClick={() => setBlacklistModalOpen(false)}
-                className="rounded-lg bg-foreground px-4 py-2 text-xs font-medium text-background"
+                className="inline-flex min-h-10 items-center rounded-full bg-[#807d4a] px-5 py-2 text-xs font-semibold text-white hover:bg-[#6e6b3e]"
               >
                 Tutup
               </button>

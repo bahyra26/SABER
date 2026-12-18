@@ -9,6 +9,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_BTN_SECONDARY, SABER_INPUT, SABER_TABLE_HEAD, SABER_TABLE_WRAP } from "@/lib/ui/saber-ui";
 import { roleLabels } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type Role, type ServiceError, type UserVM } from "@/types/domain";
@@ -53,7 +54,7 @@ export default function AdminUsersPage() {
         <select
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value as Role | "all")}
-          className="ml-2 rounded-lg border border-zinc-400 bg-background px-3 py-1.5 text-sm"
+          className={`ml-2 inline-block !w-auto ${SABER_INPUT}`}
         >
           <option value="all">Semua peran</option>
           <option value="seller">Penjual</option>
@@ -69,9 +70,9 @@ export default function AdminUsersPage() {
       )}
 
       {!loading && !error && users.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-300 dark:border-zinc-700">
+        <div className={SABER_TABLE_WRAP}>
           <table className="w-full min-w-[600px] text-left text-sm">
-            <thead className="border-b border-[#d8d5c8] bg-[#f4f1e4] text-xs uppercase text-[#4f4d44]">
+            <thead className={SABER_TABLE_HEAD}>
               <tr>
                 <th className="p-3">Nama</th>
                 <th className="p-3">Peran</th>
@@ -80,12 +81,12 @@ export default function AdminUsersPage() {
                 <th className="p-3">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[#e5e2d7]">
               {users.map((u) => (
                 <tr key={u.id}>
                   <td className="p-3">
-                    <p className="font-medium">{u.businessName || u.name}</p>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">{u.email}</p>
+                    <p className="font-medium text-[#24231d]">{u.businessName || u.name}</p>
+                    <p className="text-xs text-[#5c5a52]">{u.email}</p>
                   </td>
                   <td className="p-3">{roleLabels[u.role]}</td>
                   <td className="p-3">{u.city || "-"}</td>
@@ -97,7 +98,7 @@ export default function AdminUsersPage() {
                   <td className="p-3">
                     <Link
                       href={`/admin/users/${u.id}`}
-                      className="rounded border border-zinc-400 px-2.5 py-1 text-xs font-medium"
+                      className={`${SABER_BTN_SECONDARY} min-h-8 px-3 py-1 text-xs`}
                     >
                       Detail
                     </Link>

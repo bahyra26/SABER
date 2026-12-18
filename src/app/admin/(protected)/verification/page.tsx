@@ -83,7 +83,7 @@ export default function AdminVerificationQueuePage() {
         description="Prioritas peninjauan berdasarkan kelengkapan bukti dan indikator risiko, bukan tingkat keyakinan AI."
       />
 
-      <div className="grid gap-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 rounded-[22px] border border-[#e5e2d7] bg-white p-5 shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)] sm:grid-cols-2 lg:grid-cols-5">
         <label className="block space-y-1 text-xs font-medium">
           <span>Cari material / penjual</span>
           <input
@@ -91,7 +91,7 @@ export default function AdminVerificationQueuePage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari…"
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20"
           />
         </label>
         <label className="block space-y-1 text-xs font-medium">
@@ -99,7 +99,7 @@ export default function AdminVerificationQueuePage() {
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value as Category | "all")}
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20"
           >
             <option value="all">Semua kategori</option>
             {Object.entries(categoryLabels).map(([val, label]) => (
@@ -114,7 +114,7 @@ export default function AdminVerificationQueuePage() {
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as ListingStatus | "all")}
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20"
           >
             <option value="pending_review">Menunggu peninjauan</option>
             <option value="revision_required">Perlu perbaikan</option>
@@ -128,7 +128,7 @@ export default function AdminVerificationQueuePage() {
           <select
             value={safetyStatus}
             onChange={(e) => setSafetyStatus(e.target.value as typeof safetyStatus)}
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20"
           >
             <option value="all">Semua guardrail</option>
             <option value="blocked">Diblokir</option>
@@ -141,7 +141,7 @@ export default function AdminVerificationQueuePage() {
           <select
             value={submittedWithinDays}
             onChange={(e) => setSubmittedWithinDays(e.target.value)}
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20"
           >
             <option value="all">Semua tanggal</option>
             <option value="1">24 jam terakhir</option>
@@ -173,7 +173,7 @@ export default function AdminVerificationQueuePage() {
                 <th className="p-3">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[#e5e2d7]">
               {items.map((item) => {
                 const verdict = evaluateAdminSafetyVerdict(item, checkedAt || item.createdAt);
                 return (
@@ -192,7 +192,7 @@ export default function AdminVerificationQueuePage() {
                       )}
                       <div>
                         <p className="font-medium">{item.name}</p>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                        <p className="text-xs text-[#5c5a52]">
                           {item.quantity} {item.unit} · {item.city} ·{" "}
                           {materialCharacteristicsLabels[item.characteristics]} ·{" "}
                           {item.imageUrls.length} foto
@@ -203,7 +203,7 @@ export default function AdminVerificationQueuePage() {
                   <td className="p-3">{item.sellerName}</td>
                   <td className="p-3 text-xs">
                     <p>Final: {categoryLabels[item.category]}</p>
-                    <p className="text-zinc-600 dark:text-zinc-400">
+                    <p className="text-[#5c5a52]">
                       AI:{" "}
                       {item.analysis && item.analysis.status !== "error"
                         ? `${categoryLabels[item.analysis.predictedCategory]} (${(item.analysis.confidence * 100).toFixed(0)}%)`
@@ -212,8 +212,8 @@ export default function AdminVerificationQueuePage() {
                     <p
                       className={
                         item.sellerCorrected === true
-                          ? "font-medium text-amber-800 dark:text-amber-200"
-                          : "text-zinc-600 dark:text-zinc-400"
+                          ? "font-medium text-[#80651f]"
+                          : "text-[#5c5a52]"
                       }
                     >
                       Edit dari AI:{" "}
@@ -244,8 +244,8 @@ export default function AdminVerificationQueuePage() {
                     <p
                       className={
                         isMaterialExpired(item, checkedAt || item.createdAt)
-                          ? "font-medium text-red-700 dark:text-red-300"
-                          : "text-zinc-600 dark:text-zinc-400"
+                          ? "font-medium text-[#713d2f]"
+                          : "text-[#5c5a52]"
                       }
                     >
                       Tayang s.d. {formatDate(item.expiresAt)} (

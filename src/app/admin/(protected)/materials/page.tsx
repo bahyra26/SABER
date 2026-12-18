@@ -82,22 +82,22 @@ export default function AdminMaterialsPage() {
         description="Pantau seluruh listing dan nonaktifkan listing yang melanggar kebijakan."
       />
 
-      <div className="grid gap-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700 sm:grid-cols-3">
-        <label className="block space-y-1 text-xs font-medium">
+      <div className="grid gap-3 rounded-[22px] border border-[#e5e2d7] bg-white p-5 shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)] sm:grid-cols-3">
+        <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
           <span>Cari</span>
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20"
           />
         </label>
-        <label className="block space-y-1 text-xs font-medium">
+        <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
           <span>Kategori</span>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value as Category | "all")}
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20"
           >
             <option value="all">Semua</option>
             {Object.entries(categoryLabels).map(([val, label]) => (
@@ -107,12 +107,12 @@ export default function AdminMaterialsPage() {
             ))}
           </select>
         </label>
-        <label className="block space-y-1 text-xs font-medium">
+        <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
           <span>Status</span>
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as ListingStatus | "all")}
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className="min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20"
           >
             <option value="all">Semua</option>
             {Object.entries(listingStatusLabels).map(([val, label]) => (
@@ -131,9 +131,9 @@ export default function AdminMaterialsPage() {
       )}
 
       {!loading && !error && items.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-300 dark:border-zinc-700">
+        <div className="overflow-x-auto rounded-[22px] border border-[#e5e2d7] bg-white shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)]">
           <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="border-b border-[#d8d5c8] bg-[#f4f1e4] text-xs uppercase text-[#4f4d44]">
+            <thead className="border-b border-[#e5e2d7] bg-[#f4f1e4] text-xs font-semibold uppercase tracking-wide text-[#5c5a52]">
               <tr>
                 <th className="p-3">Material</th>
                 <th className="p-3">Penjual</th>
@@ -143,14 +143,14 @@ export default function AdminMaterialsPage() {
                 <th className="p-3">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[#e5e2d7]">
               {items.map((item) => (
                 <tr key={item.id}>
                   <td className="p-3 font-medium">
-                    <Link href={`/admin/verification/${item.id}`} className="underline underline-offset-4">
+                    <Link href={`/admin/verification/${item.id}`} className="font-semibold text-[#24231d] underline underline-offset-4 hover:text-[#807d4a]">
                       {item.name}
                     </Link>
-                    <p className="text-xs font-normal text-zinc-600 dark:text-zinc-400">
+                    <p className="text-xs font-normal text-[#5c5a52]">
                       {categoryLabels[item.category]}
                     </p>
                   </td>
@@ -163,12 +163,12 @@ export default function AdminMaterialsPage() {
                       {listingStatusLabels[item.status]}
                     </Badge>
                   </td>
-                  <td className="p-3 text-xs">{formatDate(item.expiresAt)}</td>
+                  <td className="p-3 text-xs text-[#5c5a52]">{formatDate(item.expiresAt)}</td>
                   <td className="p-3">
                     <div className="flex flex-wrap gap-2 text-xs">
                       <Link
                         href={`/admin/verification/${item.id}`}
-                        className="rounded border border-zinc-400 px-2.5 py-1 font-medium"
+                        className="inline-flex min-h-8 items-center rounded-full border border-[#d4d0c3] bg-white px-3 py-1 text-xs font-semibold text-[#24231d] hover:border-[#807d4a] hover:bg-[#f1f0ea]"
                       >
                         Detail
                       </Link>
@@ -176,7 +176,7 @@ export default function AdminMaterialsPage() {
                         <button
                           type="button"
                           onClick={() => setDeactivateTarget(item)}
-                          className="rounded border border-red-400 px-2.5 py-1 font-medium text-red-700 dark:text-red-300"
+                          className="inline-flex min-h-8 items-center rounded-full border border-[#d9a69b] bg-[#fdf2f0] px-3 py-1 text-xs font-semibold text-[#713d2f] hover:bg-[#f9e4df]"
                         >
                           Nonaktifkan
                         </button>

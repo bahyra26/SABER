@@ -8,6 +8,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_INPUT, SABER_TABLE_HEAD, SABER_TABLE_WRAP } from "@/lib/ui/saber-ui";
 import { formatDateTime } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type AuditLogVM, type ServiceError } from "@/types/domain";
@@ -57,7 +58,7 @@ export default function AdminAuditLogsPage() {
           value={filterId}
           onChange={(e) => setFilterId(e.target.value)}
           placeholder="Contoh: mat-textile-1"
-          className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+          className={SABER_INPUT}
         />
       </label>
 
@@ -68,9 +69,9 @@ export default function AdminAuditLogsPage() {
       )}
 
       {!loading && !error && logs.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-300 dark:border-zinc-700">
+        <div className={SABER_TABLE_WRAP}>
           <table className="w-full min-w-[660px] text-left text-sm">
-            <thead className="border-b border-[#d8d5c8] bg-[#f4f1e4] text-xs uppercase text-[#4f4d44]">
+            <thead className={SABER_TABLE_HEAD}>
               <tr>
                 <th className="p-3">Waktu</th>
                 <th className="p-3">Aktor</th>
@@ -79,7 +80,7 @@ export default function AdminAuditLogsPage() {
                 <th className="p-3">Alasan / Catatan</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[#e5e2d7]">
               {logs.map((log) => (
                 <tr key={log.id}>
                   <td className="p-3 text-xs">{formatDateTime(log.createdAt)}</td>

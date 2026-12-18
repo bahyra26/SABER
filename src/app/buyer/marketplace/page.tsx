@@ -549,7 +549,7 @@ function BuyerMarketplaceContent({
                     )}
                     <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
                       <div className="flex flex-col items-start gap-1.5">
-                        <span className="inline-flex items-center rounded-[24px] bg-red-100 px-2.5 py-1 text-[10px] font-semibold text-red-900">
+                        <span className="inline-flex items-center rounded-[24px] bg-[#fdf2f0] px-2.5 py-1 text-[10px] font-semibold text-[#713d2f]">
                           Kedaluwarsa • {formatDate(item.expiresAt)}
                         </span>
                         <h2 className="line-clamp-3 text-[16px] font-semibold leading-snug text-[#24231d]">

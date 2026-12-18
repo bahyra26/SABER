@@ -136,17 +136,17 @@ export default function SellerDashboardPage() {
                   actionHref="/seller/materials/new"
                 />
               ) : (
-                <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                <ul className="divide-y divide-[#e5e2d7]">
                   {data.recentMaterials.map((item) => (
                     <li key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                       <div className="min-w-0">
                         <Link
                           href={`/seller/materials/${item.id}`}
-                          className="block truncate font-medium underline-offset-4 hover:underline"
+                          className="block truncate font-medium text-[#24231d] underline-offset-4 hover:text-[#807d4a] hover:underline"
                         >
                           {item.name}
                         </Link>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                        <p className="text-xs text-[#5c5a52]">
                           {categoryLabels[item.category]} · {item.quantity} {item.unit} · Batas{" "}
                           {formatDate(item.expiresAt)}
                         </p>
@@ -181,17 +181,17 @@ export default function SellerDashboardPage() {
                   description="Pesanan pembeli akan tampil di sini setelah checkout."
                 />
               ) : (
-                <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                <ul className="divide-y divide-[#e5e2d7]">
                   {data.recentOrders.map((order) => (
                     <li key={order.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                       <div className="min-w-0">
                         <Link
                           href={`/seller/orders/${order.id}`}
-                          className="font-medium underline-offset-4 hover:underline"
+                          className="font-medium text-[#24231d] underline-offset-4 hover:text-[#807d4a] hover:underline"
                         >
                           {order.id}
                         </Link>
-                        <p className="truncate text-xs text-zinc-600 dark:text-zinc-400">
+                        <p className="truncate text-xs text-[#5c5a52]">
                           {order.buyerName} · {formatIdr(order.total)}
                         </p>
                       </div>

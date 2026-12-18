@@ -54,7 +54,7 @@ type ObsStatus = "observed" | "not_observed" | "unknown" | "not_observable";
 type TriState = "unknown" | "false" | "true";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
+  "min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] placeholder:text-[#89877f] transition-colors focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20";
 
 function AdminReviewDetailContent() {
   const params = useParams<{ id: string }>();
@@ -301,7 +301,7 @@ function AdminReviewDetailContent() {
         actions={
           <Link
             href="/admin/audit-logs"
-            className="rounded-lg border border-zinc-400 px-3 py-2 text-sm font-medium"
+            className="inline-flex min-h-10 items-center rounded-full border border-[#d4d0c3] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
           >
             Lihat Riwayat Audit
           </Link>
@@ -330,10 +330,10 @@ function AdminReviewDetailContent() {
         role={verdict.level === "danger" ? "alert" : "status"}
         className={`space-y-2 rounded-xl border p-4 text-sm ${
           verdict.level === "danger"
-            ? "border-red-400 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100"
+            ? "border-[#d9a69b] bg-[#fdf2f0] text-[#713d2f]"
             : verdict.level === "warning"
-              ? "border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
-              : "border-emerald-400 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-100"
+              ? "border-[#d4be74] bg-[#fbf4da] text-[#5c4911]"
+              : "border-[#9cb894] bg-[#eef4ec] text-[#2c4c27]"
         }`}
       >
         <h2 className="text-base font-semibold">{verdict.headline}</h2>
@@ -349,7 +349,7 @@ function AdminReviewDetailContent() {
 
       {error && <ErrorState error={error} />}
       {notice && (
-        <p role="status" className="rounded-lg border border-zinc-300 bg-zinc-50 p-3 text-sm font-medium dark:border-zinc-700 dark:bg-zinc-900">
+        <p role="status" className="rounded-2xl border border-[#9cb894] bg-[#eef4ec] px-4 py-3 text-sm font-medium text-[#2c4c27]">
           {notice}
         </p>
       )}
@@ -358,17 +358,17 @@ function AdminReviewDetailContent() {
       <section className="space-y-3 rounded-2xl border border-[#e5e2d7] bg-white p-5">
         <h2 className="text-base font-semibold">Keputusan Moderasi</h2>
         {blocked && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          <p role="alert" className="text-sm font-medium text-[#713d2f]">
             Listing diblokir oleh guardrail keselamatan atau daftar hitam revisi dan tidak diizinkan untuk disetujui atau dipublikasikan.
           </p>
         )}
         {!blocked && expiredNow && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          <p role="alert" className="text-sm font-medium text-[#713d2f]">
             Masa tayang otomatis (dihitung sejak waktu upload pertama) telah kedaluwarsa sebelum review selesai. Tolak atau minta pembaruan bukti dari penjual; persetujuan tidak memperpanjang masa tayang.
           </p>
         )}
         {!blocked && !expiredNow && needsReview && (
-          <p className="text-sm text-amber-800 dark:text-amber-200">
+          <p className="text-sm font-medium text-[#80651f]">
             Persetujuan ditahan: masih ada bukti kritis yang belum lengkap, deklarasi/waktu produksi belum terisi, karakteristik belum diketahui, atau konflik laporan penjual &amp; reviewer.
           </p>
         )}
@@ -377,7 +377,7 @@ function AdminReviewDetailContent() {
             type="button"
             disabled={busy}
             onClick={() => setDialog("revision")}
-            className="rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium disabled:opacity-50"
+            className="inline-flex min-h-11 items-center rounded-full border border-[#d4be74] bg-[#fbf4da] px-4 py-2 text-sm font-semibold text-[#5c4911] transition-colors hover:bg-[#f5e7b8] disabled:opacity-50"
           >
             Minta Perbaikan
           </button>
@@ -385,7 +385,7 @@ function AdminReviewDetailContent() {
             type="button"
             disabled={busy}
             onClick={() => setDialog("reject")}
-            className="rounded-lg border border-red-500 px-4 py-2 text-sm font-medium text-red-700 dark:text-red-300 disabled:opacity-50"
+            className="inline-flex min-h-11 items-center rounded-full border border-[#d9a69b] bg-[#fdf2f0] px-4 py-2 text-sm font-semibold text-[#713d2f] transition-colors hover:bg-[#f9e4df] disabled:opacity-50"
           >
             Tolak
           </button>
@@ -414,11 +414,11 @@ function AdminReviewDetailContent() {
           />
           <dl className="grid grid-cols-2 gap-3">
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Kategori Dikonfirmasi</dt>
+              <dt className="text-xs text-[#5c5a52]">Kategori Dikonfirmasi</dt>
               <dd className="font-medium">{categoryLabels[item.category]}</dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Saran AI Awal</dt>
+              <dt className="text-xs text-[#5c5a52]">Saran AI Awal</dt>
               <dd className="font-medium">
                 {item.analysis && item.analysis.status !== "error"
                   ? `${categoryLabels[item.analysis.predictedCategory]} (${(item.analysis.confidence * 100).toFixed(1)}%)${
@@ -432,11 +432,11 @@ function AdminReviewDetailContent() {
               </dd>
             </div>
             <div className="col-span-2">
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Diedit Penjual dari Autofill AI</dt>
+              <dt className="text-xs text-[#5c5a52]">Diedit Penjual dari Autofill AI</dt>
               <dd
                 className={
                   item.sellerCorrected === true
-                    ? "font-semibold text-amber-900 dark:text-amber-200"
+                    ? "font-semibold text-[#80651f]"
                     : "font-medium"
                 }
               >
@@ -452,36 +452,36 @@ function AdminReviewDetailContent() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Jenis Spesifik</dt>
+              <dt className="text-xs text-[#5c5a52]">Jenis Spesifik</dt>
               <dd>{item.subtype || "-"}</dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Stok & Harga</dt>
+              <dt className="text-xs text-[#5c5a52]">Stok & Harga</dt>
               <dd>
                 {item.quantity} {item.unit} · {formatIdr(item.pricePerUnit)}/{item.unit}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Karakteristik Otomatis</dt>
+              <dt className="text-xs text-[#5c5a52]">Karakteristik Otomatis</dt>
               <dd className="font-medium">{materialCharacteristicsLabels[item.characteristics]}</dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Waktu Bahan Dihasilkan</dt>
+              <dt className="text-xs text-[#5c5a52]">Waktu Bahan Dihasilkan</dt>
               <dd>{formatDateTime(item.generatedAt)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Waktu Upload Pertama</dt>
+              <dt className="text-xs text-[#5c5a52]">Waktu Upload Pertama</dt>
               <dd>{formatDateTime(item.uploadedAt)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Masa Aktif &amp; Hitung Mundur</dt>
+              <dt className="text-xs text-[#5c5a52]">Masa Aktif &amp; Hitung Mundur</dt>
               <dd>
                 {formatDate(item.expiresAt)} ·{" "}
                 {formatExpiryCountdown(item.expiresAt, checkedAt || item.updatedAt)}
               </dd>
             </div>
             <div className="col-span-2">
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Deklarasi Bebas Bahan Terlarang Penjual</dt>
+              <dt className="text-xs text-[#5c5a52]">Deklarasi Bebas Bahan Terlarang Penjual</dt>
               <dd className="font-medium">
                 {item.declaredFreeOfProhibitedMaterials
                   ? `Sudah dinyatakan (${formatDateTime(item.declaredAt)} · ${item.declarationPolicyVersion ?? "-"})`
@@ -489,7 +489,7 @@ function AdminReviewDetailContent() {
               </dd>
             </div>
             <div className="col-span-2">
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Pengiriman Otomatis</dt>
+              <dt className="text-xs text-[#5c5a52]">Pengiriman Otomatis</dt>
               <dd>
                 {item.deliveryMethods.length > 0
                   ? item.deliveryMethods.map((m) => deliveryMethodLabels[m]).join(", ")
@@ -499,22 +499,22 @@ function AdminReviewDetailContent() {
           </dl>
 
           <div className="space-y-1">
-            <h3 className="text-xs text-zinc-600 dark:text-zinc-400">Deskripsi & Kondisi Penjual</h3>
+            <h3 className="text-xs text-[#5c5a52]">Deskripsi & Kondisi Penjual</h3>
             <p>{item.description}</p>
-            <p className="text-xs text-zinc-700 dark:text-zinc-300">Catatan kondisi: {item.conditionNote}</p>
+            <p className="text-xs text-[#45433b]">Catatan kondisi: {item.conditionNote}</p>
           </div>
 
-          <div className="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+          <div className="space-y-2 rounded-2xl border border-[#e5e2d7] bg-[#fbf7e8]/65 p-3.5">
             <h3 className="font-semibold">Penilaian Guardrail, Daftar Hitam Revisi &amp; Kelayakan</h3>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            <p className="text-xs text-[#5c5a52]">
               Catatan kapabilitas AI: Deteksi kondisi visual otomatis ({materialCapabilities.visualConditionClassification.status}), B3, benda tajam, dan jamur belum tersedia di model AI sehingga pemeriksaan bertumpu pada bukti penjual &amp; observasi reviewer.
             </p>
             {item.policyOverlay.blockedReasons.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-red-700 dark:text-red-300">
+                <p className="text-xs font-semibold text-[#713d2f]">
                   Blokir Daftar Hitam Revisi ({item.policyOverlay.version}):
                 </p>
-                <ul className="list-disc pl-5 text-xs text-red-700 dark:text-red-300">
+                <ul className="list-disc pl-5 text-xs text-[#713d2f]">
                   {item.policyOverlay.blockedReasons.map((msg, idx) => (
                     <li key={idx}>{msg}</li>
                   ))}
@@ -522,7 +522,7 @@ function AdminReviewDetailContent() {
               </div>
             )}
             {item.policyOverlay.rulesetDiffNotes.length > 0 && (
-              <div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+              <div className="rounded-xl border border-[#d4be74] bg-[#fbf4da] p-2.5 text-xs text-[#5c4911]">
                 {item.policyOverlay.rulesetDiffNotes.map((diff, idx) => (
                   <p key={idx}>{diff}</p>
                 ))}
@@ -554,7 +554,7 @@ function AdminReviewDetailContent() {
               </div>
             )}
             {item.intelligence.conflicts.length > 0 && (
-              <p className="text-xs text-red-700 dark:text-red-300">
+              <p className="text-xs text-[#713d2f]">
                 Konflik laporan penjual vs reviewer: {item.intelligence.conflicts.join(", ")}
               </p>
             )}
@@ -574,10 +574,10 @@ function AdminReviewDetailContent() {
         {/* Right: Reviewer Observation Form */}
         <form
           onSubmit={handleSaveObservation}
-          className="space-y-4 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700"
+          className="space-y-4 rounded-[22px] border border-[#e5e2d7] bg-white p-5 text-sm shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)]"
         >
           <h2 className="text-base font-semibold">Observasi Reviewer (Provenance: human_review)</h2>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-xs text-[#5c5a52]">
             Bedakan antara Terlihat (present), Tidak terlihat (absent), Belum diketahui (unknown), dan Tidak dapat diamati (not_observable).
           </p>
 
@@ -751,7 +751,7 @@ function AdminReviewDetailContent() {
           <button
             type="submit"
             disabled={busy}
-            className="rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
+            className="inline-flex min-h-11 items-center rounded-full border border-[#d4d0c3] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea] disabled:opacity-50"
           >
             {busy ? "Menyimpan…" : "Simpan Observasi"}
           </button>
@@ -759,9 +759,9 @@ function AdminReviewDetailContent() {
       </div>
 
       {auditLogs.length > 0 && (
-        <section className="space-y-2 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
+        <section className="space-y-2 rounded-[22px] border border-[#e5e2d7] bg-white p-5 text-sm shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)]">
           <h2 className="text-base font-semibold">Riwayat Tindakan Material Ini</h2>
-          <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+          <ul className="divide-y divide-[#e5e2d7]">
             {auditLogs.map((log) => (
               <li key={log.id} className="py-2 text-xs">
                 <strong>{log.action}</strong> oleh {log.actorName} · {formatDateTime(log.createdAt)}

@@ -10,6 +10,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_ALERT_DANGER, SABER_BTN_DANGER, SABER_BTN_PRIMARY, SABER_CARD_COMPACT } from "@/lib/ui/saber-ui";
 import { buyerTypeLabels, roleLabels } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ServiceError, type UserVM } from "@/types/domain";
@@ -91,7 +92,7 @@ function AdminUserDetailContent() {
               type="button"
               disabled={busy}
               onClick={() => setConfirmOpen(true)}
-              className="rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium"
+              className={user.status === "active" ? SABER_BTN_DANGER : SABER_BTN_PRIMARY}
             >
               {user.status === "active" ? "Tangguhkan Akun" : "Aktifkan Kembali"}
             </button>
@@ -101,7 +102,7 @@ function AdminUserDetailContent() {
 
       {error && <ErrorState error={error} />}
 
-      <section className="space-y-3 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+      <section className={`space-y-3 text-sm ${SABER_CARD_COMPACT}`}>
         <div className="flex flex-wrap gap-2">
           <Badge tone="info">{roleLabels[user.role]}</Badge>
           <Badge tone={user.status === "active" ? "success" : "danger"}>
@@ -114,33 +115,33 @@ function AdminUserDetailContent() {
           )}
         </div>
         {user.suspensionReason && (
-          <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">
+          <p className={`${SABER_ALERT_DANGER} text-xs`}>
             Alasan penangguhan: {user.suspensionReason}
           </p>
         )}
         <dl className="grid gap-3 sm:grid-cols-2">
           <div>
-            <dt className="text-xs text-zinc-600 dark:text-zinc-400">Telepon</dt>
+            <dt className="text-xs text-[#5c5a52]">Telepon</dt>
             <dd>{user.phone || "-"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-zinc-600 dark:text-zinc-400">Kota</dt>
+            <dt className="text-xs text-[#5c5a52]">Kota</dt>
             <dd>{user.city || "-"}</dd>
           </div>
           {user.businessName && (
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Nama Usaha</dt>
+              <dt className="text-xs text-[#5c5a52]">Nama Usaha</dt>
               <dd>{user.businessName}</dd>
             </div>
           )}
           {user.buyerType && (
             <div>
-              <dt className="text-xs text-zinc-600 dark:text-zinc-400">Jenis Pembeli</dt>
+              <dt className="text-xs text-[#5c5a52]">Jenis Pembeli</dt>
               <dd>{buyerTypeLabels[user.buyerType]}</dd>
             </div>
           )}
           <div className="sm:col-span-2">
-            <dt className="text-xs text-zinc-600 dark:text-zinc-400">Alamat</dt>
+            <dt className="text-xs text-[#5c5a52]">Alamat</dt>
             <dd>{user.address || "-"}</dd>
           </div>
         </dl>

@@ -9,6 +9,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_INPUT } from "@/lib/ui/saber-ui";
 import {
   deliveryMethodLabels,
   formatDateTime,
@@ -62,7 +63,7 @@ export default function BuyerOrdersPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as OrderStatus | "all")}
-          className="ml-2 rounded-lg border border-zinc-400 bg-background px-3 py-1.5 text-sm"
+          className={`ml-2 inline-block !w-auto ${SABER_INPUT}`}
         >
           <option value="all">Semua status</option>
           {Object.entries(orderStatusLabels).map(([val, label]) => (

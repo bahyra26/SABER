@@ -995,7 +995,7 @@ function BuyerUpcyclingContent() {
             </Badge>
             <dl className="grid gap-2 pt-1 sm:grid-cols-2">
               <div>
-                <dt className="text-zinc-500">Total Biaya (Simulasi)</dt>
+                <dt className="text-[#6a685f]">Total Biaya (Simulasi)</dt>
                 <dd className="font-medium">
                   {economicsResult.cost
                     ? `${formatIdr(economicsResult.cost.min)} – ${formatIdr(economicsResult.cost.max)}`
@@ -1003,7 +1003,7 @@ function BuyerUpcyclingContent() {
                 </dd>
               </div>
               <div>
-                <dt className="text-zinc-500">Perkiraan Pendapatan (Simulasi)</dt>
+                <dt className="text-[#6a685f]">Perkiraan Pendapatan (Simulasi)</dt>
                 <dd className="font-medium">
                   {economicsResult.revenue
                     ? `${formatIdr(economicsResult.revenue.min)} – ${formatIdr(economicsResult.revenue.max)}`
@@ -1011,7 +1011,7 @@ function BuyerUpcyclingContent() {
                 </dd>
               </div>
               <div>
-                <dt className="text-zinc-500">Surplus Kotor (Simulasi)</dt>
+                <dt className="text-[#6a685f]">Surplus Kotor (Simulasi)</dt>
                 <dd className="font-medium">
                   {economicsResult.grossSurplus
                     ? `${formatIdr(economicsResult.grossSurplus.min)} – ${formatIdr(economicsResult.grossSurplus.max)}`
@@ -1019,7 +1019,7 @@ function BuyerUpcyclingContent() {
                 </dd>
               </div>
               <div>
-                <dt className="text-zinc-500">Margin (Simulasi)</dt>
+                <dt className="text-[#6a685f]">Margin (Simulasi)</dt>
                 <dd className="font-medium">
                   {economicsResult.marginPercent
                     ? `${economicsResult.marginPercent.min.toFixed(1)}% – ${economicsResult.marginPercent.max.toFixed(1)}%`
@@ -1027,7 +1027,7 @@ function BuyerUpcyclingContent() {
                 </dd>
               </div>
             </dl>
-            <p className="text-zinc-600 dark:text-zinc-400">{economicsResult.limitations}</p>
+            <p className="text-[#5c5a52]">{economicsResult.limitations}</p>
           </div>
         )}
       </form>

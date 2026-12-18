@@ -139,7 +139,7 @@ export default function BuyerCartPage() {
                 </button>
               </div>
 
-              <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              <ul className="divide-y divide-[#e5e2d7]">
                 {group.items.map((item) => {
                   const available =
                     item.status === "published" &&
@@ -168,12 +168,12 @@ export default function BuyerCartPage() {
                           >
                             {item.materialName}
                           </Link>
-                          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                          <p className="text-xs text-[#5c5a52]">
                             {formatIdr(item.pricePerUnit)}/{item.unit} · Min. {item.minimumOrder} · Stok{" "}
                             {item.availableStock}
                           </p>
                           {!available && (
-                            <p className="text-xs text-red-700 dark:text-red-300">
+                            <p className="text-xs font-medium text-[#713d2f]">
                               Item ini tidak lagi memenuhi syarat pembelian.
                             </p>
                           )}

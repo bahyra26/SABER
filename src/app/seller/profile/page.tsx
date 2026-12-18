@@ -3,11 +3,19 @@
 import Image from "next/image";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { ErrorState, PageHeader } from "@/components/shared/ui-states";
+import {
+  SABER_ALERT_SUCCESS,
+  SABER_BTN_PRIMARY,
+  SABER_BTN_SECONDARY,
+  SABER_CARD,
+  SABER_FILE_INPUT,
+  SABER_INPUT,
+  SABER_SUBCARD,
+} from "@/lib/ui/saber-ui";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ServiceError, type UserVM } from "@/types/domain";
 
-const inputClass =
-  "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
+const inputClass = SABER_INPUT;
 
 export default function SellerProfilePage() {
   const { sessionUser } = useApp();
@@ -80,8 +88,8 @@ function SellerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
         description="Informasi lokasi umum dan jam operasional membantu pembeli mengatur pickup."
       />
 
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
-        <div className="flex flex-wrap items-center gap-4">
+      <form onSubmit={handleSubmit} className={`space-y-5 ${SABER_CARD}`}>
+        <div className={`flex flex-wrap items-center gap-4 ${SABER_SUBCARD}`}>
           {avatarUrl ? (
             <Image
               src={avatarUrl}
@@ -89,25 +97,25 @@ function SellerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
               unoptimized
               width={64}
               height={64}
-              className="h-16 w-16 rounded-lg border border-zinc-300 object-cover"
+              className="h-16 w-16 rounded-2xl border-2 border-[#d4d0c3] bg-white object-cover shadow-xs"
             />
           ) : (
-            <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-zinc-400 text-xs text-zinc-500">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-dashed border-[#b2aea0] bg-white text-xs font-semibold text-[#75736c]">
               UMKM
             </div>
           )}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-1 flex-wrap items-center gap-2.5">
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={handlePhoto}
-              className="text-xs file:mr-2 file:rounded-lg file:border file:border-zinc-400 file:px-3 file:py-1.5"
+              className={SABER_FILE_INPUT}
             />
             {avatarUrl && (
               <button
                 type="button"
                 onClick={() => setAvatarUrl(undefined)}
-                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs"
+                className={`${SABER_BTN_SECONDARY} min-h-9 px-3.5 py-1.5 text-xs`}
               >
                 Hapus Foto
               </button>
@@ -182,7 +190,7 @@ function SellerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
             className={inputClass}
           />
         </label>
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        <p className="text-xs text-[#5c5a52]">
           Perubahan lokasi pada listing aktif harus ditinjau ulang agar kesesuaian pengiriman lokal tetap valid.
         </p>
 
@@ -206,12 +214,12 @@ function SellerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
         </label>
 
         {error && <ErrorState error={error} />}
-        {notice && <p role="status" className="text-sm font-medium">{notice}</p>}
+        {notice && <p role="status" className={SABER_ALERT_SUCCESS}>{notice}</p>}
 
         <button
           type="submit"
           disabled={saving}
-          className="rounded-lg bg-foreground px-5 py-2.5 text-sm font-medium text-background disabled:opacity-50"
+          className={SABER_BTN_PRIMARY}
         >
           {saving ? "Menyimpan…" : "Simpan Profil"}
         </button>

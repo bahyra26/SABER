@@ -4,11 +4,18 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { ErrorState, PageHeader } from "@/components/shared/ui-states";
+import {
+  SABER_BTN_PRIMARY,
+  SABER_BTN_SECONDARY,
+  SABER_CARD,
+  SABER_FILE_INPUT,
+  SABER_INPUT,
+  SABER_SUBCARD,
+} from "@/lib/ui/saber-ui";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ServiceError, type UserVM } from "@/types/domain";
 
-const inputClass =
-  "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
+const inputClass = SABER_INPUT;
 
 export default function SellerOnboardingPage() {
   const { sessionUser } = useApp();
@@ -83,12 +90,12 @@ function SellerOnboardingForm({ initialUser }: { initialUser: UserVM | null }) {
         description="Kota usaha dan lokasi pickup wajib diisi untuk menentukan kelayakan pickup serta pengiriman lokal satu kota."
       />
 
-      <form onSubmit={handleSubmit} className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
+      <form onSubmit={handleSubmit} className={`space-y-5 ${SABER_CARD}`}>
         <div className="space-y-2">
-          <label htmlFor="seller-onboard-photo" className="block text-sm font-medium">
+          <label htmlFor="seller-onboard-photo" className="block text-sm font-semibold text-[#24231d]">
             Foto atau logo UMKM (opsional)
           </label>
-          <div className="flex flex-wrap items-center gap-4">
+          <div className={`flex flex-wrap items-center gap-4 ${SABER_SUBCARD}`}>
             {avatarUrl ? (
               <Image
                 src={avatarUrl}
@@ -96,26 +103,26 @@ function SellerOnboardingForm({ initialUser }: { initialUser: UserVM | null }) {
                 unoptimized
                 width={64}
                 height={64}
-                className="h-16 w-16 rounded-lg border border-zinc-300 object-cover"
+                className="h-16 w-16 rounded-2xl border-2 border-[#d4d0c3] bg-white object-cover shadow-xs"
               />
             ) : (
-              <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-zinc-400 text-xs text-zinc-500">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-dashed border-[#b2aea0] bg-white text-xs font-semibold text-[#75736c]">
                 UMKM
               </div>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-1 flex-wrap items-center gap-2.5">
               <input
                 id="seller-onboard-photo"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 onChange={handleAvatarChange}
-                className="text-xs file:mr-2 file:rounded-lg file:border file:border-zinc-400 file:px-3 file:py-1.5"
+                className={SABER_FILE_INPUT}
               />
               {avatarUrl && (
                 <button
                   type="button"
                   onClick={() => setAvatarUrl(undefined)}
-                  className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+                  className={`${SABER_BTN_SECONDARY} min-h-9 px-3.5 py-1.5 text-xs`}
                 >
                   Hapus Foto
                 </button>
@@ -181,7 +188,7 @@ function SellerOnboardingForm({ initialUser }: { initialUser: UserVM | null }) {
               placeholder="Contoh: Surabaya (kota demo; kota pilot resmi belum ditetapkan)"
               className={inputClass}
             />
-            <span className="block text-xs font-normal text-zinc-600 dark:text-zinc-400">
+            <span className="block text-xs font-normal text-[#5c5a52]">
               Kota ini bebas diisi sesuai domisili usaha. Kota pilot resmi belum dikunci pada kebijakan produk.
             </span>
           </label>
@@ -235,7 +242,7 @@ function SellerOnboardingForm({ initialUser }: { initialUser: UserVM | null }) {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-lg bg-foreground px-5 py-2.5 text-sm font-medium text-background disabled:opacity-50"
+          className={SABER_BTN_PRIMARY}
         >
           {submitting ? "Menyimpan profil…" : "Simpan & Lanjut ke Dashboard"}
         </button>

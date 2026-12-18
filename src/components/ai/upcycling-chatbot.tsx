@@ -571,12 +571,12 @@ export function UpcyclingChatbot({
       {/* Material Context Panel */}
       <aside
         aria-label="Ringkasan data barang untuk AI"
-        className="space-y-4 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700 lg:sticky lg:top-4"
+        className="space-y-4 rounded-[22px] border border-[#e5e2d7] bg-white p-5 text-sm shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)] lg:sticky lg:top-4"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1">
             <h2 className="text-base font-semibold">Data Barang di Konteks AI</h2>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            <p className="text-xs text-[#5c5a52]">
               AI otomatis membaca data listing ini dan menyimpannya di browser Anda.
             </p>
           </div>
@@ -596,11 +596,11 @@ export function UpcyclingChatbot({
             unoptimized
             width={320}
             height={180}
-            className="h-36 w-full rounded-lg border border-zinc-200 bg-zinc-100 object-cover dark:border-zinc-800 dark:bg-zinc-900"
+            className="h-36 w-full rounded-2xl border border-[#e5e2d7] bg-[#efede1] object-cover"
           />
         )}
 
-        <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+        <p className="rounded-xl border border-[#e5e2d7] bg-[#fbf7e8]/80 px-3 py-2 text-xs text-[#45433b]">
           {preparedImages.length > 0
             ? `Visual aktif: ${preparedImages.length} foto asli barang ikut dilihat oleh AI.`
             : "Mode teks: foto simulasi SVG tidak dikirim ke visual; AI membaca seluruh spesifikasi teks barang."}
@@ -608,63 +608,63 @@ export function UpcyclingChatbot({
 
         <div className="space-y-1">
           <p className="font-semibold">{materialContext.name}</p>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-xs text-[#5c5a52]">
             {materialContext.categoryLabel}
             {materialContext.subtype ? ` · ${materialContext.subtype}` : ""} ·{" "}
             {materialContext.city}
           </p>
         </div>
 
-        <dl className="grid grid-cols-2 gap-2 border-t border-zinc-200 pt-3 text-xs dark:border-zinc-800">
+        <dl className="grid grid-cols-2 gap-2 border-t border-[#e5e2d7] pt-3 text-xs">
           <div>
-            <dt className="text-zinc-600 dark:text-zinc-400">Harga</dt>
+            <dt className="text-[#5c5a52]">Harga</dt>
             <dd className="font-semibold">
               {formatIdr(materialContext.pricePerUnit)}/{materialContext.unit}
             </dd>
           </div>
           <div>
-            <dt className="text-zinc-600 dark:text-zinc-400">Stok tersedia</dt>
+            <dt className="text-[#5c5a52]">Stok tersedia</dt>
             <dd className="font-medium">
               {materialContext.quantity} {materialContext.unit}
             </dd>
           </div>
           <div>
-            <dt className="text-zinc-600 dark:text-zinc-400">Minimal beli</dt>
+            <dt className="text-[#5c5a52]">Minimal beli</dt>
             <dd className="font-medium">
               {materialContext.minimumOrder} {materialContext.unit}
             </dd>
           </div>
           <div>
-            <dt className="text-zinc-600 dark:text-zinc-400">Penjual</dt>
+            <dt className="text-[#5c5a52]">Penjual</dt>
             <dd className="truncate font-medium">{materialContext.sellerName}</dd>
           </div>
           <div className="col-span-2">
-            <dt className="text-zinc-600 dark:text-zinc-400">Kondisi tercatat</dt>
+            <dt className="text-[#5c5a52]">Kondisi tercatat</dt>
             <dd>{materialContext.conditionNote || "-"}</dd>
           </div>
           <div className="col-span-2">
-            <dt className="text-zinc-600 dark:text-zinc-400">Karakteristik</dt>
+            <dt className="text-[#5c5a52]">Karakteristik</dt>
             <dd>{materialContext.characteristicsLabel}</dd>
           </div>
           <div className="col-span-2">
-            <dt className="text-zinc-600 dark:text-zinc-400">Status kebijakan</dt>
+            <dt className="text-[#5c5a52]">Status kebijakan</dt>
             <dd>{recommendationModeLabels[materialContext.recommendationMode]}</dd>
           </div>
         </dl>
 
         {materialContext.description && (
-          <details className="border-t border-zinc-200 pt-3 text-xs dark:border-zinc-800">
+          <details className="border-t border-[#e5e2d7] pt-3 text-xs">
             <summary className="font-medium">Lihat deskripsi lengkap penjual</summary>
-            <p className="mt-2 leading-relaxed text-zinc-700 dark:text-zinc-300">
+            <p className="mt-2 leading-relaxed text-[#45433b]">
               {materialContext.description}
             </p>
           </details>
         )}
 
-        <div className="flex flex-col gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+        <div className="flex flex-col gap-2 border-t border-[#e5e2d7] pt-3">
           <Link
             href={`/buyer/marketplace/${material.id}`}
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-foreground px-4 py-2 text-center text-sm font-medium text-background hover:opacity-90"
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#807d4a] px-5 py-2 text-center text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e]"
           >
             Lihat Detail & Beli Material
           </Link>
@@ -672,7 +672,7 @@ export function UpcyclingChatbot({
             <button
               type="button"
               onClick={onOpenEconomicCalculator}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-500 px-4 py-2 text-center text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+              className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#d4d0c3] bg-white px-5 py-2 text-center text-sm font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
             >
               Buka Kalkulator HPP
             </button>
@@ -683,12 +683,12 @@ export function UpcyclingChatbot({
       {/* Interactive Chat Area */}
       <section
         aria-label="Ruang diskusi chatbot AI Upcycling"
-        className="flex min-w-0 flex-col rounded-xl border border-zinc-300 bg-background dark:border-zinc-700"
+        className="flex min-w-0 flex-col rounded-[22px] border border-[#e5e2d7] bg-white shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)]"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e5e2d7] px-4 py-3">
           <div>
             <h2 className="text-base font-semibold">Diskusi Ide Usaha & Upcycling dengan AI</h2>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            <p className="text-xs text-[#5c5a52]">
               Jawaban tampil secara real-time (streaming) dan riwayat tersimpan otomatis di browser ini.
             </p>
           </div>
@@ -697,7 +697,7 @@ export function UpcyclingChatbot({
               <button
                 type="button"
                 onClick={() => void handleCopyTranscript()}
-                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                className="inline-flex min-h-10 items-center rounded-full border border-[#d4d0c3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
               >
                 Salin Diskusi
               </button>
@@ -705,7 +705,7 @@ export function UpcyclingChatbot({
                 type="button"
                 disabled={sending}
                 onClick={handleResetConversation}
-                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                className="inline-flex min-h-10 items-center rounded-full border border-[#d4d0c3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea] disabled:opacity-50"
               >
                 Mulai Diskusi Baru
               </button>
@@ -728,7 +728,7 @@ export function UpcyclingChatbot({
                 key={msg.id}
                 className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
               >
-                <div className="mb-1 flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                <div className="mb-1 flex items-center gap-2 text-xs text-[#5c5a52]">
                   <span className="font-medium">{isUser ? "Anda" : "Asisten AI SABER"}</span>
                   {!isUser && msg.model && <span>({msg.model})</span>}
                   {isStreamingThis && <span>· Mengetik...</span>}
@@ -736,8 +736,8 @@ export function UpcyclingChatbot({
                 <div
                   className={`max-w-[92%] rounded-xl px-4 py-3 sm:max-w-[85%] ${
                     isUser
-                      ? "bg-foreground text-background"
-                      : "border border-zinc-300 bg-zinc-50 text-foreground dark:border-zinc-700 dark:bg-zinc-900"
+                      ? "bg-[#807d4a] text-white"
+                      : "border border-[#e5e2d7] bg-[#fbf7e8]/80 text-[#24231d]"
                   }`}
                 >
                   {isUser ? (
@@ -745,7 +745,7 @@ export function UpcyclingChatbot({
                   ) : msg.content.trim().length > 0 ? (
                     <ChatMessageBody content={msg.content} />
                   ) : (
-                    <p role="status" className="text-sm text-zinc-600 dark:text-zinc-400">
+                    <p role="status" className="text-sm text-[#5c5a52]">
                       AI sedang menganalisis data barang dan menyusun jawaban...
                     </p>
                   )}
@@ -760,7 +760,7 @@ export function UpcyclingChatbot({
         {notice && (
           <p
             role="status"
-            className="mx-4 mb-3 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-xs font-medium dark:border-zinc-700 dark:bg-zinc-900"
+            className="mx-4 mb-3 rounded-2xl border border-[#e5e2d7] bg-[#fbf7e8]/80 px-3.5 py-2.5 text-xs font-medium text-[#24231d]"
           >
             {notice}
           </p>
@@ -770,7 +770,7 @@ export function UpcyclingChatbot({
         {errorMsg && (
           <div
             role="alert"
-            className="mx-4 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+            className="mx-4 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#d9a69b] bg-[#fdf2f0] p-3 text-xs text-[#713d2f]"
           >
             <span>{errorMsg}</span>
             {failedHistory && (
@@ -778,7 +778,7 @@ export function UpcyclingChatbot({
                 type="button"
                 disabled={sending}
                 onClick={() => void dispatchHistory(failedHistory)}
-                className="inline-flex min-h-11 items-center rounded-lg border border-red-500 px-3 py-1.5 text-xs font-medium hover:bg-red-100 disabled:opacity-50 dark:hover:bg-red-900/40"
+                className="inline-flex min-h-10 items-center rounded-full border border-[#d9a69b] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#713d2f] hover:bg-[#f9e4df] disabled:opacity-50"
               >
                 Coba Kirim Ulang
               </button>
@@ -787,10 +787,10 @@ export function UpcyclingChatbot({
         )}
 
         {/* Starter Prompts */}
-        <div className="border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
+        <div className="border-t border-[#e5e2d7] px-4 py-3">
           {!hasUserTurn ? (
             <div className="space-y-2">
-              <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <p className="text-xs font-medium text-[#45433b]">
                 Pertanyaan cepat untuk mulai diskusi:
               </p>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -800,7 +800,7 @@ export function UpcyclingChatbot({
                     type="button"
                     disabled={sending}
                     onClick={() => void handleSendText(prompt)}
-                    className="min-h-11 rounded-lg border border-zinc-400 px-3 py-2 text-left text-xs font-medium text-foreground hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-600 dark:hover:bg-zinc-800"
+                    className="min-h-11 rounded-2xl border border-[#d4d0c3] bg-[#fbf7e8]/65 px-3.5 py-2 text-left text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#e9e8d9] disabled:opacity-50"
                   >
                     {prompt}
                   </button>
@@ -809,7 +809,7 @@ export function UpcyclingChatbot({
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <p className="text-xs font-medium text-[#45433b]">
                 Lanjut diskusi cepat (atau ketik bebas di bawah):
               </p>
               <div className="flex flex-wrap gap-2">
@@ -826,7 +826,7 @@ export function UpcyclingChatbot({
                     type="button"
                     disabled={sending}
                     onClick={() => void handleSendText(prompt)}
-                    className="min-h-11 rounded-lg border border-zinc-400 px-3 py-1.5 text-left text-xs font-medium hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-600 dark:hover:bg-zinc-800"
+                    className="min-h-11 rounded-full border border-[#d4d0c3] bg-[#fbf7e8]/65 px-3.5 py-1.5 text-left text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#e9e8d9] disabled:opacity-50"
                   >
                     {prompt}
                   </button>
@@ -839,7 +839,7 @@ export function UpcyclingChatbot({
         {/* Composer Form */}
         <form
           onSubmit={handleSubmit}
-          className="space-y-2 border-t border-zinc-200 p-4 dark:border-zinc-800"
+          className="space-y-2 border-t border-[#e5e2d7] p-4"
         >
           <label htmlFor="upcycling-chat-input" className="block text-xs font-medium">
             Tulis pertanyaan atau cerita rencana usaha Anda
@@ -855,13 +855,13 @@ export function UpcyclingChatbot({
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Contoh: Modal saya Rp200.000 dan cuma punya gunting + lem tembak, enaknya bikin produk apa?"
-              className="min-h-11 w-full flex-1 resize-y rounded-lg border border-zinc-500 bg-background px-3 py-2 text-sm text-foreground disabled:opacity-60 dark:border-zinc-400"
+              className="min-h-11 w-full flex-1 resize-y rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] placeholder:text-[#89877f] focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20 disabled:opacity-60"
             />
             {sending ? (
               <button
                 type="button"
                 onClick={handleStopStream}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-red-500 px-5 py-2 text-sm font-medium text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/30"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-[#d9a69b] bg-[#fdf2f0] px-5 py-2 text-sm font-semibold text-[#713d2f] hover:bg-[#f9e4df]"
               >
                 Hentikan
               </button>
@@ -869,13 +869,13 @@ export function UpcyclingChatbot({
               <button
                 type="submit"
                 disabled={!draft.trim()}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-foreground px-5 py-2 text-sm font-medium text-background hover:opacity-90 disabled:opacity-50"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-[#807d4a] px-6 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e] disabled:opacity-50"
               >
                 Kirim
               </button>
             )}
           </div>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-xs text-[#5c5a52]">
             Tekan Enter untuk mengirim (Shift + Enter untuk baris baru). Estimasi bisnis dari AI bersifat simulasi dan bukan jaminan keuntungan.
           </p>
         </form>

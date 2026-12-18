@@ -133,7 +133,7 @@ export default function AdminDashboardPage() {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[600px] text-left text-sm">
-                  <thead className="border-b border-zinc-300 text-xs uppercase dark:border-zinc-700">
+                  <thead className="border-b border-[#e5e2d7] bg-[#f4f1e4] text-xs font-semibold uppercase tracking-wide text-[#5c5a52]">
                     <tr>
                       <th className="py-2 pr-3">Material</th>
                       <th className="py-2 pr-3">Penjual</th>
@@ -143,7 +143,7 @@ export default function AdminDashboardPage() {
                       <th className="py-2">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                  <tbody className="divide-y divide-[#e5e2d7]">
                     {data.latestQueue.map((item) => (
                       <tr key={item.id}>
                         <td className="py-2.5 pr-3 font-medium">{item.name}</td>
@@ -166,7 +166,7 @@ export default function AdminDashboardPage() {
                         <td className="py-2.5">
                           <Link
                             href={`/admin/verification/${item.id}`}
-                            className="rounded border border-zinc-400 px-2.5 py-1 text-xs font-medium"
+                            className="inline-flex min-h-8 items-center rounded-full border border-[#d4d0c3] bg-white px-3 py-1 text-xs font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
                           >
                             Review Detail
                           </Link>

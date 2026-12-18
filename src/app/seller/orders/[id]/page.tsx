@@ -10,6 +10,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_BTN_DANGER, SABER_BTN_PRIMARY, SABER_CARD_COMPACT } from "@/lib/ui/saber-ui";
 import {
   deliveryMethodLabels,
   formatDateTime,
@@ -99,13 +100,13 @@ function SellerOrderDetailContent() {
         <Badge tone="warning">SIMULASI: tidak ada transfer uang</Badge>
       </div>
 
-      <section className="flex flex-wrap gap-2 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+      <section className={`flex flex-wrap gap-2 ${SABER_CARD_COMPACT}`}>
         {order.status === "paid" && (
           <button
             type="button"
             disabled={busy}
             onClick={() => void runTransition(() => api.orders.accept(order.id))}
-            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+            className={SABER_BTN_PRIMARY}
           >
             Terima Pesanan
           </button>
@@ -115,7 +116,7 @@ function SellerOrderDetailContent() {
             type="button"
             disabled={busy}
             onClick={() => setRejectOpen(true)}
-            className="rounded-lg border border-red-400 px-4 py-2 text-sm font-medium text-red-700 dark:text-red-300 disabled:opacity-50"
+            className={SABER_BTN_DANGER}
           >
             Tolak Pesanan
           </button>
@@ -125,7 +126,7 @@ function SellerOrderDetailContent() {
             type="button"
             disabled={busy}
             onClick={() => void runTransition(() => api.orders.markPreparing(order.id))}
-            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+            className={SABER_BTN_PRIMARY}
           >
             Siapkan
           </button>
@@ -135,7 +136,7 @@ function SellerOrderDetailContent() {
             type="button"
             disabled={busy}
             onClick={() => void runTransition(() => api.orders.markReady(order.id))}
-            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+            className={SABER_BTN_PRIMARY}
           >
             {isMock ? "Siap Diambil / Dikirim" : "Siap Diambil / Diserahkan"}
           </button>
@@ -145,22 +146,22 @@ function SellerOrderDetailContent() {
             type="button"
             disabled={busy}
             onClick={() => void runTransition(() => api.orders.markHandedOver(order.id))}
-            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+            className={SABER_BTN_PRIMARY}
           >
             Konfirmasi Penyerahan
           </button>
         )}
         {order.status === "pending_payment" && (
-          <p className="w-full text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="w-full text-xs text-[#5c5a52]">
             Status pembayaran berasal dari server/simulasi pembeli; penjual tidak dapat menandai pembayaran lunas secara manual.
           </p>
         )}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
-          <h2 className="text-base font-semibold">Ringkasan Item & Pengiriman</h2>
-          <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+        <section className={`space-y-3 text-sm ${SABER_CARD_COMPACT}`}>
+          <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">Ringkasan Item & Pengiriman</h2>
+          <ul className="divide-y divide-[#e5e2d7]">
             {order.items.map((item) => (
               <li key={item.id} className="flex justify-between gap-2 py-2">
                 <span>
@@ -170,7 +171,7 @@ function SellerOrderDetailContent() {
               </li>
             ))}
           </ul>
-          <dl className="space-y-1 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+          <dl className="space-y-1 border-t border-[#e5e2d7] pt-3">
             <div className="flex justify-between">
               <dt>Subtotal</dt>
               <dd>{formatIdr(order.subtotal)}</dd>
@@ -184,7 +185,7 @@ function SellerOrderDetailContent() {
               <dd>{formatIdr(order.total)}</dd>
             </div>
           </dl>
-          <div className="space-y-1 border-t border-zinc-200 pt-3 text-xs dark:border-zinc-800">
+          <div className="space-y-1 border-t border-[#e5e2d7] pt-3 text-xs">
             <p>
               <strong>Pembeli:</strong> {order.buyerName} ({order.buyerPhone})
             </p>
@@ -192,7 +193,7 @@ function SellerOrderDetailContent() {
               <strong>Metode:</strong> {deliveryMethodLabels[order.deliveryMethod]} ({order.city})
             </p>
             <p>
-              <strong>Pembayaran:</strong> {order.paymentMethodLabel} (SIMULASI — tidak ada transfer uang)
+              <strong>Pembayaran:</strong> {order.paymentMethodLabel} (Mode Demo Pembayaran)
             </p>
             {order.pickupSchedule && (
               <p>
@@ -207,13 +208,13 @@ function SellerOrderDetailContent() {
           </div>
         </section>
 
-        <section className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
-          <h2 className="text-base font-semibold">Riwayat Status Pesanan</h2>
-          <ol className="space-y-2 border-l border-zinc-300 pl-4 dark:border-zinc-700">
+        <section className={`space-y-3 text-sm ${SABER_CARD_COMPACT}`}>
+          <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">Riwayat Status Pesanan</h2>
+          <ol className="space-y-2 border-l-2 border-[#d4d0c3] pl-4">
             {order.timeline.map((event, idx) => (
               <li key={`${event.key}-${idx}`} className="space-y-0.5">
-                <p className="font-medium">{event.label}</p>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                <p className="font-medium text-[#24231d]">{event.label}</p>
+                <p className="text-xs text-[#5c5a52]">
                   {formatDateTime(event.at)}
                   {event.note ? ` · ${event.note}` : ""}
                 </p>

@@ -9,6 +9,12 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import {
+  SABER_BTN_DANGER,
+  SABER_BTN_PRIMARY,
+  SABER_BTN_SECONDARY,
+  SABER_CARD_COMPACT,
+} from "@/lib/ui/saber-ui";
 import { categoryLabels, formatIdr, listingStatusLabels } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type MaterialVM, type ServiceError } from "@/types/domain";
@@ -76,11 +82,11 @@ export default function BuyerFavoritesPage() {
           {items.map((entry) => (
             <li
               key={entry.materialId}
-              className="flex flex-col gap-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700 sm:flex-row sm:items-center sm:justify-between"
+              className={`flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between ${SABER_CARD_COMPACT}`}
             >
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">
+                  <span className="font-semibold text-[#24231d]">
                     {entry.material?.name ?? `Listing ${entry.materialId}`}
                   </span>
                   <Badge tone={entry.available ? "success" : "danger"}>
@@ -92,7 +98,7 @@ export default function BuyerFavoritesPage() {
                   </Badge>
                 </div>
                 {entry.material && (
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  <p className="text-xs text-[#5c5a52]">
                     {categoryLabels[entry.material.category]} · {formatIdr(entry.material.pricePerUnit)}/
                     {entry.material.unit} · Stok {entry.material.quantity} {entry.material.unit}
                   </p>
@@ -103,13 +109,13 @@ export default function BuyerFavoritesPage() {
                   <>
                     <Link
                       href={`/buyer/marketplace/${entry.material.id}`}
-                      className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                      className={`${SABER_BTN_PRIMARY} min-h-10 px-4 py-1.5 text-xs`}
                     >
                       Lihat Detail
                     </Link>
                     <Link
                       href={`/buyer/upcycling/${entry.material.id}`}
-                      className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                      className={`${SABER_BTN_SECONDARY} min-h-10 px-4 py-1.5 text-xs`}
                     >
                       AI Upcycling
                     </Link>
@@ -118,7 +124,7 @@ export default function BuyerFavoritesPage() {
                 <button
                   type="button"
                   onClick={() => void removeFavorite(entry.materialId)}
-                  className="inline-flex min-h-11 items-center rounded-lg border border-red-400 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/30"
+                  className={`${SABER_BTN_DANGER} min-h-10 px-4 py-1.5 text-xs`}
                 >
                   Hapus Favorit
                 </button>

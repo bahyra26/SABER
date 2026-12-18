@@ -8,6 +8,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_BTN_DANGER, SABER_CARD_COMPACT, SABER_INPUT } from "@/lib/ui/saber-ui";
 import { formatDateTime } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import {
@@ -122,23 +123,23 @@ export default function AdminSellerVerificationPage() {
         description="Periksa identitas akun, status verifikasi email, alamat usaha, titik pickup, dan deskripsi UMKM sebelum menyetujui akses Penjual."
       />
 
-      <div className="grid gap-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700 sm:grid-cols-2">
-        <label className="block space-y-1 text-xs font-medium">
+      <div className={`grid gap-3 sm:grid-cols-2 ${SABER_CARD_COMPACT}`}>
+        <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
           <span>Cari nama UMKM / pemilik / email / kota</span>
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari pengajuan penjual…"
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className={SABER_INPUT}
           />
         </label>
-        <label className="block space-y-1 text-xs font-medium">
+        <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
           <span>Status verifikasi</span>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as FilterStatus)}
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className={SABER_INPUT}
           >
             <option value="pending">Menunggu tinjauan</option>
             <option value="approved">Disetujui</option>
@@ -189,7 +190,7 @@ export default function AdminSellerVerificationPage() {
                         <Badge tone="danger">Akun Ditangguhkan</Badge>
                       )}
                     </div>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                    <p className="text-xs text-[#5c5a52]">
                       Diajukan: {formatDateTime(app.submittedAt)}
                       {app.reviewedAt ? ` • Ditinjau: ${formatDateTime(app.reviewedAt)}` : ""}
                     </p>
@@ -198,36 +199,36 @@ export default function AdminSellerVerificationPage() {
 
                 <div className="grid gap-3 rounded-lg bg-[#f6f3e7] p-4 text-sm text-[#24231d] sm:grid-cols-2 lg:grid-cols-3">
                   <div>
-                    <p className="text-xs font-medium text-zinc-500">Pemilik Akun</p>
+                    <p className="text-xs font-medium text-[#75736c]">Pemilik Akun</p>
                     <p className="font-medium">{app.userName}</p>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">{app.userEmail}</p>
+                    <p className="text-xs text-[#5c5a52]">{app.userEmail}</p>
                   </div>
                   <div>
-                    <p className="text-xs font-medium text-zinc-500">Penanggung Jawab (PIC) & WA</p>
+                    <p className="text-xs font-medium text-[#75736c]">Penanggung Jawab (PIC) & WA</p>
                     <p className="font-medium">{app.picName}</p>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">{app.phone || "-"}</p>
+                    <p className="text-xs text-[#5c5a52]">{app.phone || "-"}</p>
                   </div>
                   <div>
-                    <p className="text-xs font-medium text-zinc-500">Jenis Usaha & Domisili</p>
+                    <p className="text-xs font-medium text-[#75736c]">Jenis Usaha & Domisili</p>
                     <p className="font-medium">{app.businessType}</p>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                    <p className="text-xs text-[#5c5a52]">
                       {app.city}
                       {app.province ? `, ${app.province}` : ""}
                     </p>
                   </div>
                   <div className="sm:col-span-2 lg:col-span-2">
-                    <p className="text-xs font-medium text-zinc-500">Alamat Usaha & Titik Pickup</p>
-                    {app.address && <p className="text-xs text-zinc-700 dark:text-zinc-300">Usaha: {app.address}</p>}
-                    <p className="text-xs text-zinc-700 dark:text-zinc-300">Pickup: {app.pickupAddress}</p>
+                    <p className="text-xs font-medium text-[#75736c]">Alamat Usaha & Titik Pickup</p>
+                    {app.address && <p className="text-xs text-[#45433b]">Usaha: {app.address}</p>}
+                    <p className="text-xs text-[#45433b]">Pickup: {app.pickupAddress}</p>
                   </div>
                   <div>
-                    <p className="text-xs font-medium text-zinc-500">Jam Operasional</p>
-                    <p className="text-xs text-zinc-700 dark:text-zinc-300">{app.operationalHours}</p>
+                    <p className="text-xs font-medium text-[#75736c]">Jam Operasional</p>
+                    <p className="text-xs text-[#45433b]">{app.operationalHours}</p>
                   </div>
                   {app.description && (
                     <div className="sm:col-span-2 lg:col-span-3">
-                      <p className="text-xs font-medium text-zinc-500">Deskripsi Usaha & Bahan Sisa</p>
-                      <p className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+                      <p className="text-xs font-medium text-[#75736c]">Deskripsi Usaha & Bahan Sisa</p>
+                      <p className="text-xs leading-relaxed text-[#45433b]">
                         {app.description}
                       </p>
                     </div>
@@ -235,12 +236,12 @@ export default function AdminSellerVerificationPage() {
                 </div>
 
                 {app.verificationNote && (
-                  <p className="rounded-lg border border-zinc-200 bg-background px-3 py-2 text-xs text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
+                  <p className="rounded-2xl border border-[#e5e2d7] bg-[#fbf7e8]/75 px-3.5 py-2.5 text-xs text-[#45433b]">
                     <strong>Catatan tinjauan terakhir:</strong> {app.verificationNote}
                   </p>
                 )}
 
-                <div className="space-y-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="space-y-3 border-t border-[#e5e2d7] pt-3">
                   <label className="block space-y-1 text-xs font-medium">
                     <span>
                       Catatan verifikasi admin (opsional untuk setujui, wajib min. 5 karakter untuk tolak)
@@ -252,7 +253,7 @@ export default function AdminSellerVerificationPage() {
                         setNotesByUser((prev) => ({ ...prev, [app.userId]: e.target.value }))
                       }
                       placeholder="Contoh: Alamat pickup jelas & kontak WA aktif / Mohon lengkapi detail lokasi gudang pickup."
-                      className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+                      className={SABER_INPUT}
                     />
                   </label>
 
@@ -272,7 +273,7 @@ export default function AdminSellerVerificationPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleReject(app)}
-                        className="rounded-lg border border-red-400 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-700 dark:text-red-300 dark:hover:bg-red-950/40"
+                        className={`${SABER_BTN_DANGER} min-h-10 px-4 py-2 text-xs`}
                       >
                         {isBusy
                           ? "Memproses…"

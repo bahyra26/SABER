@@ -3,11 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Badge, ErrorState, PageHeader } from "@/components/shared/ui-states";
+import {
+  SABER_ALERT_SUCCESS,
+  SABER_BTN_DANGER,
+  SABER_BTN_PRIMARY,
+  SABER_CARD_COMPACT,
+  SABER_INPUT,
+} from "@/lib/ui/saber-ui";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ServiceError } from "@/types/domain";
 
-const inputClass =
-  "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
+const inputClass = SABER_INPUT;
 
 export default function AdminSettingsPage() {
   const router = useRouter();
@@ -63,43 +69,40 @@ export default function AdminSettingsPage() {
 
       {error && <ErrorState error={error} />}
       {notice && (
-        <p
-          role="status"
-          className="rounded-lg border border-[#807d4a]/45 bg-[#eef2e2] p-3 text-sm font-medium text-[#2f3a1c]"
-        >
+        <p role="status" className={SABER_ALERT_SUCCESS}>
           {notice}
         </p>
       )}
 
-      <section className="space-y-4 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+      <section className={`space-y-4 text-sm ${SABER_CARD_COMPACT}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Profil Sesi Admin</h2>
+          <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">Profil Sesi Admin</h2>
           <Badge tone={mode === "real" ? "success" : "warning"}>
             {mode === "real" ? "Convex Cloud (Real)" : "Mode Mock Demo"}
           </Badge>
         </div>
         <dl className="grid gap-3 sm:grid-cols-2">
           <div>
-            <dt className="text-xs text-zinc-600 dark:text-zinc-400">Nama</dt>
+            <dt className="text-xs text-[#5c5a52]">Nama</dt>
             <dd className="font-medium">{sessionUser?.name ?? "-"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-zinc-600 dark:text-zinc-400">Email</dt>
+            <dt className="text-xs text-[#5c5a52]">Email</dt>
             <dd className="font-medium">{sessionUser?.email ?? "-"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-zinc-600 dark:text-zinc-400">Status Akun</dt>
+            <dt className="text-xs text-[#5c5a52]">Status Akun</dt>
             <dd className="font-medium capitalize">{sessionUser?.status ?? "active"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-zinc-600 dark:text-zinc-400">Keamanan Sesi</dt>
+            <dt className="text-xs text-[#5c5a52]">Keamanan Sesi</dt>
             <dd className="font-medium">Cookie HttpOnly + SameSite Lax</dd>
           </div>
         </dl>
       </section>
 
-      <section className="space-y-4 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
-        <h2 className="text-base font-semibold">Ubah Kata Sandi Admin</h2>
+      <section className={`space-y-4 text-sm ${SABER_CARD_COMPACT}`}>
+        <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">Ubah Kata Sandi Admin</h2>
         <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-3">
           <label className="block space-y-1 text-xs font-medium">
             <span>Kata Sandi Saat Ini *</span>
@@ -139,16 +142,16 @@ export default function AdminSettingsPage() {
           <button
             type="submit"
             disabled={busy}
-            className="min-h-11 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+            className={SABER_BTN_PRIMARY}
           >
             {busy ? "Menyimpan..." : "Simpan Kata Sandi Baru"}
           </button>
         </form>
       </section>
 
-      <section className="space-y-3 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
-        <h2 className="text-base font-semibold">Ringkasan Kontrol Sistem</h2>
-        <ul className="list-disc space-y-1 pl-5 text-xs text-zinc-700 dark:text-zinc-300">
+      <section className={`space-y-3 text-sm ${SABER_CARD_COMPACT}`}>
+        <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">Ringkasan Kontrol Sistem</h2>
+        <ul className="list-disc space-y-1 pl-5 text-xs text-[#45433b]">
           <li>Moderasi manual aktif: setiap pendaftaran penjual baru dan setiap listing bahan wajib disetujui admin.</li>
           <li>Guardrail B3 aktif: daftar hitam 6 kategori berbahaya diblokir otomatis pada backend Convex dan layanan Gemini AI.</li>
           <li>Manajemen variabel rahasia (GEMINI_API_KEY, RESEND_API_KEY, ALLOW_DEMO_AUTH) dikelola melalui environment Convex Cloud &amp; Vercel.</li>
@@ -157,7 +160,7 @@ export default function AdminSettingsPage() {
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="min-h-11 rounded-lg border border-red-500 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/30"
+            className={SABER_BTN_DANGER}
           >
             Keluar dari Panel Admin
           </button>

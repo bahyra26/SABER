@@ -9,6 +9,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_INPUT, SABER_TABLE_HEAD, SABER_TABLE_WRAP } from "@/lib/ui/saber-ui";
 import {
   deliveryMethodLabels,
   formatDateTime,
@@ -64,7 +65,7 @@ function AdminOrdersContent() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as OrderStatus | "all")}
-          className="ml-2 rounded-lg border border-zinc-400 bg-background px-3 py-1.5 text-sm"
+          className={`ml-2 inline-block !w-auto ${SABER_INPUT}`}
         >
           <option value="all">Semua</option>
           {Object.entries(orderStatusLabels).map(([val, label]) => (
@@ -82,9 +83,9 @@ function AdminOrdersContent() {
       )}
 
       {!loading && !error && orders.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-[#e5e2d7] bg-white">
+        <div className={SABER_TABLE_WRAP}>
           <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="border-b border-[#d8d5c8] bg-[#f4f1e4] text-xs uppercase text-[#4f4d44]">
+            <thead className={SABER_TABLE_HEAD}>
               <tr>
                 <th className="p-3">Order</th>
                 <th className="p-3">Penjual & Pembeli</th>
@@ -94,7 +95,7 @@ function AdminOrdersContent() {
                 <th className="p-3">Waktu</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[#e5e2d7]">
               {orders.map((order) => (
                 <tr key={order.id}>
                   <td className="p-3 font-medium">{order.id}</td>
@@ -109,7 +110,7 @@ function AdminOrdersContent() {
                   <td className="p-3">
                     <div className="flex flex-col gap-1">
                       <Badge tone="info">{orderStatusLabels[order.status]}</Badge>
-                      <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                      <span className="text-xs text-[#5c5a52]">
                         {paymentStatusLabels[order.paymentStatus]} · Mode Demo Pembayaran
                       </span>
                     </div>

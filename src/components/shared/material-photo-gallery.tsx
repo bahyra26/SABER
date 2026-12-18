@@ -24,7 +24,7 @@ export function MaterialPhotoGallery({
 
   if (imageUrls.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-zinc-300 p-4 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+      <div className="rounded-2xl border border-dashed border-[#d4d0c3] bg-[#fbf7e8]/60 p-4 text-xs text-[#5c5a52]">
         Belum ada foto material yang diunggah.
       </div>
     );
@@ -63,7 +63,7 @@ export function MaterialPhotoGallery({
       {showAiDetails && safetyLevel === "danger" && (
         <div
           role="alert"
-          className="space-y-1 rounded-lg border border-red-400 bg-red-50 p-3 text-xs text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100"
+          className="space-y-1 rounded-2xl border border-[#d9a69b] bg-[#fdf2f0] p-3 text-xs text-[#713d2f]"
         >
           <p className="font-semibold">
             Merah: Material terindikasi berbahaya / B3 (Diblokir)
@@ -83,7 +83,7 @@ export function MaterialPhotoGallery({
       {inconsistent && (
         <div
           role="alert"
-          className="space-y-1 rounded-lg border border-amber-400 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+          className="space-y-1 rounded-2xl border border-[#d4be74] bg-[#fbf4da] p-3 text-xs text-[#5c4911]"
         >
           <p className="font-semibold">
             Kuning: Ketidaksesuaian antar foto ({imageUrls.length} foto) · Wajib evaluasi manual
@@ -98,7 +98,7 @@ export function MaterialPhotoGallery({
       {!inconsistent && uncertainPhoto && (
         <div
           role="alert"
-          className="space-y-1 rounded-lg border border-amber-400 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+          className="space-y-1 rounded-2xl border border-[#d4be74] bg-[#fbf4da] p-3 text-xs text-[#5c4911]"
         >
           <p className="font-semibold">
             Kuning: Ada foto tidak terdeteksi pasti · Wajib evaluasi manual
@@ -119,15 +119,15 @@ export function MaterialPhotoGallery({
           unoptimized
           width={640}
           height={360}
-          className={`h-auto max-h-64 w-full rounded-lg border bg-zinc-100 object-contain dark:bg-zinc-900 ${
+          className={`h-auto max-h-64 w-full rounded-2xl border bg-[#efede1] object-contain ${
             showAiDetails && (safetyLevel === "danger" || activeHazard)
-              ? "border-red-500"
+              ? "border-[#d9a69b]"
               : showAiDetails && activeFlagged
-                ? "border-amber-500"
-                : "border-zinc-300 dark:border-zinc-700"
+                ? "border-[#d4be74]"
+                : "border-[#e5e2d7]"
           }`}
         />
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5c5a52]">
           <span>
             Foto {safeIndex + 1} dari {imageUrls.length}
             {safeIndex === 0 ? " (Utama)" : ""}
@@ -139,10 +139,10 @@ export function MaterialPhotoGallery({
             <span
               className={
                 activeHazard
-                  ? "font-semibold text-red-800 dark:text-red-300"
+                  ? "font-semibold text-[#713d2f]"
                   : activeFlagged
-                    ? "font-medium text-amber-900 dark:text-amber-200"
-                    : "font-medium text-emerald-800 dark:text-emerald-300"
+                    ? "font-medium text-[#80651f]"
+                    : "font-medium text-[#2c4c27]"
               }
             >
               {activeHazard
@@ -188,12 +188,12 @@ export function MaterialPhotoGallery({
                 onClick={() => setSelectedIndex(idx)}
                 className={`flex min-h-11 flex-col gap-1 rounded-lg border p-1.5 text-left text-[11px] transition-colors ${
                   isSelected
-                    ? "border-foreground bg-zinc-100 dark:bg-zinc-800"
+                    ? "border-[#807d4a] bg-[#f1f0ea]"
                     : entryHazard
-                      ? "border-red-500 bg-red-50 hover:bg-red-100 dark:border-red-700 dark:bg-red-950/50"
+                      ? "border-[#d9a69b] bg-[#fdf2f0] hover:bg-[#f9e4df]"
                       : flagged
-                        ? "border-amber-500 bg-amber-50 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-950/40"
-                        : "border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
+                        ? "border-[#d4be74] bg-[#fbf4da] hover:bg-[#f5e7b8]"
+                        : "border-[#e5e2d7] hover:bg-[#fbf7e8]"
                 }`}
               >
                 <Image
@@ -202,7 +202,7 @@ export function MaterialPhotoGallery({
                   unoptimized
                   width={120}
                   height={80}
-                  className="h-14 w-full rounded bg-zinc-100 object-cover dark:bg-zinc-900"
+                  className="h-14 w-full rounded-lg bg-[#efede1] object-cover"
                 />
                 <span className="truncate font-medium text-foreground">
                   {idx === 0 ? "Foto 1 (Utama)" : `Foto ${idx + 1}`}
@@ -211,10 +211,10 @@ export function MaterialPhotoGallery({
                   <span
                     className={`truncate text-[10px] ${
                       entryHazard
-                        ? "font-semibold text-red-800 dark:text-red-300"
+                        ? "font-semibold text-[#713d2f]"
                         : flagged
-                          ? "font-medium text-amber-900 dark:text-amber-200"
-                          : "text-emerald-800 dark:text-emerald-300"
+                          ? "font-medium text-[#80651f]"
+                          : "text-[#2c4c27]"
                     }`}
                   >
                     {entryHazard

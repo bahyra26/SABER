@@ -301,4 +301,9 @@ body {
     outline: 2px solid var(--olive-green-500);
     outline-offset: 2px;
   }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: #807d4a;
+  }
 }

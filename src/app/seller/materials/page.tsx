@@ -12,6 +12,15 @@ import {
   PageHeader,
 } from "@/components/shared/ui-states";
 import {
+  SABER_BTN_DANGER,
+  SABER_BTN_PRIMARY,
+  SABER_BTN_SECONDARY,
+  SABER_CARD_COMPACT,
+  SABER_INPUT,
+  SABER_TABLE_HEAD,
+  SABER_TABLE_WRAP,
+} from "@/lib/ui/saber-ui";
+import {
   categoryLabels,
   formatDate,
   formatIdr,
@@ -102,32 +111,29 @@ export default function SellerMaterialsPage() {
         title="Material Saya"
         description="Kelola draf, pengajuan verifikasi, status tayang, dan masa aktif bahan sisa."
         actions={
-          <Link
-            href="/seller/materials/new"
-            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
-          >
+          <Link href="/seller/materials/new" className={SABER_BTN_PRIMARY}>
             Tambah Material
           </Link>
         }
       />
 
-      <div className="grid gap-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700 sm:grid-cols-3">
-        <label className="block space-y-1 text-xs font-medium">
+      <div className={`grid gap-3 sm:grid-cols-3 ${SABER_CARD_COMPACT}`}>
+        <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
           <span>Cari nama / jenis material</span>
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari…"
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className={SABER_INPUT}
           />
         </label>
-        <label className="block space-y-1 text-xs font-medium">
+        <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
           <span>Filter status</span>
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as ListingStatus | "all")}
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className={SABER_INPUT}
           >
             <option value="all">Semua status</option>
             {Object.entries(listingStatusLabels).map(([val, label]) => (
@@ -137,12 +143,12 @@ export default function SellerMaterialsPage() {
             ))}
           </select>
         </label>
-        <label className="block space-y-1 text-xs font-medium">
+        <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
           <span>Urutkan</span>
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as typeof sort)}
-            className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm"
+            className={SABER_INPUT}
           >
             <option value="newest">Terbaru</option>
             <option value="price_asc">Harga terendah</option>
@@ -165,9 +171,9 @@ export default function SellerMaterialsPage() {
       )}
 
       {!loading && !error && items.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-300 dark:border-zinc-700">
+        <div className={SABER_TABLE_WRAP}>
           <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="border-b border-[#d8d5c8] bg-[#f4f1e4] text-xs uppercase text-[#4f4d44]">
+            <thead className={SABER_TABLE_HEAD}>
               <tr>
                 <th className="p-3">Material</th>
                 <th className="p-3">Kategori</th>
@@ -177,7 +183,7 @@ export default function SellerMaterialsPage() {
                 <th className="p-3">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[#e5e2d7]">
               {items.map((item) => (
                 <tr key={item.id}>
                   <td className="p-3">
@@ -189,28 +195,28 @@ export default function SellerMaterialsPage() {
                           unoptimized
                           width={48}
                           height={48}
-                          className="h-12 w-12 shrink-0 rounded-lg object-cover"
+                          className="h-12 w-12 shrink-0 rounded-xl border border-[#e5e2d7] object-cover"
                         />
                       )}
                       <div className="min-w-0">
                         <Link
                           href={`/seller/materials/${item.id}`}
-                          className="font-medium underline-offset-4 hover:underline"
+                          className="font-semibold text-[#24231d] underline-offset-4 hover:text-[#807d4a] hover:underline"
                         >
                           {item.name}
                         </Link>
                         {item.subtype && (
-                          <p className="text-xs text-zinc-600 dark:text-zinc-400">{item.subtype}</p>
+                          <p className="text-xs text-[#5c5a52]">{item.subtype}</p>
                         )}
                       </div>
                     </div>
                   </td>
                   <td className="p-3">{categoryLabels[item.category]}</td>
                   <td className="p-3">
-                    <p>
+                    <p className="font-medium text-[#24231d]">
                       {item.quantity} {item.unit}
                     </p>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                    <p className="text-xs text-[#5c5a52]">
                       {formatIdr(item.pricePerUnit)}/{item.unit}
                     </p>
                   </td>
@@ -227,18 +233,18 @@ export default function SellerMaterialsPage() {
                       {listingStatusLabels[item.status]}
                     </Badge>
                   </td>
-                  <td className="p-3 text-xs">{formatDate(item.expiresAt)}</td>
+                  <td className="p-3 text-xs text-[#5c5a52]">{formatDate(item.expiresAt)}</td>
                   <td className="p-3">
                     <div className="flex flex-wrap gap-1.5 text-xs">
                       <Link
                         href={`/seller/materials/${item.id}`}
-                        className="rounded border border-zinc-400 px-2 py-1 font-medium"
+                        className={`${SABER_BTN_SECONDARY} min-h-8 px-3 py-1 text-xs`}
                       >
                         Detail
                       </Link>
                       <Link
                         href={`/seller/materials/${item.id}/edit`}
-                        className="rounded border border-zinc-400 px-2 py-1 font-medium"
+                        className={`${SABER_BTN_SECONDARY} min-h-8 px-3 py-1 text-xs`}
                       >
                         Edit
                       </Link>
@@ -246,7 +252,7 @@ export default function SellerMaterialsPage() {
                         <button
                           type="button"
                           onClick={() => setActionTarget({ kind: "delete", item })}
-                          className="rounded border border-red-400 px-2 py-1 font-medium text-red-700 dark:text-red-300"
+                          className={`${SABER_BTN_DANGER} min-h-8 px-3 py-1 text-xs`}
                         >
                           Hapus Draft
                         </button>
@@ -255,7 +261,7 @@ export default function SellerMaterialsPage() {
                         <button
                           type="button"
                           onClick={() => setActionTarget({ kind: "deactivate", item })}
-                          className="rounded border border-zinc-400 px-2 py-1 font-medium"
+                          className={`${SABER_BTN_SECONDARY} min-h-8 px-3 py-1 text-xs`}
                         >
                           Nonaktifkan
                         </button>
@@ -265,7 +271,7 @@ export default function SellerMaterialsPage() {
                           type="button"
                           disabled={busy}
                           onClick={() => void handleResubmit(item)}
-                          className="rounded bg-foreground px-2 py-1 font-medium text-background disabled:opacity-50"
+                          className={`${SABER_BTN_PRIMARY} min-h-8 px-3 py-1 text-xs`}
                         >
                           Ajukan Ulang
                         </button>

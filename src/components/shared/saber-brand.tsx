@@ -44,7 +44,7 @@ export function SaberBrand({
         SABER
       </span>
       {subtitle && (
-        <span className={subtitleClassName || "text-xs font-normal text-zinc-600 dark:text-zinc-400"}>
+        <span className={subtitleClassName || "text-xs font-normal text-[#5c5a52]"}>
           {subtitle}
         </span>
       )}

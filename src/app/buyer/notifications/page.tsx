@@ -9,6 +9,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_BTN_PRIMARY, SABER_BTN_SECONDARY, SABER_CARD_COMPACT } from "@/lib/ui/saber-ui";
 import { formatDateTime } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type NotificationVM, type ServiceError } from "@/types/domain";
@@ -51,7 +52,7 @@ export default function BuyerNotificationsPage() {
             <button
               type="button"
               onClick={() => void api.notifications.markAllRead().then(load)}
-              className="rounded-lg border border-zinc-400 px-3 py-1.5 text-sm font-medium"
+              className={SABER_BTN_SECONDARY}
             >
               Tandai Semua Dibaca
             </button>
@@ -70,19 +71,19 @@ export default function BuyerNotificationsPage() {
           {items.map((n) => (
             <li
               key={n.id}
-              className="flex flex-col gap-2 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700 sm:flex-row sm:items-center sm:justify-between"
+              className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${SABER_CARD_COMPACT}`}
             >
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <Badge tone={n.read ? "neutral" : "info"}>{n.read ? "Dibaca" : "Baru"}</Badge>
-                  <h2 className="text-sm font-semibold">{n.title}</h2>
+                  <h2 className="text-sm font-semibold text-[#24231d]">{n.title}</h2>
                 </div>
-                <p className="text-sm text-zinc-700 dark:text-zinc-300">{n.body}</p>
-                <p className="text-xs text-zinc-500">{formatDateTime(n.createdAt)}</p>
+                <p className="text-sm text-[#45433b]">{n.body}</p>
+                <p className="text-xs text-[#75736c]">{formatDateTime(n.createdAt)}</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {n.href && (
-                  <Link href={n.href} className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium">
+                  <Link href={n.href} className={`${SABER_BTN_PRIMARY} min-h-9 px-4 py-1.5 text-xs`}>
                     Buka
                   </Link>
                 )}
@@ -90,7 +91,7 @@ export default function BuyerNotificationsPage() {
                   <button
                     type="button"
                     onClick={() => void api.notifications.markRead(n.id).then(load)}
-                    className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs"
+                    className={`${SABER_BTN_SECONDARY} min-h-9 px-3.5 py-1.5 text-xs`}
                   >
                     Tandai Dibaca
                   </button>

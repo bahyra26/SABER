@@ -95,7 +95,7 @@ export function MaterialAnalysisCard({
 
   return (
     <section
-      className="space-y-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700"
+      className="space-y-3 rounded-[22px] border border-[#e5e2d7] bg-white p-5 shadow-[0_10px_28px_-20px_rgba(36,35,29,0.12)]"
       aria-labelledby="analysis-heading"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -104,22 +104,22 @@ export function MaterialAnalysisCard({
         </h2>
         <div className="flex flex-wrap items-center gap-1.5">
           {isRed && (
-            <span className="rounded-md border border-red-400 bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-900 dark:border-red-700 dark:bg-red-950/60 dark:text-red-100">
+            <span className="rounded-full border border-[#d9a69b] bg-[#fdf2f0] px-2.5 py-0.5 text-xs font-semibold text-[#713d2f]">
               Merah: Berbahaya / B3
             </span>
           )}
           {isYellow && (
-            <span className="rounded-md border border-amber-400 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-100">
+            <span className="rounded-full border border-[#d4be74] bg-[#fbf4da] px-2.5 py-0.5 text-xs font-semibold text-[#5c4911]">
               Kuning: Wajib Evaluasi Manual
             </span>
           )}
           {isGreen && (
-            <span className="rounded-md border border-emerald-400 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-100">
+            <span className="rounded-full border border-[#9cb894] bg-[#eef4ec] px-2.5 py-0.5 text-xs font-semibold text-[#2c4c27]">
               Hijau: Terdeteksi Aman Awal
             </span>
           )}
           {photoCount > 1 && (result || isRed) && (
-            <span className="rounded-md border border-zinc-400 px-2 py-0.5 text-xs font-medium dark:border-zinc-600">
+            <span className="rounded-full border border-[#d4d0c3] bg-[#fbf7e8] px-2.5 py-0.5 text-xs font-semibold text-[#45433b]">
               Gabungan {photoCount} foto
             </span>
           )}
@@ -133,7 +133,7 @@ export function MaterialAnalysisCard({
       {isRed ? (
         <div
           role="alert"
-          className="space-y-1.5 rounded-lg border border-red-400 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100"
+          className="space-y-1.5 rounded-2xl border border-[#d9a69b] bg-[#fdf2f0] p-3.5 text-sm text-[#713d2f]"
         >
           <p className="font-semibold">
             Terindikasi bahan berbahaya / B3 (Diblokir)
@@ -150,7 +150,7 @@ export function MaterialAnalysisCard({
           )}
         </div>
       ) : (
-        <p className="text-xs text-zinc-700 dark:text-zinc-300">
+        <p className="text-xs text-[#45433b]">
           {formatSafetySources(visualSafetySummary)} Hasil AI bersifat skrining awal; keputusan akhir tetap pada pemeriksaan admin dan deklarasi penjual.
         </p>
       )}
@@ -158,7 +158,7 @@ export function MaterialAnalysisCard({
       {!isRed && inconsistent && result && (
         <div
           role="alert"
-          className="space-y-1 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+          className="space-y-1 rounded-2xl border border-[#d4be74] bg-[#fbf4da] p-3.5 text-sm text-[#5c4911]"
         >
           <p className="font-semibold">
             Ketidaksesuaian kategori terdeteksi antar foto (Wajib evaluasi manual)
@@ -173,7 +173,7 @@ export function MaterialAnalysisCard({
       {!isRed && !inconsistent && (uncertainPhoto || isVisualUnsupported) && (
         <div
           role="alert"
-          className="space-y-1 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+          className="space-y-1 rounded-2xl border border-[#d4be74] bg-[#fbf4da] p-3.5 text-sm text-[#5c4911]"
         >
           <p className="font-semibold">
             Ada foto yang tidak terdeteksi pasti atau di luar 5 kategori (Wajib evaluasi manual)
@@ -198,14 +198,14 @@ export function MaterialAnalysisCard({
       {!isRed && partialError && !isVisualUnsupported && (
         <p
           role="alert"
-          className="rounded-lg border border-amber-400 bg-amber-50 p-2.5 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+          className="rounded-xl border border-[#d4be74] bg-[#fbf4da] p-3 text-xs text-[#5c4911]"
         >
           Sebagian foto gagal dianalisis AI. Kategori tidak diisi otomatis dan admin wajib meninjau seluruh galeri foto.
         </p>
       )}
 
       {isGreen && (
-        <p className="rounded-lg border border-emerald-400 bg-emerald-50 p-2.5 text-xs text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-100">
+        <p className="rounded-xl border border-[#9cb894] bg-[#eef4ec] p-3 text-xs text-[#2c4c27]">
           {safetyStatus === "eligible"
             ? "Semua foto terdeteksi konsisten dan lolos skrining B3 visual maupun teks. Indikator admin akan tampil Aman jika bukti tetap lengkap."
             : "Foto terdeteksi konsisten dan tidak ada tanda B3 visual. Lengkapi deklarasi risiko, waktu produksi, dan detail kondisi agar indikator admin berstatus Aman."}
@@ -235,10 +235,10 @@ export function MaterialAnalysisCard({
                   key={`${entry.photoIndex}-${entry.photoLabel}`}
                   className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 ${
                     entryHazard
-                      ? "border-red-400 bg-red-50 text-red-900 dark:border-red-700 dark:bg-red-950/50 dark:text-red-100"
+                      ? "border-[#d9a69b] bg-[#fdf2f0] text-[#713d2f]"
                       : flaggedYellow
-                        ? "border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
-                        : "border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100"
+                        ? "border-[#d4be74] bg-[#fbf4da] text-[#5c4911]"
+                        : "border-[#9cb894] bg-[#eef4ec] text-[#2c4c27]"
                   }`}
                 >
                   <span className="font-medium">
@@ -300,7 +300,7 @@ export function MaterialAnalysisCard({
             </details>
           )}
 
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-xs text-[#5c5a52]">
             {result.provider === "gemini"
               ? `Gemini Vision (${result.inferenceMs.toFixed(0)} ms)`
               : `ONNX (${result.provider.toUpperCase()}, ${result.inferenceMs.toFixed(0)} ms)`}
@@ -314,7 +314,7 @@ export function MaterialAnalysisCard({
             {!isRed && !categoryLocked && !inconsistent && !uncertainPhoto && !isVisualUnsupported && (
               <button
                 type="button"
-                className="min-h-11 rounded-lg border border-zinc-500 px-3 py-2 font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                className="min-h-11 rounded-full border border-[#d4d0c3] bg-white px-4 py-2 font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
                 onClick={() => onConfirm(result.predictedCategory)}
               >
                 Konfirmasi saran AI
@@ -322,7 +322,7 @@ export function MaterialAnalysisCard({
             )}
             <button
               type="button"
-              className="min-h-11 rounded-lg border border-zinc-500 px-3 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+              className="min-h-11 rounded-full border border-[#d4d0c3] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
               onClick={onRetry}
             >
               Analisis ulang{photoCount > 1 ? ` (${photoCount} foto)` : ""}
@@ -334,7 +334,7 @@ export function MaterialAnalysisCard({
       {!result && state.status === "error" && (
         <button
           type="button"
-          className="min-h-11 rounded-lg border border-zinc-500 px-3 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+          className="min-h-11 rounded-full border border-[#d4d0c3] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
           onClick={onRetry}
         >
           Analisis ulang
@@ -344,7 +344,7 @@ export function MaterialAnalysisCard({
       {!categoryLocked && !isRed && (
         <button
           type="button"
-          className="min-h-11 rounded-lg border border-zinc-500 px-3 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+          className="min-h-11 rounded-full border border-[#d4d0c3] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:border-[#807d4a] hover:bg-[#f1f0ea]"
           onClick={() => onConfirm("unknown")}
         >
           Tidak sesuai kategori / belum diketahui

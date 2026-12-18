@@ -9,6 +9,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_BTN_PRIMARY, SABER_BTN_SECONDARY, SABER_CARD_COMPACT, SABER_INPUT } from "@/lib/ui/saber-ui";
 import { formatDateTime } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ReportVM, type ServiceError } from "@/types/domain";
@@ -72,7 +73,7 @@ export default function AdminReportsPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-          className="ml-2 rounded-lg border border-zinc-400 bg-background px-3 py-1.5 text-sm"
+          className={`ml-2 inline-block !w-auto ${SABER_INPUT}`}
         >
           <option value="all">Semua</option>
           <option value="open">Terbuka</option>
@@ -90,19 +91,19 @@ export default function AdminReportsPage() {
       {!loading && !error && reports.length > 0 && (
         <ul className="space-y-3">
           {reports.map((rep) => (
-            <li key={rep.id} className="space-y-2 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
+            <li key={rep.id} className={`space-y-2 text-sm ${SABER_CARD_COMPACT}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={rep.status === "open" ? "warning" : "success"}>{rep.status}</Badge>
-                  <span className="font-semibold">{rep.targetLabel}</span>
+                  <span className="font-semibold text-[#24231d]">{rep.targetLabel}</span>
                 </div>
-                <span className="text-xs text-zinc-500">{formatDateTime(rep.createdAt)}</span>
+                <span className="text-xs text-[#75736c]">{formatDateTime(rep.createdAt)}</span>
               </div>
               <p>
                 <strong>Pelapor:</strong> {rep.reporterName} · <strong>Alasan:</strong> {rep.reason}
               </p>
               {rep.resolutionNote && (
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                <p className="text-xs text-[#5c5a52]">
                   Resolusi: {rep.resolutionNote}
                 </p>
               )}
@@ -111,14 +112,14 @@ export default function AdminReportsPage() {
                   <button
                     type="button"
                     onClick={() => setTarget({ report: rep, next: "resolved" })}
-                    className="rounded-lg bg-foreground px-3 py-1.5 text-xs font-medium text-background"
+                    className={`${SABER_BTN_PRIMARY} min-h-9 px-4 py-1.5 text-xs`}
                   >
                     Tandai Selesai
                   </button>
                   <button
                     type="button"
                     onClick={() => setTarget({ report: rep, next: "dismissed" })}
-                    className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+                    className={`${SABER_BTN_SECONDARY} min-h-9 px-4 py-1.5 text-xs`}
                   >
                     Tutup Laporan
                   </button>

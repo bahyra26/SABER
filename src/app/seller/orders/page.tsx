@@ -10,6 +10,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_BTN_SECONDARY, SABER_INPUT, SABER_TABLE_HEAD, SABER_TABLE_WRAP } from "@/lib/ui/saber-ui";
 import {
   deliveryMethodLabels,
   formatDateTime,
@@ -66,7 +67,7 @@ function SellerOrdersContent() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as OrderStatus | "all")}
-            className="ml-2 rounded-lg border border-zinc-400 bg-background px-3 py-1.5 text-sm"
+            className={`ml-2 inline-block !w-auto ${SABER_INPUT}`}
           >
             <option value="all">Semua status</option>
             {Object.entries(orderStatusLabels).map(([val, label]) => (
@@ -89,9 +90,9 @@ function SellerOrdersContent() {
       )}
 
       {!loading && !error && orders.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-[#e5e2d7] bg-white">
+        <div className={SABER_TABLE_WRAP}>
           <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="border-b border-[#d8d5c8] bg-[#f4f1e4] text-xs uppercase text-[#4f4d44]">
+            <thead className={SABER_TABLE_HEAD}>
               <tr>
                 <th className="p-3">ID Pesanan</th>
                 <th className="p-3">Pembeli</th>
@@ -102,14 +103,14 @@ function SellerOrdersContent() {
                 <th className="p-3">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[#e5e2d7]">
               {orders.map((order) => (
                 <tr key={order.id}>
                   <td className="p-3 font-medium">
-                    <Link href={`/seller/orders/${order.id}`} className="underline underline-offset-4">
+                    <Link href={`/seller/orders/${order.id}`} className="font-semibold text-[#24231d] underline underline-offset-4 hover:text-[#807d4a]">
                       {order.id}
                     </Link>
-                    <p className="text-xs font-normal text-zinc-600 dark:text-zinc-400">
+                    <p className="text-xs font-normal text-[#5c5a52]">
                       {formatDateTime(order.createdAt)}
                     </p>
                   </td>
@@ -124,7 +125,7 @@ function SellerOrdersContent() {
                       <Badge tone={order.status === "completed" ? "success" : "info"}>
                         {orderStatusLabels[order.status]}
                       </Badge>
-                      <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                      <span className="text-xs text-[#5c5a52]">
                         {paymentStatusLabels[order.paymentStatus]} · Mode Demo Pembayaran
                       </span>
                     </div>
@@ -132,7 +133,7 @@ function SellerOrdersContent() {
                   <td className="p-3">
                     <Link
                       href={`/seller/orders/${order.id}`}
-                      className="rounded border border-zinc-400 px-2.5 py-1 text-xs font-medium"
+                      className={`${SABER_BTN_SECONDARY} min-h-8 px-3 py-1 text-xs`}
                     >
                       Detail
                     </Link>

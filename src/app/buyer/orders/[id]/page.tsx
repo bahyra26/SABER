@@ -170,7 +170,7 @@ function BuyerOrderDetailContent() {
 
       {error && <ErrorState error={error} />}
       {notice && (
-        <p role="status" className="rounded-lg border border-zinc-300 bg-zinc-50 p-3 text-sm font-medium dark:border-zinc-700 dark:bg-zinc-900">
+        <p role="status" className="rounded-2xl border border-[#9cb894] bg-[#eef4ec] px-4 py-3 text-sm font-medium text-[#2c4c27]">
           {notice}
         </p>
       )}
@@ -224,7 +224,7 @@ function BuyerOrderDetailContent() {
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-3 rounded-2xl border border-[#e5e2d7] bg-white p-5 text-sm">
           <h2 className="text-base font-semibold">Rincian Item & Pengiriman</h2>
-          <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+          <ul className="divide-y divide-[#e5e2d7]">
             {order.items.map((item) => (
               <li key={item.id} className="flex justify-between gap-2 py-2">
                 <span>
@@ -234,7 +234,7 @@ function BuyerOrderDetailContent() {
               </li>
             ))}
           </ul>
-          <dl className="space-y-1 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+          <dl className="space-y-1 border-t border-[#e5e2d7] pt-3">
             <div className="flex justify-between">
               <dt>Subtotal</dt>
               <dd>{formatIdr(order.subtotal)}</dd>
@@ -248,7 +248,7 @@ function BuyerOrderDetailContent() {
               <dd>{formatIdr(order.total)}</dd>
             </div>
           </dl>
-          <div className="space-y-1 border-t border-zinc-200 pt-3 text-xs dark:border-zinc-800">
+          <div className="space-y-1 border-t border-[#e5e2d7] pt-3 text-xs">
             <p>
               <strong>Metode:</strong> {deliveryMethodLabels[order.deliveryMethod]} ({order.city})
             </p>
@@ -271,12 +271,12 @@ function BuyerOrderDetailContent() {
               </p>
             )}
             {order.cancelReason && (
-              <p className="text-red-700 dark:text-red-300">
+              <p className="font-medium text-[#713d2f]">
                 <strong>Alasan Batal:</strong> {order.cancelReason}
               </p>
             )}
             {order.rejectionReason && (
-              <p className="text-red-700 dark:text-red-300">
+              <p className="font-medium text-[#713d2f]">
                 <strong>Alasan Ditolak Penjual:</strong> {order.rejectionReason}
               </p>
             )}
@@ -285,11 +285,11 @@ function BuyerOrderDetailContent() {
 
         <section className="space-y-3 rounded-2xl border border-[#e5e2d7] bg-white p-5 text-sm">
           <h2 className="text-base font-semibold">Tracking Status Internal</h2>
-          <ol className="space-y-2 border-l border-zinc-300 pl-4 dark:border-zinc-700">
+          <ol className="space-y-2 border-l-2 border-[#d4d0c3] pl-4">
             {order.timeline.map((ev, idx) => (
               <li key={`${ev.key}-${idx}`} className="space-y-0.5">
-                <p className="font-medium">{ev.label}</p>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                <p className="font-medium text-[#24231d]">{ev.label}</p>
+                <p className="text-xs text-[#5c5a52]">
                   {formatDateTime(ev.at)}
                   {ev.note ? ` · ${ev.note}` : ""}
                 </p>
@@ -307,21 +307,21 @@ function BuyerOrderDetailContent() {
           </div>
 
           {orderReview ? (
-            <div className="space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="space-y-2 rounded-2xl border border-[#e5e2d7] bg-[#fbf7e8]/80 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold">
+                <p className="font-semibold text-[#24231d]">
                   Penilaian: {"★".repeat(orderReview.rating)}
                   {"☆".repeat(Math.max(0, 5 - orderReview.rating))} ({orderReview.rating}/5)
                 </p>
-                <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                <span className="text-xs text-[#5c5a52]">
                   {formatDateTime(orderReview.createdAt)}
                 </span>
               </div>
-              <p className="text-sm text-zinc-700 dark:text-zinc-300">{orderReview.comment}</p>
+              <p className="text-sm text-[#45433b]">{orderReview.comment}</p>
             </div>
           ) : (
             <form onSubmit={(e) => void handleSubmitReview(e)} className="space-y-4">
-              <p className="text-xs text-zinc-600 dark:text-zinc-400">
+              <p className="text-xs text-[#5c5a52]">
                 Pesanan Anda telah selesai. Bagikan pengalaman tentang kondisi bahan sisa dan
                 layanan penjual agar membantu pembeli lainnya.
               </p>
@@ -337,10 +337,10 @@ function BuyerOrderDetailContent() {
                       aria-checked={reviewRating === star}
                       aria-label={`${star} bintang`}
                       onClick={() => setReviewRating(star)}
-                      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-base font-semibold transition-colors ${
+                      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border px-3 text-base font-semibold transition-colors ${
                         star <= reviewRating
-                          ? "border-amber-500 bg-amber-100 text-amber-800 dark:border-amber-500 dark:bg-amber-950/60 dark:text-amber-300"
-                          : "border-zinc-300 bg-background text-zinc-500 hover:border-zinc-400 dark:border-zinc-700"
+                          ? "border-[#b69b42] bg-[#fbf4da] text-[#80651f]"
+                          : "border-[#d4d0c3] bg-[#fbf7e8]/55 text-[#75736c] hover:border-[#807d4a]"
                       }`}
                     >
                       ★ {star}
@@ -359,14 +359,14 @@ function BuyerOrderDetailContent() {
                   value={reviewComment}
                   onChange={(e) => setReviewComment(e.target.value)}
                   placeholder="Contoh: Potongan kayu kering sesuai foto, penjual responsif saat pickup."
-                  className="w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground"
+                  className="min-h-11 w-full rounded-[12px] border border-[#d4d0c3] bg-[#fbf7e8]/55 px-3.5 py-2 text-sm text-[#24231d] placeholder:text-[#89877f] focus:border-[#807d4a] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#807d4a]/20"
                 />
               </label>
 
               <button
                 type="submit"
                 disabled={reviewBusy}
-                className="min-h-11 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#807d4a] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e] disabled:opacity-50"
               >
                 {reviewBusy ? "Mengirim ulasan..." : "Kirim Ulasan"}
               </button>

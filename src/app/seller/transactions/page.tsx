@@ -9,6 +9,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/shared/ui-states";
+import { SABER_INPUT, SABER_TABLE_HEAD, SABER_TABLE_WRAP } from "@/lib/ui/saber-ui";
 import { formatDateTime, formatIdr } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ServiceError, type TransactionVM } from "@/types/domain";
@@ -62,7 +63,7 @@ export default function SellerTransactionsPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-          className="ml-2 rounded-lg border border-zinc-400 bg-background px-3 py-1.5 text-sm"
+          className={`ml-2 inline-block !w-auto ${SABER_INPUT}`}
         >
           <option value="all">Semua</option>
           <option value="settled">Selesai</option>
@@ -78,9 +79,9 @@ export default function SellerTransactionsPage() {
       )}
 
       {!loading && !error && filtered.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-[#e5e2d7] bg-white">
+        <div className={SABER_TABLE_WRAP}>
           <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="border-b border-[#d8d5c8] bg-[#f4f1e4] text-xs uppercase text-[#4f4d44]">
+            <thead className={SABER_TABLE_HEAD}>
               <tr>
                 <th className="p-3">ID Transaksi</th>
                 <th className="p-3">Pesanan</th>
@@ -90,18 +91,18 @@ export default function SellerTransactionsPage() {
                 <th className="p-3">Waktu</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[#e5e2d7]">
               {filtered.map((trx) => (
                 <tr key={trx.id}>
                   <td className="p-3 font-mono text-xs">{trx.id}</td>
                   <td className="p-3">
-                    <Link href={`/seller/orders/${trx.orderId}`} className="underline underline-offset-4">
+                    <Link href={`/seller/orders/${trx.orderId}`} className="font-semibold text-[#24231d] underline underline-offset-4 hover:text-[#807d4a]">
                       {trx.orderId}
                     </Link>
                   </td>
                   <td className="p-3">
-                    <p className="font-medium">{trx.buyerName}</p>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">{trx.materialSummary}</p>
+                    <p className="font-medium text-[#24231d]">{trx.buyerName}</p>
+                    <p className="text-xs text-[#5c5a52]">{trx.materialSummary}</p>
                   </td>
                   <td className="p-3 font-medium">{formatIdr(trx.netAmount)}</td>
                   <td className="p-3">

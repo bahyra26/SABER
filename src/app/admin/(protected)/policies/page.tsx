@@ -12,6 +12,7 @@ import {
   MOCK_REVISED_POLICY_CONFIG,
   REVISED_BLACKLIST_ITEMS,
 } from "@/lib/policy/mock-revised-policy";
+import { SABER_CARD_COMPACT } from "@/lib/ui/saber-ui";
 import { riskIndicatorLabels } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type PolicyStatusVM, type ServiceError } from "@/types/domain";
@@ -57,7 +58,7 @@ export default function AdminPoliciesPage() {
 
       {!loading && !error && policy && (
         <>
-          <section className="space-y-3 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+          <section className={`space-y-3 text-sm ${SABER_CARD_COMPACT}`}>
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={policy.activationEnabled ? "success" : "warning"}>
                 Aktivasi Server:{" "}
@@ -67,28 +68,28 @@ export default function AdminPoliciesPage() {
               </Badge>
               <Badge tone="neutral">Versi Safety: {policy.safetyPolicyVersion}</Badge>
             </div>
-            <p className="text-zinc-700 dark:text-zinc-300">{policy.notes}</p>
+            <p className="text-[#45433b]">{policy.notes}</p>
             <dl className="grid gap-3 pt-2 sm:grid-cols-2">
               <div>
-                <dt className="text-xs text-zinc-600 dark:text-zinc-400">Ruleset Kelayakan</dt>
+                <dt className="text-xs text-[#5c5a52]">Ruleset Kelayakan</dt>
                 <dd className="font-mono text-xs">{policy.suitabilityRulesetVersion}</dd>
               </div>
               <div>
-                <dt className="text-xs text-zinc-600 dark:text-zinc-400">Ruleset Upcycling</dt>
+                <dt className="text-xs text-[#5c5a52]">Ruleset Upcycling</dt>
                 <dd className="font-mono text-xs">{policy.upcyclingRulesetVersion}</dd>
               </div>
               <div>
-                <dt className="text-xs text-zinc-600 dark:text-zinc-400">Basis Pengetahuan Resep</dt>
+                <dt className="text-xs text-[#5c5a52]">Basis Pengetahuan Resep</dt>
                 <dd className="font-mono text-xs">{policy.knowledgeBaseVersion}</dd>
               </div>
               <div>
-                <dt className="text-xs text-zinc-600 dark:text-zinc-400">Model Kondisi Visual</dt>
+                <dt className="text-xs text-[#5c5a52]">Model Kondisi Visual</dt>
                 <dd className="font-mono text-xs">{materialCapabilities.visualConditionClassification.status}</dd>
               </div>
             </dl>
           </section>
 
-          <section className="space-y-3 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+          <section className={`space-y-3 text-sm ${SABER_CARD_COMPACT}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">
                 {policy.activationEnabled
@@ -100,7 +101,7 @@ export default function AdminPoliciesPage() {
               </Badge>
             </div>
             {policy.activationEnabled ? (
-              <ul className="list-disc space-y-1 pl-5 text-xs text-zinc-700 dark:text-zinc-300">
+              <ul className="list-disc space-y-1 pl-5 text-xs text-[#45433b]">
                 <li>Masa tayang otomatis aktif via scheduled job &amp; cron: bahan organik 24 jam, bahan kering/tahan lama (kain, kayu, kardus, plastik) 7 hari sejak diterbitkan.</li>
                 <li>Pengiriman bahan organik dibatasi khusus satu kota (pickup atau kurir lokal maksimal 15 km); ekspedisi antarkota ditolak otomatis di server.</li>
                 <li>Moderasi manusia wajib: pendaftaran akun penjual UMKM baru dan setiap unggahan bahan sisa wajib ditinjau admin sebelum aktif di katalog.</li>
@@ -108,7 +109,7 @@ export default function AdminPoliciesPage() {
               </ul>
             ) : (
               <>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                <p className="text-xs text-[#5c5a52]">
                   Mode demo lokal memakai overlay kebijakan revisi terisolasi:
                 </p>
                 <ul className="list-disc space-y-1 pl-5 text-xs">
@@ -118,22 +119,22 @@ export default function AdminPoliciesPage() {
                 </ul>
               </>
             )}
-            <h3 className="pt-2 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
+            <h3 className="pt-2 text-xs font-semibold uppercase tracking-wide text-[#5c5a52]">
               6 Daftar Hitam Bahan Terlarang SABER
             </h3>
-            <ul className="divide-y divide-zinc-200 text-xs dark:divide-zinc-800">
+            <ul className="divide-y divide-[#e5e2d7] text-xs">
               {REVISED_BLACKLIST_ITEMS.map((entry) => (
                 <li key={entry.key} className="py-2">
                   <p className="font-medium">{entry.title}</p>
-                  <p className="text-zinc-600 dark:text-zinc-400">{entry.examples}</p>
+                  <p className="text-[#5c5a52]">{entry.examples}</p>
                 </li>
               ))}
             </ul>
           </section>
 
-          <section className="space-y-3 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+          <section className={`space-y-3 text-sm ${SABER_CARD_COMPACT}`}>
             <h2 className="text-base font-semibold">Indikator Kebijakan ({materialSafetyPolicy.version})</h2>
-            <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <ul className="divide-y divide-[#e5e2d7]">
               {Object.entries(materialSafetyPolicy.indicators).map(([key, cfg]) => (
                 <li key={key} className="flex items-center justify-between gap-2 py-2">
                   <span>{riskIndicatorLabels[key as keyof typeof riskIndicatorLabels]}</span>

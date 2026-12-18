@@ -4,12 +4,20 @@ import Image from "next/image";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { ErrorState, PageHeader } from "@/components/shared/ui-states";
 import { materialCategories, type MaterialCategory } from "@/lib/materials";
+import {
+  SABER_ALERT_SUCCESS,
+  SABER_BTN_PRIMARY,
+  SABER_BTN_SECONDARY,
+  SABER_CARD,
+  SABER_FILE_INPUT,
+  SABER_INPUT,
+  SABER_SUBCARD,
+} from "@/lib/ui/saber-ui";
 import { buyerTypeLabels, categoryLabels } from "@/lib/utils/format";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type BuyerType, type ServiceError, type UserVM } from "@/types/domain";
 
-const inputClass =
-  "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
+const inputClass = SABER_INPUT;
 
 export default function BuyerProfilePage() {
   const { sessionUser } = useApp();
@@ -78,8 +86,8 @@ function BuyerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
         description="Kota pada profil digunakan untuk memvalidasi pengiriman kurir lokal satu kota."
       />
 
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
-        <div className="flex flex-wrap items-center gap-4">
+      <form onSubmit={handleSubmit} className={`space-y-5 ${SABER_CARD}`}>
+        <div className={`flex flex-wrap items-center gap-4 ${SABER_SUBCARD}`}>
           {avatarUrl ? (
             <Image
               src={avatarUrl}
@@ -87,25 +95,25 @@ function BuyerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
               unoptimized
               width={64}
               height={64}
-              className="h-16 w-16 rounded-full border border-zinc-300 object-cover"
+              className="h-16 w-16 rounded-full border-2 border-[#d4d0c3] bg-white object-cover shadow-xs"
             />
           ) : (
-            <div className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-zinc-400 text-xs text-zinc-500">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-[#b2aea0] bg-white text-xs font-semibold text-[#75736c]">
               Foto
             </div>
           )}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-1 flex-wrap items-center gap-2.5">
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={handleAvatar}
-              className="text-xs file:mr-2 file:rounded-lg file:border file:border-zinc-400 file:px-3 file:py-1.5"
+              className={SABER_FILE_INPUT}
             />
             {avatarUrl && (
               <button
                 type="button"
                 onClick={() => setAvatarUrl(undefined)}
-                className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs"
+                className={`${SABER_BTN_SECONDARY} min-h-9 px-3.5 py-1.5 text-xs`}
               >
                 Hapus Foto
               </button>
@@ -161,36 +169,49 @@ function BuyerProfileForm({ initialUser }: { initialUser: UserVM | null }) {
           />
         </label>
 
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Minat kategori material</legend>
-          <div className="flex flex-wrap gap-3 text-sm">
-            {materialCategories.map((cat) => (
-              <label key={cat} className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={interests.includes(cat)}
-                  onChange={() =>
-                    setInterests((prev) =>
-                      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat],
-                    )
-                  }
-                />
-                <span>{categoryLabels[cat]}</span>
-              </label>
-            ))}
+        <fieldset className="space-y-2.5">
+          <legend className="text-sm font-semibold text-[#24231d]">Minat kategori material</legend>
+          <div className="flex flex-wrap gap-2 text-sm">
+            {materialCategories.map((cat) => {
+              const checked = interests.includes(cat);
+              return (
+                <label
+                  key={cat}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    checked
+                      ? "border-[#807d4a] bg-[#807d4a] text-white"
+                      : "border-[#d4d0c3] bg-[#fbf7e8]/75 text-[#24231d] hover:border-[#807d4a]"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setInterests((prev) =>
+                        prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat],
+                      )
+                    }
+                    className="sr-only"
+                  />
+                  <span>{categoryLabels[cat]}</span>
+                </label>
+              );
+            })}
           </div>
         </fieldset>
 
         {error && <ErrorState error={error} />}
-        {notice && <p role="status" className="text-sm font-medium">{notice}</p>}
+        {notice && <p role="status" className={SABER_ALERT_SUCCESS}>{notice}</p>}
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-lg bg-foreground px-5 py-2.5 text-sm font-medium text-background disabled:opacity-50"
-        >
-          {saving ? "Menyimpan…" : "Simpan Perubahan"}
-        </button>
+        <div className="pt-1">
+          <button
+            type="submit"
+            disabled={saving}
+            className={SABER_BTN_PRIMARY}
+          >
+            {saving ? "Menyimpan…" : "Simpan Perubahan"}
+          </button>
+        </div>
       </form>
     </div>
   );
