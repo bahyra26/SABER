@@ -5,9 +5,10 @@
 **Marketplace & AI Upcycling Studio untuk Bahan Sisa Produksi UMKM Indonesia**
 
 [![Live Production](https://img.shields.io/badge/Live%20App-www.saber.web.id-807d4a?style=for-the-badge)](https://www.saber.web.id)
+[![Video Demo](https://img.shields.io/badge/Video%20Demo-Google%20Drive-2c4c27?style=for-the-badge&logo=googledrive&logoColor=white)](https://drive.google.com/file/d/13ARQwoqtgkdxa7sZsf1J0CSMT29dALY6/view?usp=sharing)
 [![TECHCOMFEST 2027](https://img.shields.io/badge/TECHCOMFEST%202027-Web%20Application-24231d?style=for-the-badge)](#kesesuaian-tema-techcomfest-2027--sdg-8)
 [![Sub-Tema 2](https://img.shields.io/badge/Sub--Tema%202-UMKM%20%26%20Ekonomi%20Kreatif-ebd67b?style=for-the-badge&labelColor=24231d)](#kesesuaian-tema-techcomfest-2027--sdg-8)
-[![SDG 8](https://img.shields.io/badge/SDG%208-Decent%20Work%20%26%20Economic%20Growth-2c4c27?style=for-the-badge)](#kesesuaian-tema-techcomfest-2027--sdg-8)
+[![SDG 8](https://img.shields.io/badge/SDG%208-Decent%20Work%20%26%20Economic%20Growth-5c5932?style=for-the-badge)](#kesesuaian-tema-techcomfest-2027--sdg-8)
 
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
@@ -15,7 +16,7 @@
 ![Tailwind CSS v4](https://img.shields.io/badge/Tailwind%20CSS-v4-06b6d4?logo=tailwindcss&logoColor=white)
 ![Convex Cloud](https://img.shields.io/badge/Convex-Cloud-ee342f)
 
-**[Buka Aplikasi Live (`https://www.saber.web.id`)](https://www.saber.web.id)** · **[Panduan Uji Coba Juri](#panduan-uji-coba-juri--akun-demo)** · **[Fitur Utama](#fitur-utama)** · **[Arsitektur & Keamanan](#arsitektur--tech-stack)**
+**[Aplikasi Live](https://www.saber.web.id)** · **[Tonton Video Demo](https://drive.google.com/file/d/13ARQwoqtgkdxa7sZsf1J0CSMT29dALY6/view?usp=sharing)** · **[Panduan & Akun Juri](#panduan-uji-coba-juri--akun-demo)** · **[Fitur Utama](#fitur-utama)** · **[Arsitektur & Keamanan](#arsitektur--tech-stack)**
 
 </div>
 
@@ -45,17 +46,28 @@ Berbeda dari marketplace umum, SABER menggabungkan:
 
 ## Panduan Uji Coba Juri & Akun Demo
 
-Seluruh fitur dapat diuji langsung secara live di **[https://www.saber.web.id](https://www.saber.web.id)** (tanpa perlu instalasi lokal).
+- **Aplikasi Live:** [https://www.saber.web.id](https://www.saber.web.id)
+- **Video Demo End-to-End (11 Babak):** [Tonton di Google Drive](https://drive.google.com/file/d/13ARQwoqtgkdxa7sZsf1J0CSMT29dALY6/view?usp=sharing)
 
-### 1. Akun Pengujian Siap Pakai (Live Produksi `saber.web.id`)
+### 1. Akun Pengujian Siap Pakai (Live Produksi)
 
-| Peran | Halaman Masuk | Email | Kata Sandi | Cara Akses & Fitur Utama yang Dapat Diuji |
-|---|---|---|---|---|
-| **Publik (Tanpa Login)** | [saber.web.id](https://www.saber.web.id) | *(tanpa akun)* | *(tanpa akun)* | Beranda interaktif, Katalog Marketplace (`/buyer/marketplace`), Detail Produk + Ongkir, Pratinjau Studio AI (`/upcycling`), dan Dashboard Dampak Sirkular (`/dampak`). |
-| **Pembeli (Terverifikasi)** | [saber.web.id/login](https://www.saber.web.id/login) | `saberjuribuyernk7@euploading.com` | `SaberJuri2027!` | Masuk di `/login` → langsung uji **Marketplace, Favorit, Studio SABER AI + Visual AI (`/upcycling`), Chatbot Streaming SABER AI (`/buyer/upcycling/[id]`), Keranjang, Checkout Ongkir, dan Pembayaran QRIS** (unggah gambar apa saja sebagai bukti transfer simulasi untuk verifikasi otomatis). |
-| **Penjual UMKM (Disetujui Admin)** | [saber.web.id/login](https://www.saber.web.id/login) → [saber.web.id/register/seller](https://www.saber.web.id/register/seller) | `saberjuriseller4u6@euploading.com` | `SaberJuri2027!` | 1) Masuk dulu di `/login` menggunakan akun ini.<br>2) Klik menu profil kanan atas → **Mode Penjual** (atau buka `/register/seller`), lalu masukkan kembali sandi `SaberJuri2027!` untuk verifikasi ulang sesi penjual.<br>3) Masuk ke `/seller/dashboard` dan uji **Unggah Material Baru (`/seller/materials/new`)** dengan **SABER Vision AI + Deklarasi Wajib B3**, Kelola Listing, Pesanan, & Transaksi. |
-| **Daftar Akun Baru (Email OTP Real)** | [saber.web.id/register/buyer](https://www.saber.web.id/register/buyer) | *(email pribadi Anda)* | *(min. 8 karakter)* | Juri juga dapat mendaftar akun baru secara langsung; email **kode OTP 6 digit** akan terkirim secara real-time ke kotak masuk untuk verifikasi di `/verifikasi-email`. |
-| **Admin Kurator & Moderasi** | [saber.web.id/admin/login](https://www.saber.web.id/admin/login) | *(terlindungi)* | *(terlindungi)* | Alur lengkap Admin (**Dashboard KPI, Verifikasi Penjual UMKM Baru di `/admin/sellers`, Moderasi & Publikasi Material di `/admin/verification`, Audit Log**) diperagakan penuh pada **Video Demo** (Babak 9–10). Demi keamanan data produksi, kredensial Admin live tidak dipublikasikan di repositori publik (tersedia melalui narahubung tim, atau dapat diuji penuh di mode lokal melalui perintah `seed` di bawah). |
+| Peran | Halaman Masuk | Email | Kata Sandi |
+|---|---|---|---|
+| **Publik** | [/buyer/marketplace](https://www.saber.web.id/buyer/marketplace) | *(tanpa akun)* | *(tanpa akun)* |
+| **Pembeli (Terverifikasi)** | [/login](https://www.saber.web.id/login) | `saberjuribuyernk7@euploading.com` | `SaberJuri2027!` |
+| **Penjual UMKM (Disetujui)** | [/login](https://www.saber.web.id/login) → [/register/seller](https://www.saber.web.id/register/seller) | `saberjuriseller4u6@euploading.com` | `SaberJuri2027!` |
+| **Daftar Baru (OTP Real)** | [/register/buyer](https://www.saber.web.id/register/buyer) | *(email pribadi Anda)* | *(min. 8 karakter)* |
+| **Admin Kurator** | [/admin/login](https://www.saber.web.id/admin/login) | *(terlindungi)* | *(lihat catatan di bawah)* |
+
+#### Detail Akses Tiap Peran
+- **Publik (Tanpa Login):** Buka Beranda (`/`), Katalog Marketplace (`/buyer/marketplace`), Detail Produk & Estimasi Ongkir, Pratinjau Studio AI (`/upcycling`), dan Dashboard Dampak Sirkular (`/dampak`).
+- **Pembeli (Terverifikasi):** Masuk di [/login](https://www.saber.web.id/login) menggunakan `saberjuribuyernk7@euploading.com` / `SaberJuri2027!` untuk langsung menguji **Marketplace, Favorit, Studio SABER AI + Visual AI (`/upcycling`), Chatbot Streaming SABER AI (`/buyer/upcycling/[id]`), Keranjang, Checkout Ongkir, dan Pembayaran QRIS** (unggah gambar apa saja sebagai bukti transfer simulasi untuk verifikasi otomatis).
+- **Penjual UMKM (`UMKM Kreasi Sirkular Nusantara`):**
+  1. Masuk terlebih dahulu di [/login](https://www.saber.web.id/login) memakai `saberjuriseller4u6@euploading.com` / `SaberJuri2027!`.
+  2. Klik menu profil kanan atas → **Mode Penjual** (atau buka [/register/seller](https://www.saber.web.id/register/seller)), lalu masukkan ulang sandi `SaberJuri2027!` untuk verifikasi ulang sesi penjual.
+  3. Di `/seller/dashboard`, uji **Unggah Material Baru (`/seller/materials/new`)** dengan **SABER Vision AI + Deklarasi Wajib B3**, Kelola Listing, Pesanan, dan Transaksi.
+- **Pendaftaran Baru + Email OTP Real:** Juri juga dapat mendaftar akun baru di [/register/buyer](https://www.saber.web.id/register/buyer); kode **OTP 6 digit** akan terkirim secara real-time ke email untuk diverifikasi di `/verifikasi-email`.
+- **Admin Kurator (`/admin/login`):** Alur lengkap moderasi Admin (**Verifikasi Penjual UMKM di `/admin/sellers`, Moderasi & Publikasi Material di `/admin/verification`, Audit Log**) diperagakan penuh pada **[Video Demo](https://drive.google.com/file/d/13ARQwoqtgkdxa7sZsf1J0CSMT29dALY6/view?usp=sharing)** (Babak 9–10). Demi keamanan data produksi, kredensial Admin live tidak dipublikasikan di repositori publik (tersedia via narahubung tim, atau dapat diuji penuh secara lokal melalui perintah `seed` di bawah).
 
 ### 2. Alur Rekomendasi Pengujian Cepat untuk Juri (~5 Menit)
 
