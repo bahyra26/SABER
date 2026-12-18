@@ -12,6 +12,10 @@ import {
   DEFAULT_UPCYCLING_IMAGE_API_URL,
   resolveUpcyclingImageApiUrl,
 } from "../src/lib/ai/upcycling-image";
+import { isSameOriginAllowed } from "../src/lib/server/ai-route-guard";
+import { safeJsonLd } from "../src/lib/server/public-listing-seo";
+import { getClientIp } from "../src/lib/server/session-cookie";
+import { sanitizeNextPath } from "../src/lib/utils/auth-redirect";
 
 const seller = { source: "seller", reportId: "synthetic", reportedAt: "2026-12-04T09:00:00+07:00" } as const;
 const reviewer = { source: "human_review", reviewId: "synthetic", reviewerId: "synthetic",
@@ -429,4 +433,96 @@ test("parseUpcyclingAnalyzePayload preserves optional imagePrompt cleanly", () =
   );
   assert(withoutPrompt && withoutPrompt.safetyStatus === "safe");
   assert.equal(withoutPrompt.ideas[0]?.imagePrompt, undefined);
+});
+
+test("security hardening: getClientIp resists spoofed X-Forwarded-For", () => {
+  const spoofedReq = new Request("https://www.saber.web.id/api/convex", {
+    headers: {
+      "x-forwarded-for": "1.2.3.4, 203.0.113.55",
+    },
+  });
+  assert.equal(getClientIp(spoofedReq), "203.0.113.55");
+
+  const vercelReq = new Request("https://www.saber.web.id/api/convex", {
+    headers: {
+      "x-vercel-forwarded-for": "198.51.100.10, 10.0.0.1",
+      "x-forwarded-for": "1.2.3.4, 5.6.7.8",
+    },
+  });
+  assert.equal(getClientIp(vercelReq), "198.51.100.10");
+
+  const cfReq = new Request("https://www.saber.web.id/api/convex", {
+    headers: {
+      "cf-connecting-ip": "198.51.100.22",
+      "x-forwarded-for": "1.2.3.4",
+    },
+  });
+  assert.equal(getClientIp(cfReq), "198.51.100.22");
+
+  const realIpReq = new Request("https://www.saber.web.id/api/convex", {
+    headers: {
+      "x-real-ip": "203.0.113.77",
+      "x-forwarded-for": "1.2.3.4",
+    },
+  });
+  assert.equal(getClientIp(realIpReq), "203.0.113.77");
+});
+
+test("security hardening: resolveUpcyclingImageApiUrl rejects SSRF and private hosts", () => {
+  const blockedUrls = [
+    "http://image-api.example.com",
+    "https://localhost/image",
+    "https://127.0.0.1/image",
+    "https://169.254.169.254/latest/meta-data",
+    "https://10.0.0.5/internal",
+    "https://172.16.0.1/internal",
+    "https://192.168.1.10/internal",
+    "https://[::1]/internal",
+    "https://user:pass@image-api.example.com",
+  ];
+  for (const url of blockedUrls) {
+    assert.equal(resolveUpcyclingImageApiUrl(url), DEFAULT_UPCYCLING_IMAGE_API_URL, `should reject ${url}`);
+  }
+  assert.equal(
+    resolveUpcyclingImageApiUrl("https://custom-worker.workers.dev/"),
+    "https://custom-worker.workers.dev",
+  );
+});
+
+test("security hardening: isSameOriginAllowed validates origin and fallback referer", () => {
+  const crossOrigin = new Request("https://www.saber.web.id/api/ai/upcycling-image", {
+    headers: { host: "www.saber.web.id", origin: "https://evil.example" },
+  });
+  assert.equal(isSameOriginAllowed(crossOrigin), false);
+
+  const crossReferer = new Request("https://www.saber.web.id/api/ai/upcycling-image", {
+    headers: { host: "www.saber.web.id", referer: "https://evil.example/phish" },
+  });
+  assert.equal(isSameOriginAllowed(crossReferer), false);
+
+  const sameReferer = new Request("https://www.saber.web.id/api/ai/upcycling-image", {
+    headers: { host: "www.saber.web.id", referer: "https://www.saber.web.id/upcycling" },
+  });
+  assert.equal(isSameOriginAllowed(sameReferer), true);
+});
+
+test("security hardening: sanitizeNextPath supports /upcycling and blocks open redirects", () => {
+  assert.equal(sanitizeNextPath("/upcycling"), "/upcycling");
+  assert.equal(sanitizeNextPath("/upcycling?tab=ide"), "/upcycling?tab=ide");
+  assert.equal(sanitizeNextPath("/dampak"), "/dampak");
+  assert.equal(sanitizeNextPath("/buyer/marketplace"), "/buyer/marketplace");
+  assert.equal(sanitizeNextPath("//evil.example"), null);
+  assert.equal(sanitizeNextPath("/\\evil.example"), null);
+  assert.equal(sanitizeNextPath("/admin/dashboard"), null);
+  assert.equal(sanitizeNextPath("/buyer/onboarding"), null);
+});
+
+test("security hardening: safeJsonLd escapes HTML and line-separator characters", () => {
+  const out = safeJsonLd({ name: "</script>&<img src=x>\u2028\u2029" });
+  assert(!out.includes("<"));
+  assert(!out.includes(">"));
+  assert(!out.includes("&"));
+  assert(!out.includes("\u2028"));
+  assert(!out.includes("\u2029"));
+  assert(out.includes("\\u003c/script\\u003e\\u0026"));
 });

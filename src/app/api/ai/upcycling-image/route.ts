@@ -15,6 +15,7 @@ export const maxDuration = 30;
 
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_WINDOW = 24;
+const MAX_JSON_BODY_BYTES = 16 * 1024;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const WORKER_TIMEOUT_MS = 24_000;
 
@@ -41,11 +42,13 @@ async function fetchWorkerImage(
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ prompt }),
+          redirect: "error",
           signal: controller.signal,
         });
       }
       return await fetch(`${workerUrl}/?prompt=${encodeURIComponent(prompt)}`, {
         method: "GET",
+        redirect: "error",
         signal: controller.signal,
       });
     } finally {
@@ -147,9 +150,24 @@ export async function POST(request: Request) {
     );
   }
 
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_JSON_BODY_BYTES) {
+    return Response.json(
+      { ok: false, code: "PAYLOAD_TOO_LARGE", message: "Ukuran payload permintaan terlalu besar." },
+      { status: 413, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   let body: unknown;
   try {
-    body = await request.json();
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, "utf8") > MAX_JSON_BODY_BYTES) {
+      return Response.json(
+        { ok: false, code: "PAYLOAD_TOO_LARGE", message: "Ukuran payload permintaan terlalu besar." },
+        { status: 413, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    body = JSON.parse(rawText);
   } catch {
     return Response.json(
       { ok: false, code: "BAD_REQUEST", message: "Format permintaan JSON tidak valid." },

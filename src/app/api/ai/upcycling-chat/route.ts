@@ -29,6 +29,7 @@ export const maxDuration = 60;
 const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"] as const;
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_WINDOW = 25;
+const MAX_CHAT_BODY_BYTES = 4 * 1024 * 1024;
 
 function buildGenerationConfig(model: string) {
   return {
@@ -346,9 +347,24 @@ export async function POST(request: Request) {
     );
   }
 
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_CHAT_BODY_BYTES) {
+    return Response.json(
+      { ok: false, code: "PAYLOAD_TOO_LARGE", message: "Ukuran payload permintaan terlalu besar." },
+      { status: 413, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   let body: unknown;
   try {
-    body = await request.json();
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, "utf8") > MAX_CHAT_BODY_BYTES) {
+      return Response.json(
+        { ok: false, code: "PAYLOAD_TOO_LARGE", message: "Ukuran payload permintaan terlalu besar." },
+        { status: 413, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    body = JSON.parse(rawText);
   } catch {
     return Response.json(
       { ok: false, code: "VALIDATION", message: "Format JSON permintaan tidak valid." },

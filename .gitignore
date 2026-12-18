@@ -53,4 +53,6 @@ next-env.d.ts
 convex/catalogImport.ts
 import-barangfix.mjs
 docs/databarangjson/
+scripts/
+.claude/
 

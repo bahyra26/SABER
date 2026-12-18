@@ -18,7 +18,14 @@ export function sanitizeNextPath(raw: string | null | undefined): string | null 
   if (trimmed === "/buyer/onboarding" || trimmed.startsWith("/buyer/onboarding?")) {
     return null;
   }
-  if (trimmed === "/buyer/marketplace" || trimmed.startsWith("/buyer/")) {
+  if (
+    trimmed === "/buyer/marketplace" ||
+    trimmed.startsWith("/buyer/") ||
+    trimmed === "/upcycling" ||
+    trimmed.startsWith("/upcycling?") ||
+    trimmed === "/dampak" ||
+    trimmed.startsWith("/dampak?")
+  ) {
     return trimmed;
   }
   return null;

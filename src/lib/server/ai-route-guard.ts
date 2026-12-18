@@ -24,6 +24,15 @@ export function isSameOriginAllowed(request: Request): boolean {
     } catch {
       return false;
     }
+  } else if (!origin && host) {
+    const referer = request.headers.get("referer");
+    if (referer) {
+      try {
+        if (new URL(referer).host !== host) return false;
+      } catch {
+        return false;
+      }
+    }
   }
   return true;
 }
