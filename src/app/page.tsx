@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { Suspense, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { HeroArtisanPortrait } from "@/components/home/hero-artisan-portrait";
 import { HomeHeader } from "@/components/home/home-header";
 import { HomeMotion } from "@/components/home/home-motion";
-import { HomeSessionBar } from "@/components/home/home-session-bar";
 import { SaberBrand } from "@/components/shared/saber-brand";
 
 function delayStyle(
@@ -324,11 +323,6 @@ export default function HomePage() {
             </div>
           </div>
         </section>
-
-        {/* Active Session Strip (renders only when user is logged in) */}
-        <Suspense fallback={null}>
-          <HomeSessionBar />
-        </Suspense>
 
         {/* Section 2: Kategori */}
         <section
