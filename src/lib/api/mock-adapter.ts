@@ -1640,15 +1640,15 @@ export function createMockApi({ store, onMutate, now = () => Date.now() }: MockA
       async listPaymentMethods() {
         return [
           {
-            id: "demo_va",
-            label: "Simulasi Pembayaran Virtual Account (Demo)",
-            description: "SIMULASI — tidak ada transfer uang atau QRIS nyata.",
+            id: "demo-qris",
+            label: "Simulasi QRIS / Transfer Demo SABER",
+            description: "Pembayaran simulasi tanpa memotong saldo nyata. Unggah bukti pembayaran untuk verifikasi otomatis.",
             isDemoSimulation: true,
           },
           {
             id: "demo_cod_pickup",
             label: "Simulasi Bayar saat Pickup (Demo)",
-            description: "SIMULASI — tidak ada transfer uang; status diperbarui di sistem demo.",
+            description: "Simulasi tanpa transfer uang nyata; status diperbarui langsung di sistem demo.",
             isDemoSimulation: true,
           },
         ];

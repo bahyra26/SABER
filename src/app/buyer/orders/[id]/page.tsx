@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { QrisPaymentModal } from "@/components/buyer/qris-payment-modal";
 import {
   Badge,
   ConfirmDialog,
@@ -38,6 +39,7 @@ function BuyerOrderDetailContent() {
   const [error, setError] = useState<ServiceError | null>(null);
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<"cancel" | "report" | null>(null);
+  const [qrisOpen, setQrisOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -178,15 +180,10 @@ function BuyerOrderDetailContent() {
           <button
             type="button"
             disabled={busy}
-            onClick={() =>
-              void runAction(
-                () => api.orders.simulatePayment(order.id),
-                "Konfirmasi pembayaran demo berhasil dicatat.",
-              )
-            }
+            onClick={() => setQrisOpen(true)}
             className="inline-flex min-h-11 items-center rounded-xl bg-[#807d4a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#6e6b3e] disabled:opacity-50"
           >
-            Konfirmasi Pembayaran (Demo)
+            Bayar dengan QRIS
           </button>
         )}
         {order.status === "handed_over" && (
@@ -392,6 +389,20 @@ function BuyerOrderDetailContent() {
         busy={busy}
         onCancel={() => setDialog(null)}
         onConfirm={(reason) => void handleDialogConfirm(reason)}
+      />
+
+      <QrisPaymentModal
+        open={qrisOpen}
+        order={order}
+        onClose={() => setQrisOpen(false)}
+        onConfirmPayment={async () => {
+          const updated = await api.orders.simulatePayment(order.id);
+          setOrder(updated);
+          setNotice("Pembayaran QRIS berhasil diverifikasi (Mode Demo).");
+          return updated;
+        }}
+        successActionLabel="Lihat Pesanan"
+        onSuccessAction={() => setQrisOpen(false)}
       />
     </div>
   );

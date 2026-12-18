@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { QrisPaymentModal } from "@/components/buyer/qris-payment-modal";
 import {
   Badge,
   EmptyState,
@@ -87,6 +88,7 @@ function BuyerCheckoutContent() {
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [qrisOpen, setQrisOpen] = useState(false);
   const [error, setError] = useState<ServiceError | null>(null);
   const requestIdRef = useRef("");
 
@@ -207,6 +209,9 @@ function BuyerCheckoutContent() {
       });
       requestIdRef.current = "";
       setCreatedOrder(order);
+      if (order.paymentStatus === "pending") {
+        setQrisOpen(true);
+      }
     } catch (err) {
       setError(toServiceError(err));
     } finally {
@@ -214,15 +219,16 @@ function BuyerCheckoutContent() {
     }
   }
 
-  async function handleSimulatePayment() {
-    if (!createdOrder || busy) return;
+  async function handleConfirmQrisPayment(): Promise<OrderVM> {
+    if (!createdOrder) {
+      throw new Error("Pesanan tidak ditemukan.");
+    }
     setBusy(true);
     setError(null);
     try {
       const updated = await api.orders.simulatePayment(createdOrder.id);
       setCreatedOrder(updated);
-    } catch (err) {
-      setError(toServiceError(err));
+      return updated;
     } finally {
       setBusy(false);
     }
@@ -285,10 +291,10 @@ function BuyerCheckoutContent() {
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void handleSimulatePayment()}
+                onClick={() => setQrisOpen(true)}
                 className="inline-flex min-h-11 items-center rounded-xl bg-[#807d4a] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e] disabled:opacity-50"
               >
-                {busy ? "Memproses…" : "Konfirmasi Pembayaran (Demo)"}
+                {busy ? "Memproses…" : "Bayar dengan QRIS"}
               </button>
             )}
             <button
@@ -307,6 +313,18 @@ function BuyerCheckoutContent() {
             </Link>
           </div>
         </section>
+
+        <QrisPaymentModal
+          open={qrisOpen}
+          order={createdOrder}
+          onClose={() => setQrisOpen(false)}
+          onConfirmPayment={handleConfirmQrisPayment}
+          successActionLabel="Lihat Detail Pesanan"
+          onSuccessAction={() => {
+            setQrisOpen(false);
+            router.push(`/buyer/orders/${createdOrder.id}`);
+          }}
+        />
       </div>
     );
   }
