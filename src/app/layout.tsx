@@ -39,7 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="id"
       className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground">
+      <body className="min-h-full flex flex-col bg-[#fbf7e8] text-[#24231d]">
         <AppProvider canUseMock={canUseMock} hasConvexBackend={hasConvexBackend}>
           {children}
         </AppProvider>
