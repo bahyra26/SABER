@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { AuthCardShell } from "@/components/auth/auth-card-shell";
 import { Badge, ErrorState, LoadingState } from "@/components/shared/ui-states";
 import { buildAuthHref, sanitizeNextPath } from "@/lib/utils/auth-redirect";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ServiceError } from "@/types/domain";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-500 bg-background px-3 py-2 text-sm text-foreground dark:border-zinc-400";
+  "min-h-11 w-full rounded-xl border border-[#c9c7bf] bg-white px-3.5 py-2 text-sm text-[#24231d] placeholder:text-[#89877f] focus:border-[#807d4a] focus:outline-none";
 
 function VerifyEmailContent() {
   const router = useRouter();
@@ -151,134 +152,127 @@ function VerifyEmailContent() {
     : buildAuthHref("/login", nextPath);
 
   return (
-    <main lang="id" className="mx-auto my-8 w-full max-w-md px-4 sm:my-12">
-      <section className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link
-              href="/"
-              className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
-            >
-              Beranda SABER
-            </Link>
-            {verified ? (
-              <Badge tone="success">Email Terverifikasi</Badge>
-            ) : isMock ? (
-              <Badge tone="warning">DEMO / MOCK DATA</Badge>
-            ) : (
-              <Badge tone="info">Verifikasi Email</Badge>
-            )}
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {verified ? "Email Berhasil Diverifikasi" : "Verifikasi Alamat Email"}
-          </h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {verified
-              ? "Alamat email akun SABER Anda sudah aktif dan terverifikasi."
-              : fromRegister
-                ? `Kami telah mengirimkan kode OTP 6 digit dan tautan verifikasi ke ${effectiveEmail || "email Anda"}.`
-                : "Masukkan kode OTP 6 digit yang dikirim ke email Anda, atau klik tautan verifikasi dari kotak masuk."}
-          </p>
-        </div>
-
-        {effectiveStatusMessage && (
-          <p
-            role="status"
-            className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-          >
-            {effectiveStatusMessage}
-          </p>
-        )}
-
-        {activeDemoNotice?.code && !verified && (
-          <div className="space-y-1 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            <p className="font-semibold">Kode OTP Pratinjau: {activeDemoNotice.code}</p>
-            {activeDemoNotice.notice && <p>{activeDemoNotice.notice}</p>}
-          </div>
-        )}
-
-        {error && <ErrorState error={error} />}
-
-        {verified ? (
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => router.push(nextDestination)}
-              className="min-h-11 w-full rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background"
-            >
-              {sessionUser
-                ? sessionUser.buyerProfileCompleted || sessionUser.profileCompleted
-                  ? "Lanjut ke Marketplace"
-                  : "Lanjut Lengkapi Profil Pembeli"
-                : "Masuk ke Akun SABER"}
-            </button>
-          </div>
+    <AuthCardShell
+      topBadge={
+        verified ? (
+          <Badge tone="success">Email Terverifikasi</Badge>
+        ) : isMock ? (
+          <Badge tone="warning">Mode Demo</Badge>
         ) : (
-          <form onSubmit={handleVerifyCode} className="space-y-4">
-            {!sessionUser && (
-              <label className="block space-y-1 text-sm font-medium">
-                <span>Email terdaftar *</span>
-                <input
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(event) => setEmailInput(event.target.value)}
-                  placeholder="nama@contoh.id"
-                  className={inputClass}
-                />
-              </label>
-            )}
+          <Badge tone="info">Verifikasi Email</Badge>
+        )
+      }
+    >
+      <div className="space-y-1.5">
+        <h1 className="font-[family-name:var(--font-montserrat)] text-2xl font-bold tracking-tight text-[#24231d]">
+          {verified ? "Email Berhasil Diverifikasi" : "Verifikasi Alamat Email"}
+        </h1>
+        <p className="text-sm leading-relaxed text-[#5c5a52]">
+          {verified
+            ? "Alamat email akun SABER Anda sudah aktif dan terverifikasi."
+            : fromRegister
+              ? `Kami telah mengirimkan kode OTP 6 digit dan tautan verifikasi ke ${effectiveEmail || "email Anda"}.`
+              : "Masukkan kode OTP 6 digit yang dikirim ke email Anda, atau klik tautan verifikasi dari kotak masuk."}
+        </p>
+      </div>
 
-            <label className="block space-y-1 text-sm font-medium">
-              <span>Kode OTP 6 digit *</span>
+      {effectiveStatusMessage && (
+        <p
+          role="status"
+          className="rounded-xl border border-[#9cb894] bg-[#eef4ec] p-3.5 text-sm text-[#2c4c27]"
+        >
+          {effectiveStatusMessage}
+        </p>
+      )}
+
+      {activeDemoNotice?.code && !verified && (
+        <div className="space-y-1 rounded-xl border border-[#d4be74] bg-[#fbf7e8] p-3.5 text-xs text-[#80651f]">
+          <p className="font-semibold">Kode OTP Pratinjau: {activeDemoNotice.code}</p>
+          {activeDemoNotice.notice && <p>{activeDemoNotice.notice}</p>}
+        </div>
+      )}
+
+      {error && <ErrorState error={error} />}
+
+      {verified ? (
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => router.push(nextDestination)}
+            className="min-h-11 w-full rounded-xl bg-[#807d4a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e]"
+          >
+            {sessionUser
+              ? sessionUser.buyerProfileCompleted || sessionUser.profileCompleted
+                ? "Lanjut ke Marketplace"
+                : "Lanjut Lengkapi Profil Pembeli"
+              : "Masuk ke Akun SABER"}
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleVerifyCode} className="space-y-4">
+          {!sessionUser && (
+            <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+              <span>Email terdaftar *</span>
               <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]{6}"
-                maxLength={6}
+                type="email"
                 required
-                value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="123456"
-                className={`${inputClass} font-mono text-center text-lg tracking-[0.35em]`}
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmailInput(event.target.value)}
+                placeholder="nama@contoh.id"
+                className={inputClass}
               />
             </label>
+          )}
 
+          <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+            <span>Kode OTP 6 digit *</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              required
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="123456"
+              className={`${inputClass} font-mono text-center text-lg tracking-[0.35em]`}
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="min-h-11 w-full rounded-xl bg-[#807d4a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e] disabled:opacity-50"
+          >
+            {submitting ? "Memverifikasi kode..." : "Verifikasi Email"}
+          </button>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
             <button
-              type="submit"
-              disabled={submitting}
-              className="min-h-11 w-full rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background disabled:opacity-50"
+              type="button"
+              disabled={resending || cooldownLeft > 0}
+              onClick={() => void handleResend()}
+              className="font-semibold text-[#807d4a] underline underline-offset-4 hover:text-[#6e6b3e] disabled:opacity-50"
             >
-              {submitting ? "Memverifikasi kode..." : "Verifikasi Email"}
+              {resending
+                ? "Mengirim ulang..."
+                : cooldownLeft > 0
+                  ? `Kirim ulang dalam ${cooldownLeft} dtk`
+                  : "Kirim ulang kode verifikasi"}
             </button>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-              <button
-                type="button"
-                disabled={resending || cooldownLeft > 0}
-                onClick={() => void handleResend()}
-                className="font-medium underline underline-offset-4 disabled:opacity-50"
+            {sessionUser && (
+              <Link
+                href={nextDestination}
+                className="text-[#5c5a52] underline underline-offset-4 hover:text-[#24231d]"
               >
-                {resending
-                  ? "Mengirim ulang..."
-                  : cooldownLeft > 0
-                    ? `Kirim ulang dalam ${cooldownLeft} dtk`
-                    : "Kirim ulang kode verifikasi"}
-              </button>
-              {sessionUser && (
-                <Link
-                  href={nextDestination}
-                  className="text-zinc-600 underline underline-offset-4 dark:text-zinc-400"
-                >
-                  Lanjutkan nanti
-                </Link>
-              )}
-            </div>
-          </form>
-        )}
-      </section>
-    </main>
+                Lanjutkan nanti
+              </Link>
+            )}
+          </div>
+        </form>
+      )}
+    </AuthCardShell>
   );
 }
 

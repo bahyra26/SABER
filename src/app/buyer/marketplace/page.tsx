@@ -85,7 +85,7 @@ function BuyerMarketplaceContent({
           minStock: minStock.trim() ? Number(minStock) : undefined,
           deliveryMethod,
           sort,
-          limit: 6,
+          limit: 12,
           cursor: appendCursor ?? null,
         };
         if (activeTab === "active") {
@@ -242,6 +242,12 @@ function BuyerMarketplaceContent({
           </Link>
 
           <nav aria-label="Akses Cepat Katalog" className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/dampak"
+              className="inline-flex min-h-11 items-center justify-center rounded-full border-[0.5px] border-[#c9c7bf] bg-white/85 px-5 py-2 text-sm font-semibold text-[#24231d] shadow-[0_2px_8px_rgba(36,35,29,0.05)] transition-colors hover:border-[#807d4a] hover:bg-[#fbf7e8]"
+            >
+              Dampak
+            </Link>
             <Link
               href="/upcycling"
               className="inline-flex min-h-11 items-center justify-center rounded-full border-[0.5px] border-[#b69b42] bg-[#fbf7e8] px-5 py-2 text-sm font-semibold text-[#80651f] shadow-[0_2px_8px_rgba(36,35,29,0.05)] transition-colors hover:bg-[#f2e5ae]"

@@ -54,13 +54,13 @@ export function HomeHeader() {
 
         <nav
           aria-label="Navigasi Utama"
-          className="hidden items-center gap-6 md:flex lg:gap-10"
+          className="hidden items-center gap-4 md:flex lg:gap-7"
         >
           {sectionLinks.map((item, idx) => (
             <a
               key={item.href}
               href={item.href}
-              className={`inline-flex min-h-11 items-center rounded-full px-2 text-lg text-white transition-opacity duration-200 hover:opacity-80 focus-visible:outline-white lg:text-[22px] ${
+              className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2 text-base text-white transition-opacity duration-200 hover:opacity-80 focus-visible:outline-white lg:text-[19px] ${
                 idx === 0 ? "font-semibold" : "font-medium"
               }`}
             >
@@ -69,21 +69,27 @@ export function HomeHeader() {
           ))}
           <Link
             href="/upcycling"
-            className="inline-flex min-h-11 items-center rounded-full px-2 text-lg font-medium text-white transition-opacity duration-200 hover:opacity-80 focus-visible:outline-white lg:text-[22px]"
+            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2 text-base font-medium text-white transition-opacity duration-200 hover:opacity-80 focus-visible:outline-white lg:text-[19px]"
           >
             AI Upcycling
+          </Link>
+          <Link
+            href="/dampak"
+            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2 text-base font-medium text-white transition-opacity duration-200 hover:opacity-80 focus-visible:outline-white lg:text-[19px]"
+          >
+            Dampak
           </Link>
           {(!hydrated || !sessionUser) && (
             <Link
               href="/buyer/marketplace"
-              className="inline-flex min-h-11 items-center rounded-full px-2 text-lg font-medium text-white transition-opacity duration-200 hover:opacity-80 focus-visible:outline-white lg:text-[22px]"
+              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2 text-base font-medium text-white transition-opacity duration-200 hover:opacity-80 focus-visible:outline-white lg:text-[19px]"
             >
               Katalog
             </Link>
           )}
           <Link
             href={primaryHref}
-            className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#f1f0ea] px-5 py-2 text-sm font-semibold text-[#24231d] transition-[background-color,transform] duration-200 hover:bg-white active:scale-[0.98] motion-reduce:active:scale-100"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-[#f1f0ea] px-5 py-2 text-sm font-semibold text-[#24231d] transition-[background-color,transform] duration-200 hover:bg-white active:scale-[0.98] motion-reduce:active:scale-100"
           >
             {primaryLabel}
           </Link>
@@ -124,6 +130,13 @@ export function HomeHeader() {
               className="inline-flex min-h-11 items-center rounded-2xl px-4 py-2 text-base font-medium text-white hover:bg-white/10"
             >
               AI Upcycling
+            </Link>
+            <Link
+              href="/dampak"
+              onClick={() => setMenuOpen(false)}
+              className="inline-flex min-h-11 items-center rounded-2xl px-4 py-2 text-base font-medium text-white hover:bg-white/10"
+            >
+              Dampak Lingkungan
             </Link>
             {(!hydrated || !sessionUser) && (
               <Link

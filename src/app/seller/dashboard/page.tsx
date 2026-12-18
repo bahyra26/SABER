@@ -69,25 +69,25 @@ export default function SellerDashboardPage() {
           <>
             <Link
               href="/seller/materials/new"
-              className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+              className="inline-flex min-h-10 items-center rounded-xl bg-[#807d4a] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e]"
             >
               Tambah Material
             </Link>
             <Link
               href="/seller/materials"
-              className="rounded-lg border border-zinc-400 px-4 py-2 text-sm font-medium"
+              className="inline-flex min-h-10 items-center rounded-xl border border-[#c9c7bf] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] hover:bg-[#f1f0ea]"
             >
               Lihat Material
             </Link>
             <Link
               href="/seller/orders"
-              className="rounded-lg border border-zinc-400 px-4 py-2 text-sm font-medium"
+              className="inline-flex min-h-10 items-center rounded-xl border border-[#c9c7bf] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] hover:bg-[#f1f0ea]"
             >
               Lihat Pesanan
             </Link>
             <Link
               href="/seller/transactions"
-              className="rounded-lg border border-zinc-400 px-4 py-2 text-sm font-medium"
+              className="inline-flex min-h-10 items-center rounded-xl border border-[#c9c7bf] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] hover:bg-[#f1f0ea]"
             >
               Lihat Transaksi
             </Link>
@@ -121,7 +121,7 @@ export default function SellerDashboardPage() {
           </section>
 
           <section className="grid gap-6 lg:grid-cols-2">
-            <div className="min-w-0 space-y-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+            <div className="min-w-0 space-y-3 rounded-2xl border border-[#e5e2d7] bg-white p-5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-semibold">Material Terbaru</h2>
                 <Link href="/seller/materials" className="text-xs underline underline-offset-4">
@@ -168,7 +168,7 @@ export default function SellerDashboardPage() {
               )}
             </div>
 
-            <div className="min-w-0 space-y-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+            <div className="min-w-0 space-y-3 rounded-2xl border border-[#e5e2d7] bg-white p-5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-semibold">Pesanan Terbaru</h2>
                 <Link href="/seller/orders" className="text-xs underline underline-offset-4">
@@ -212,9 +212,11 @@ export default function SellerDashboardPage() {
 
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
-      <p className="text-xs text-zinc-600 dark:text-zinc-400">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
+    <div className="rounded-2xl border border-[#e5e2d7] bg-white p-4 shadow-[0_6px_24px_-14px_rgba(36,35,29,0.08)]">
+      <p className="text-xs font-medium text-[#5c5a52]">{label}</p>
+      <p className="mt-1 font-[family-name:var(--font-montserrat)] text-2xl font-bold tracking-tight text-[#24231d]">
+        {value}
+      </p>
     </div>
   );
 }

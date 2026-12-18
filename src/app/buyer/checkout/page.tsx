@@ -23,7 +23,7 @@ import {
 } from "@/types/domain";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-400 bg-background px-3 py-2 text-sm text-foreground";
+  "min-h-11 w-full rounded-xl border border-[#c9c7bf] bg-white px-3.5 py-2 text-sm text-[#24231d] placeholder:text-[#89877f] focus:border-[#807d4a] focus:outline-none";
 
 const INDONESIAN_PROVINCES = [
   "Aceh",
@@ -248,29 +248,35 @@ function BuyerCheckoutContent() {
     return (
       <div className="max-w-2xl space-y-6">
         <PageHeader
-          title={`Pesanan Dibuat: ${createdOrder.id}`}
-          description="SIMULASI - tidak ada transfer uang atau QRIS nyata."
+          title="Pesanan Berhasil Dibuat"
+          description="Pembayaran pada mode ini bersifat demo tanpa transfer uang sungguhan."
         />
 
         {error && <ErrorState error={error} />}
 
-        <section className="space-y-4 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+        <section className="space-y-4 rounded-2xl border border-[#e5e2d7] bg-white p-6 text-sm shadow-[0_8px_28px_-14px_rgba(36,35,29,0.1)]">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="info">Order: {orderStatusLabels[createdOrder.status]}</Badge>
             <Badge tone={createdOrder.paymentStatus === "paid" ? "success" : "warning"}>
               Pembayaran: {paymentStatusLabels[createdOrder.paymentStatus]}
             </Badge>
-            <Badge tone="warning">SIMULASI - tidak ada transfer uang</Badge>
+            <Badge tone="warning">Mode Demo Pembayaran</Badge>
           </div>
 
-          <dl className="space-y-1">
-            <div className="flex justify-between">
-              <dt>Penjual</dt>
-              <dd className="font-medium">{createdOrder.sellerName}</dd>
+          <dl className="space-y-2 border-t border-[#e5e2d7] pt-3">
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#5c5a52]">Kode Referensi</dt>
+              <dd className="font-mono text-xs font-semibold text-[#24231d]">{createdOrder.id}</dd>
             </div>
-            <div className="flex justify-between">
-              <dt>Total Tagihan (Otoritas Server/Mock)</dt>
-              <dd className="text-base font-bold">{formatIdr(createdOrder.total)}</dd>
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#5c5a52]">Penjual</dt>
+              <dd className="font-semibold text-[#24231d]">{createdOrder.sellerName}</dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#5c5a52]">Total Tagihan</dt>
+              <dd className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">
+                {formatIdr(createdOrder.total)}
+              </dd>
             </div>
           </dl>
 
@@ -280,22 +286,22 @@ function BuyerCheckoutContent() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleSimulatePayment()}
-                className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+                className="inline-flex min-h-11 items-center rounded-xl bg-[#807d4a] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e] disabled:opacity-50"
               >
-                {busy ? "Memproses…" : "Simulasikan Pembayaran (Demo)"}
+                {busy ? "Memproses…" : "Konfirmasi Pembayaran (Demo)"}
               </button>
             )}
             <button
               type="button"
               disabled={busy}
               onClick={() => void handleCheckStatus()}
-              className="rounded-lg border border-zinc-400 px-4 py-2 text-sm font-medium"
+              className="inline-flex min-h-11 items-center rounded-xl border border-[#c9c7bf] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] hover:bg-[#f1f0ea]"
             >
               Cek Status
             </button>
             <Link
               href={`/buyer/orders/${createdOrder.id}`}
-              className="rounded-lg border border-zinc-400 px-4 py-2 text-sm font-medium"
+              className="inline-flex min-h-11 items-center rounded-xl border border-[#807d4a] bg-[#fbf7e8] px-4 py-2 text-sm font-semibold text-[#24231d] hover:bg-[#e9e8d9]"
             >
               Lihat Detail Pesanan
             </Link>
@@ -333,13 +339,15 @@ function BuyerCheckoutContent() {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           {/* Contact & Address */}
-          <section className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
-            <h2 className="text-base font-semibold">Kontak & Alamat Pembeli</h2>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <section className="space-y-3 rounded-2xl border border-[#e5e2d7] bg-white p-5 text-sm shadow-[0_8px_28px_-14px_rgba(36,35,29,0.08)]">
+            <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">
+              Kontak &amp; Alamat Pembeli
+            </h2>
+            <p className="text-xs text-[#5c5a52]">
               {sessionUser?.name} · {sessionUser?.phone || "-"}
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block space-y-1 text-xs font-medium">
+              <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
                 <span>Kota pembeli *</span>
                 <input
                   required
@@ -350,7 +358,7 @@ function BuyerCheckoutContent() {
                   className={inputClass}
                 />
               </label>
-              <label className="block space-y-1 text-xs font-medium">
+              <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
                 <span>Provinsi pembeli</span>
                 <select
                   value={buyerProvince}
@@ -369,14 +377,14 @@ function BuyerCheckoutContent() {
                   ))}
                 </select>
               </label>
-              <label className="block space-y-1 text-xs font-medium sm:col-span-2">
-                <span>Estimasi jarak ke penjual (km, opsional - uji radius 15 km)</span>
+              <label className="block space-y-1 text-xs font-semibold text-[#24231d] sm:col-span-2">
+                <span>Estimasi jarak ke penjual (km, opsional)</span>
                 <div className="flex gap-2">
                   <input
                     type="number"
                     min={0}
                     step="0.5"
-                    placeholder="Kosongkan = data jarak belum tersedia"
+                    placeholder="Otomatis dihitung dari kota jika dikosongkan"
                     value={estimatedDistanceKmStr}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -387,7 +395,7 @@ function BuyerCheckoutContent() {
                   />
                 </div>
               </label>
-              <label className="block space-y-1 text-xs font-medium sm:col-span-2">
+              <label className="block space-y-1 text-xs font-semibold text-[#24231d] sm:col-span-2">
                 <span>Alamat lengkap</span>
                 <textarea
                   rows={2}
@@ -401,49 +409,65 @@ function BuyerCheckoutContent() {
               type="button"
               disabled={busy}
               onClick={() => void handleSaveAddress()}
-              className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium"
+              className="inline-flex min-h-10 items-center rounded-xl border border-[#c9c7bf] bg-[#fbf7e8] px-4 py-1.5 text-xs font-semibold text-[#24231d] hover:bg-[#e9e8d9]"
             >
-              Ubah Alamat
+              Simpan Alamat
             </button>
           </section>
 
           {/* Delivery Options */}
-          <section className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
-            <h2 className="text-base font-semibold">Pilih Pengiriman</h2>
-            <div className="space-y-2">
-              {options.map((opt) => (
-                <label
-                  key={opt.method}
-                  className={`flex items-start gap-3 rounded-lg border p-3 ${
-                    opt.allowed
-                      ? "border-zinc-300 dark:border-zinc-700"
-                      : "border-zinc-200 opacity-60 dark:border-zinc-800"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="deliveryMethod"
-                    disabled={!opt.allowed}
-                    checked={deliveryMethod === opt.method}
-                    onChange={() => setDeliveryMethod(opt.method)}
-                    className="mt-1"
-                  />
-                  <div className="flex-1">
-                    <div className="flex justify-between gap-2 font-medium">
-                      <span>{opt.label}</span>
-                      <span>{opt.fee === 0 ? "Gratis" : formatIdr(opt.fee)}</span>
+          <section className="space-y-3 rounded-2xl border border-[#e5e2d7] bg-white p-5 text-sm shadow-[0_8px_28px_-14px_rgba(36,35,29,0.08)]">
+            <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">
+              Pilih Pengiriman
+            </h2>
+            <div className="space-y-2.5">
+              {options.map((opt) => {
+                const selected = deliveryMethod === opt.method;
+                return (
+                  <label
+                    key={opt.method}
+                    className={`flex items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                      !opt.allowed
+                        ? "border-[#e5e2d7] bg-[#f8f5f0] opacity-60"
+                        : selected
+                          ? "border-[#807d4a] bg-[#fbf7e8]"
+                          : "border-[#e5e2d7] bg-white hover:border-[#b2aea0]"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="deliveryMethod"
+                      disabled={!opt.allowed}
+                      checked={selected}
+                      onChange={() => setDeliveryMethod(opt.method)}
+                      className="mt-1 accent-[#807d4a]"
+                    />
+                    <div className="flex-1">
+                      <div className="flex flex-wrap justify-between gap-2 font-semibold text-[#24231d]">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span>{opt.label}</span>
+                          {typeof opt.distanceKm === "number" && Number.isFinite(opt.distanceKm) && (
+                            <span className="rounded-full bg-[#e9e8d9] px-2 py-0.5 text-[11px] font-semibold text-[#45433b]">
+                              ~{opt.distanceKm.toLocaleString("id-ID")} km
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[#807d4a]">
+                          {opt.fee === 0 ? "Gratis" : formatIdr(opt.fee)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#5c5a52]">{opt.scheduleHint}</p>
+                      {opt.reason && (
+                        <p className="mt-0.5 text-xs font-medium text-[#713d2f]">{opt.reason}</p>
+                      )}
                     </div>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">{opt.scheduleHint}</p>
-                    {opt.reason && (
-                      <p className="text-xs text-red-700 dark:text-red-300">{opt.reason}</p>
-                    )}
-                  </div>
-                </label>
-              ))}
+                  </label>
+                );
+              })}
             </div>
 
             {deliveryMethod === "pickup" && (
-              <label className="block space-y-1 text-xs font-medium">
+              <label className="block space-y-1 text-xs font-semibold text-[#24231d]">
                 <span>Jadwal perkiraan pengambilan (Pickup) *</span>
                 <input
                   value={pickupSchedule}
@@ -454,77 +478,90 @@ function BuyerCheckoutContent() {
             )}
           </section>
 
-          {/* Payment Method (Simulation Only) */}
-          <section className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
+          {/* Payment Method */}
+          <section className="space-y-3 rounded-2xl border border-[#e5e2d7] bg-white p-5 text-sm shadow-[0_8px_28px_-14px_rgba(36,35,29,0.08)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">Pilih Pembayaran</h2>
-              <Badge tone="warning">SIMULASI - tidak ada transfer uang</Badge>
+              <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">
+                Pilih Pembayaran
+              </h2>
+              <Badge tone="warning">Mode Demo Pembayaran</Badge>
             </div>
-            <div className="space-y-2">
-              {paymentMethods.map((method) => (
-                <label
-                  key={method.id}
-                  className="flex items-start gap-3 rounded-lg border border-zinc-300 p-3 dark:border-zinc-700"
-                >
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    checked={paymentMethodId === method.id}
-                    onChange={() => setPaymentMethodId(method.id)}
-                    className="mt-1"
-                  />
-                  <div>
-                    <p className="font-medium">{method.label}</p>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400">{method.description}</p>
-                  </div>
-                </label>
-              ))}
+            <div className="space-y-2.5">
+              {paymentMethods.map((method) => {
+                const selected = paymentMethodId === method.id;
+                return (
+                  <label
+                    key={method.id}
+                    className={`flex items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                      selected
+                        ? "border-[#807d4a] bg-[#fbf7e8]"
+                        : "border-[#e5e2d7] bg-white hover:border-[#b2aea0]"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      checked={selected}
+                      onChange={() => setPaymentMethodId(method.id)}
+                      className="mt-1 accent-[#807d4a]"
+                    />
+                    <div>
+                      <p className="font-semibold text-[#24231d]">{method.label}</p>
+                      <p className="text-xs text-[#5c5a52]">{method.description}</p>
+                    </div>
+                  </label>
+                );
+              })}
             </div>
           </section>
         </div>
 
         {/* Summary */}
-        <aside className="h-fit space-y-4 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
-          <h2 className="text-base font-semibold">Ringkasan Pesanan</h2>
-          <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+        <aside className="h-fit space-y-4 rounded-2xl border border-[#e5e2d7] bg-white p-5 text-sm shadow-[0_8px_28px_-14px_rgba(36,35,29,0.1)]">
+          <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">
+            Ringkasan Pesanan
+          </h2>
+          <ul className="divide-y divide-[#e5e2d7]">
             {draft.items.map((item) => (
               <li key={item.id} className="flex justify-between gap-2 py-2 text-xs">
-                <span>
+                <span className="text-[#45433b]">
                   {item.materialName} × {item.quantity} {item.unit}
                 </span>
-                <span className="font-medium">{formatIdr(item.quantity * item.pricePerUnit)}</span>
+                <span className="font-semibold text-[#24231d]">
+                  {formatIdr(item.quantity * item.pricePerUnit)}
+                </span>
               </li>
             ))}
           </ul>
-          <dl className="space-y-1 border-t border-zinc-200 pt-3 dark:border-zinc-800">
-            <div className="flex justify-between">
+          <dl className="space-y-1.5 border-t border-[#e5e2d7] pt-3">
+            <div className="flex justify-between text-[#5c5a52]">
               <dt>Subtotal</dt>
-              <dd>{formatIdr(draft.subtotal)}</dd>
+              <dd className="font-medium text-[#24231d]">{formatIdr(draft.subtotal)}</dd>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between text-[#5c5a52]">
               <dt>Biaya pengiriman (estimasi)</dt>
-              <dd>{formatIdr(deliveryFee)}</dd>
+              <dd className="font-medium text-[#24231d]">{formatIdr(deliveryFee)}</dd>
             </div>
-            <div className="flex justify-between text-base font-bold">
+            <div className="flex justify-between pt-1 font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">
               <dt>Total</dt>
               <dd>{formatIdr(draft.subtotal + deliveryFee)}</dd>
             </div>
           </dl>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            Stok, harga, masa aktif, dan biaya dihitung ulang secara otoritatif saat pesanan dibuat.
+          <p className="text-xs leading-relaxed text-[#5c5a52]">
+            Stok, harga, masa aktif, dan ongkir dihitung ulang secara otomatis saat pesanan dibuat.
           </p>
           <button
             type="button"
             disabled={busy || !selectedOption?.allowed}
             onClick={() => void handleCreateOrder()}
-            className="w-full rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background disabled:opacity-50"
+            className="min-h-11 w-full rounded-xl bg-[#807d4a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e] disabled:opacity-50"
           >
             {busy ? "Membuat pesanan…" : "Buat Pesanan"}
           </button>
           <button
             type="button"
             onClick={() => router.push("/buyer/cart")}
-            className="w-full rounded-lg border border-zinc-400 px-4 py-2 text-xs font-medium"
+            className="min-h-11 w-full rounded-xl border border-[#c9c7bf] bg-white px-4 py-2 text-xs font-semibold text-[#24231d] hover:bg-[#f1f0ea]"
           >
             Kembali ke Keranjang
           </button>

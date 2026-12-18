@@ -52,8 +52,8 @@ export default function SellerTransactionsPage() {
         title="Riwayat Transaksi Penjual"
         description={
           isMock
-            ? "Catatan transaksi hasil simulasi demo (SIMULASI — tidak ada transfer uang nyata)."
-            : "Catatan transaksi dari backend."
+            ? "Catatan transaksi pada mode demo pembayaran."
+            : "Catatan transaksi penjualan UMKM Anda."
         }
       />
 
@@ -78,7 +78,7 @@ export default function SellerTransactionsPage() {
       )}
 
       {!loading && !error && filtered.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-300 dark:border-zinc-700">
+        <div className="overflow-x-auto rounded-2xl border border-[#e5e2d7] bg-white">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-zinc-300 bg-zinc-50 text-xs uppercase dark:border-zinc-700 dark:bg-zinc-900">
               <tr>

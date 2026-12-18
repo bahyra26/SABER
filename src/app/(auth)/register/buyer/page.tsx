@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { AuthCardShell } from "@/components/auth/auth-card-shell";
 import { Badge, ErrorState, LoadingState } from "@/components/shared/ui-states";
 import {
   authPromptReasonMessages,
@@ -14,7 +15,7 @@ import { useApp } from "@/providers/app-provider";
 import { AppServiceError, toServiceError, type ServiceError } from "@/types/domain";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-500 bg-background px-3 py-2 text-sm text-foreground dark:border-zinc-400";
+  "min-h-11 w-full rounded-xl border border-[#c9c7bf] bg-white px-3.5 py-2 text-sm text-[#24231d] placeholder:text-[#89877f] focus:border-[#807d4a] focus:outline-none";
 
 function RegisterBuyerContent() {
   const router = useRouter();
@@ -66,135 +67,125 @@ function RegisterBuyerContent() {
   }
 
   return (
-    <main lang="id" className="mx-auto my-8 w-full max-w-md px-4 sm:my-12">
-      <section className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-3">
-              <Link
-                href="/"
-                className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
-              >
-                Beranda SABER
-              </Link>
-              <Link
-                href="/buyer/marketplace"
-                className="text-sm font-medium text-zinc-600 underline underline-offset-4 hover:text-foreground dark:text-zinc-400 dark:hover:text-foreground"
-              >
-                Katalog
-              </Link>
-            </div>
-            {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Sign Up Pembeli (Buyer)</h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Setiap akun SABER dimulai sebagai Pembeli. Setelah masuk ke area Pembeli, Anda dapat memverifikasi akun dan mengisi data toko untuk menjadi Penjual kapan saja.
-          </p>
-        </div>
+    <AuthCardShell
+      topBadge={
+        <>
+          <Badge tone="neutral">Pendaftaran Pembeli</Badge>
+          {isMock && <Badge tone="warning">Mode Demo</Badge>}
+        </>
+      }
+    >
+      <div className="space-y-1.5">
+        <h1 className="font-[family-name:var(--font-montserrat)] text-2xl font-bold tracking-tight text-[#24231d]">
+          Daftar Akun Pembeli
+        </h1>
+        <p className="text-sm leading-relaxed text-[#5c5a52]">
+          Setiap akun SABER dimulai sebagai Pembeli. Setelah masuk ke area Pembeli, Anda dapat memverifikasi akun dan mengisi data toko untuk menjadi Penjual kapan saja.
+        </p>
+      </div>
 
-        {reason && (
-          <p
-            role="status"
-            className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+      {reason && (
+        <p
+          role="status"
+          className="rounded-xl border border-[#d4be74] bg-[#fbf7e8] p-3.5 text-xs text-[#80651f]"
+        >
+          {authPromptReasonMessages[reason]}
+        </p>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+          <span>Nama lengkap *</span>
+          <input
+            type="text"
+            required
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className={inputClass}
+          />
+        </label>
+
+        <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+          <span>Email *</span>
+          <input
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className={inputClass}
+          />
+        </label>
+
+        <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+          <span>Nomor HP / WhatsApp *</span>
+          <input
+            type="tel"
+            required
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            placeholder="0812xxxxxxxx"
+            className={inputClass}
+          />
+        </label>
+
+        <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+          <span>Kata sandi (min. 8 karakter) *</span>
+          <input
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className={inputClass}
+          />
+        </label>
+
+        <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+          <span>Konfirmasi kata sandi *</span>
+          <input
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            className={inputClass}
+          />
+        </label>
+
+        <label className="flex items-start gap-2.5 text-sm text-[#45433b]">
+          <input
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(event) => setAcceptedTerms(event.target.checked)}
+            className="mt-1 accent-[#807d4a]"
+          />
+          <span>
+            Saya menyetujui ketentuan penggunaan platform dan memahami verifikasi material mengikuti kebijakan platform.
+          </span>
+        </label>
+
+        {error && <ErrorState error={error} />}
+
+        <div className="flex flex-col gap-2.5 pt-1">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="min-h-11 w-full rounded-xl bg-[#807d4a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e] disabled:opacity-50"
           >
-            {authPromptReasonMessages[reason]}
-          </p>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Nama lengkap *</span>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className={inputClass}
-            />
-          </label>
-
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Email *</span>
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className={inputClass}
-            />
-          </label>
-
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Nomor HP / WhatsApp *</span>
-            <input
-              type="tel"
-              required
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder="0812xxxxxxxx"
-              className={inputClass}
-            />
-          </label>
-
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Kata sandi (min. 8 karakter) *</span>
-            <input
-              type="password"
-              required
-              minLength={8}
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className={inputClass}
-            />
-          </label>
-
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Konfirmasi kata sandi *</span>
-            <input
-              type="password"
-              required
-              minLength={8}
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              className={inputClass}
-            />
-          </label>
-
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={acceptedTerms}
-              onChange={(event) => setAcceptedTerms(event.target.checked)}
-              className="mt-1"
-            />
-            <span>
-              Saya menyetujui ketentuan penggunaan platform dan memahami verifikasi material mengikuti kebijakan platform.
-            </span>
-          </label>
-
-          {error && <ErrorState error={error} />}
-
-          <div className="flex flex-col gap-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="min-h-11 w-full rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background disabled:opacity-50"
-            >
-              {submitting ? "Mendaftarkan akun..." : "Sign Up sebagai Pembeli"}
-            </button>
-            <Link
-              href={buildAuthHref("/login", nextPath, reason)}
-              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-zinc-500 px-4 py-2 text-center text-sm font-medium dark:border-zinc-400"
-            >
-              Sudah punya akun? Login
-            </Link>
-          </div>
-        </form>
-      </section>
-    </main>
+            {submitting ? "Mendaftarkan akun..." : "Daftar sebagai Pembeli"}
+          </button>
+          <Link
+            href={buildAuthHref("/login", nextPath, reason)}
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-[#c9c7bf] bg-white px-4 py-2 text-center text-sm font-semibold text-[#24231d] transition-colors hover:bg-[#f1f0ea]"
+          >
+            Sudah punya akun? Masuk
+          </Link>
+        </div>
+      </form>
+    </AuthCardShell>
   );
 }
 

@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { AuthCardShell } from "@/components/auth/auth-card-shell";
 import { Badge, ErrorState, LoadingState } from "@/components/shared/ui-states";
 import { useApp } from "@/providers/app-provider";
 import { toServiceError, type ServiceError } from "@/types/domain";
 
 const inputClass =
-  "w-full rounded-lg border border-zinc-500 bg-background px-3 py-2 text-sm text-foreground dark:border-zinc-400";
+  "min-h-11 w-full rounded-xl border border-[#c9c7bf] bg-white px-3.5 py-2 text-sm text-[#24231d] placeholder:text-[#89877f] focus:border-[#807d4a] focus:outline-none";
 
 function ResetPasswordContent() {
   const router = useRouter();
@@ -55,124 +56,119 @@ function ResetPasswordContent() {
   }
 
   return (
-    <main lang="id" className="mx-auto my-8 w-full max-w-md px-4 sm:my-12">
-      <section className="space-y-5 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link
-              href="/"
-              className="text-sm font-semibold text-zinc-700 underline underline-offset-4 hover:text-foreground dark:text-zinc-300 dark:hover:text-foreground"
-            >
-              Beranda SABER
-            </Link>
-            <Badge tone={done ? "success" : "info"}>
-              {done ? "Kata Sandi Diperbarui" : "Atur Ulang Kata Sandi"}
-            </Badge>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Buat Kata Sandi Baru</h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {tokenFromUrl
-              ? "Tautan verifikasi terdeteksi. Masukkan kata sandi baru untuk akun SABER Anda."
-              : "Masukkan email terdaftar, kode OTP 6 digit dari email, dan kata sandi baru Anda."}
+    <AuthCardShell
+      topBadge={
+        <Badge tone={done ? "success" : "info"}>
+          {done ? "Kata Sandi Diperbarui" : "Atur Ulang Kata Sandi"}
+        </Badge>
+      }
+    >
+      <div className="space-y-1.5">
+        <h1 className="font-[family-name:var(--font-montserrat)] text-2xl font-bold tracking-tight text-[#24231d]">
+          Buat Kata Sandi Baru
+        </h1>
+        <p className="text-sm leading-relaxed text-[#5c5a52]">
+          {tokenFromUrl
+            ? "Tautan verifikasi terdeteksi. Masukkan kata sandi baru untuk akun SABER Anda."
+            : "Masukkan email terdaftar, kode OTP 6 digit dari email, dan kata sandi baru Anda."}
+        </p>
+      </div>
+
+      {done ? (
+        <div className="space-y-4">
+          <p
+            role="status"
+            className="rounded-xl border border-[#9cb894] bg-[#eef4ec] p-3.5 text-sm text-[#2c4c27]"
+          >
+            Kata sandi Anda telah diperbarui dan sesi lama sudah dicabut. Silakan masuk kembali dengan kata sandi baru.
           </p>
+          <button
+            type="button"
+            onClick={() => router.push("/login")}
+            className="min-h-11 w-full rounded-xl bg-[#807d4a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e]"
+          >
+            Masuk Sekarang
+          </button>
         </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {!tokenFromUrl && (
+            <>
+              <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+                <span>Email terdaftar *</span>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className={inputClass}
+                />
+              </label>
 
-        {done ? (
-          <div className="space-y-4">
-            <p
-              role="status"
-              className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-            >
-              Kata sandi Anda telah diperbarui dan sesi lama sudah dicabut. Silakan masuk kembali dengan kata sandi baru.
-            </p>
+              <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+                <span>Kode OTP 6 digit *</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  required
+                  value={code}
+                  onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="123456"
+                  className={`${inputClass} font-mono text-center text-lg tracking-[0.35em]`}
+                />
+              </label>
+            </>
+          )}
+
+          <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+            <span>Kata sandi baru (min. 8 karakter) *</span>
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              className={inputClass}
+            />
+          </label>
+
+          <label className="block space-y-1.5 text-sm font-medium text-[#24231d]">
+            <span>Konfirmasi kata sandi baru *</span>
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              className={inputClass}
+            />
+          </label>
+
+          {error && <ErrorState error={error} />}
+
+          <div className="flex flex-col gap-2.5 pt-1">
             <button
-              type="button"
-              onClick={() => router.push("/login")}
-              className="min-h-11 w-full rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background"
+              type="submit"
+              disabled={submitting}
+              className="min-h-11 w-full rounded-xl bg-[#807d4a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e] disabled:opacity-50"
             >
-              Masuk Sekarang
+              {submitting ? "Menyimpan kata sandi..." : "Simpan Kata Sandi Baru"}
             </button>
+            <Link
+              href="/login"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-[#c9c7bf] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:bg-[#f1f0ea]"
+            >
+              Kembali ke Login
+            </Link>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {!tokenFromUrl && (
-              <>
-                <label className="block space-y-1 text-sm font-medium">
-                  <span>Email terdaftar *</span>
-                  <input
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    className={inputClass}
-                  />
-                </label>
-
-                <label className="block space-y-1 text-sm font-medium">
-                  <span>Kode OTP 6 digit *</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    required
-                    value={code}
-                    onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                    placeholder="123456"
-                    className={`${inputClass} font-mono text-center text-lg tracking-[0.35em]`}
-                  />
-                </label>
-              </>
-            )}
-
-            <label className="block space-y-1 text-sm font-medium">
-              <span>Kata sandi baru (min. 8 karakter) *</span>
-              <input
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
-                className={inputClass}
-              />
-            </label>
-
-            <label className="block space-y-1 text-sm font-medium">
-              <span>Konfirmasi kata sandi baru *</span>
-              <input
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                className={inputClass}
-              />
-            </label>
-
-            {error && <ErrorState error={error} />}
-
-            <div className="flex flex-col gap-2">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="min-h-11 w-full rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background disabled:opacity-50"
-              >
-                {submitting ? "Menyimpan kata sandi..." : "Simpan Kata Sandi Baru"}
-              </button>
-              <Link
-                href="/login"
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
-              >
-                Kembali ke Login
-              </Link>
-            </div>
-          </form>
-        )}
-      </section>
-    </main>
+        </form>
+      )}
+    </AuthCardShell>
   );
 }
 

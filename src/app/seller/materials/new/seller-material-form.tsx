@@ -1595,7 +1595,7 @@ function MaterialForm({
                 <span className="font-semibold">
                   Pratinjau Masa Tayang &amp; Pengiriman Otomatis (Read-Only)
                 </span>
-                <Badge tone="warning">Simulasi Aturan Demo (Otoritas Server)</Badge>
+                <Badge tone="warning">Pratinjau Aturan Kelayakan</Badge>
               </div>
               <dl className="grid gap-2 sm:grid-cols-2">
                 <div>

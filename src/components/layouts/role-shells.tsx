@@ -26,11 +26,17 @@ type NavItem = { href: string; label: string; badge?: string };
 function NavLinks({
   items,
   onNavigate,
+  accent = "olive",
 }: {
   items: NavItem[];
   onNavigate?: () => void;
+  accent?: "olive" | "ink";
 }) {
   const pathname = usePathname();
+  const activeClass =
+    accent === "ink"
+      ? "bg-[#24231d] font-semibold text-[#fbf7e8]"
+      : "bg-[#807d4a] font-semibold text-white";
   return (
     <ul className="space-y-1 text-sm">
       {items.map((item) => {
@@ -45,10 +51,8 @@ function NavLinks({
             <Link
               href={item.href}
               onClick={onNavigate}
-              className={`flex items-center justify-between rounded-lg px-3 py-2 transition-colors ${
-                active
-                  ? "bg-zinc-900 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-                  : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className={`flex min-h-10 items-center justify-between rounded-xl px-3 py-2 transition-colors ${
+                active ? activeClass : "text-[#45433b] hover:bg-[#f1f0ea] hover:text-[#24231d]"
               }`}
             >
               <span>{item.label}</span>
@@ -120,26 +124,26 @@ function SellerShellContent({ children }: { children: ReactNode }) {
     if (appStatus === "pending") {
       return (
         <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
-          <section className="space-y-4 rounded-xl border border-amber-300 bg-amber-50/40 p-6 dark:border-amber-800 dark:bg-amber-950/20">
+          <section className="space-y-4 rounded-[28px] border border-[#d4be74] bg-white p-7 shadow-[0_18px_45px_-20px_rgba(36,35,29,0.12)]">
             <Badge tone="warning">Menunggu Persetujuan Admin</Badge>
-            <h1 className="text-xl font-semibold">
+            <h1 className="font-[family-name:var(--font-montserrat)] text-xl font-bold text-[#24231d]">
               Pengajuan Penjual sedang ditinjau oleh Admin SABER
             </h1>
-            <p className="text-sm text-zinc-700 dark:text-zinc-300">
-              Data UMKM <strong>{sessionUser.businessName || "Anda"}</strong> ({sessionUser.email})
+            <p className="text-sm leading-relaxed text-[#5c5a52]">
+              Data UMKM <strong className="text-[#24231d]">{sessionUser.businessName || "Anda"}</strong> ({sessionUser.email})
               sudah kami terima dan sedang diperiksa kelengkapannya oleh admin. Area Penjual akan
               terbuka otomatis setelah admin menyetujui pengajuan Anda.
             </p>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-3 pt-1">
               <Link
                 href="/register/seller"
-                className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+                className="inline-flex min-h-11 items-center rounded-xl bg-[#807d4a] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e]"
               >
                 Lihat Status Pengajuan
               </Link>
               <Link
                 href="/buyer/marketplace"
-                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+                className="inline-flex min-h-11 items-center rounded-xl border border-[#c9c7bf] bg-white px-5 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:bg-[#f1f0ea]"
               >
                 Kembali ke Area Pembeli
               </Link>
@@ -152,26 +156,26 @@ function SellerShellContent({ children }: { children: ReactNode }) {
     if (appStatus === "rejected") {
       return (
         <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
-          <section className="space-y-4 rounded-xl border border-red-300 bg-red-50/40 p-6 dark:border-red-800 dark:bg-red-950/20">
+          <section className="space-y-4 rounded-[28px] border border-[#d9a69b] bg-white p-7 shadow-[0_18px_45px_-20px_rgba(36,35,29,0.12)]">
             <Badge tone="danger">Pengajuan Penjual Ditolak</Badge>
-            <h1 className="text-xl font-semibold">
+            <h1 className="font-[family-name:var(--font-montserrat)] text-xl font-bold text-[#24231d]">
               Pengajuan toko UMKM perlu diperbaiki sebelum disetujui
             </h1>
             {sessionUser.sellerVerificationNote && (
-              <p className="rounded-lg border border-red-200 bg-background p-3 text-sm text-red-900 dark:border-red-900 dark:text-red-200">
+              <p className="rounded-xl border border-[#d9a69b] bg-[#fdf2f0] p-3.5 text-sm text-[#713d2f]">
                 <strong>Catatan Admin:</strong> {sessionUser.sellerVerificationNote}
               </p>
             )}
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-3 pt-1">
               <Link
                 href="/register/seller"
-                className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+                className="inline-flex min-h-11 items-center rounded-xl bg-[#807d4a] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e]"
               >
                 Perbaiki &amp; Ajukan Ulang
               </Link>
               <Link
                 href="/buyer/marketplace"
-                className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+                className="inline-flex min-h-11 items-center rounded-xl border border-[#c9c7bf] bg-white px-5 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:bg-[#f1f0ea]"
               >
                 Kembali ke Area Pembeli
               </Link>
@@ -183,22 +187,24 @@ function SellerShellContent({ children }: { children: ReactNode }) {
 
     return (
       <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
-        <section className="space-y-4 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
+        <section className="space-y-4 rounded-[28px] border border-[#e5e2d7] bg-white p-7 shadow-[0_18px_45px_-20px_rgba(36,35,29,0.12)]">
           <Badge tone="warning">Perlu Verifikasi Toko Penjual</Badge>
-          <h1 className="text-xl font-semibold">Akun Pembeli belum terdaftar sebagai Penjual</h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <h1 className="font-[family-name:var(--font-montserrat)] text-xl font-bold text-[#24231d]">
+            Akun Pembeli belum terdaftar sebagai Penjual
+          </h1>
+          <p className="text-sm leading-relaxed text-[#5c5a52]">
             Anda saat ini masuk sebagai Pembeli ({sessionUser.email}). Untuk mengakses area Penjual, silakan lengkapi data UMKM Anda dan ajukan verifikasi untuk ditinjau oleh admin SABER.
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 pt-1">
             <Link
               href="/register/seller"
-              className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+              className="inline-flex min-h-11 items-center rounded-xl bg-[#807d4a] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e]"
             >
               Ajukan Verifikasi Penjual
             </Link>
             <Link
               href="/buyer/marketplace"
-              className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+              className="inline-flex min-h-11 items-center rounded-xl border border-[#c9c7bf] bg-white px-5 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:bg-[#f1f0ea]"
             >
               Kembali ke Area Pembeli
             </Link>
@@ -222,23 +228,25 @@ function SellerShellContent({ children }: { children: ReactNode }) {
   if (hydrated && sessionUser && sessionUser.role === "seller" && !sellerSessionVerified) {
     return (
       <main lang="id" className="mx-auto my-12 w-full max-w-lg px-4">
-        <section className="space-y-4 rounded-xl border border-zinc-300 p-6 dark:border-zinc-700">
+        <section className="space-y-4 rounded-[28px] border border-[#e5e2d7] bg-white p-7 shadow-[0_18px_45px_-20px_rgba(36,35,29,0.12)]">
           <Badge tone="info">Verifikasi Login Ulang Penjual</Badge>
-          <h1 className="text-xl font-semibold">Konfirmasi akun Pembeli sebelum masuk mode Penjual</h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Akun <strong>{sessionUser.name}</strong> ({sessionUser.email}) sudah terdaftar memiliki toko{" "}
-            <strong>{sessionUser.businessName || "UMKM"}</strong>. Verifikasi ulang kata sandi akun Pembeli Anda untuk membuka area Penjual pada sesi ini.
+          <h1 className="font-[family-name:var(--font-montserrat)] text-xl font-bold text-[#24231d]">
+            Konfirmasi akun Pembeli sebelum masuk mode Penjual
+          </h1>
+          <p className="text-sm leading-relaxed text-[#5c5a52]">
+            Akun <strong className="text-[#24231d]">{sessionUser.name}</strong> ({sessionUser.email}) sudah terdaftar memiliki toko{" "}
+            <strong className="text-[#24231d]">{sessionUser.businessName || "UMKM"}</strong>. Verifikasi ulang kata sandi akun Pembeli Anda untuk membuka area Penjual pada sesi ini.
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 pt-1">
             <Link
               href="/register/seller"
-              className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
+              className="inline-flex min-h-11 items-center rounded-xl bg-[#807d4a] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e]"
             >
-              Verifikasi & Masuk Penjual
+              Verifikasi &amp; Masuk Penjual
             </Link>
             <Link
               href="/buyer/marketplace"
-              className="inline-flex min-h-11 items-center rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium dark:border-zinc-400"
+              className="inline-flex min-h-11 items-center rounded-xl border border-[#c9c7bf] bg-white px-5 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:bg-[#f1f0ea]"
             >
               Kembali ke Area Pembeli
             </Link>
@@ -267,8 +275,8 @@ function SellerShellContent({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div lang="id" className="mx-auto flex w-full max-w-7xl flex-1 flex-col lg:flex-row">
-      <aside className="border-b border-zinc-200 p-4 dark:border-zinc-800 lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
+    <div lang="id" className="mx-auto flex w-full max-w-7xl flex-1 flex-col bg-[#fbf7e8] text-[#24231d] lg:flex-row">
+      <aside className="border-b border-[#e5e2d7] bg-white p-4 lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <Link
@@ -277,16 +285,16 @@ function SellerShellContent({ children }: { children: ReactNode }) {
             >
               <SaberBrand variant="color" size="sm" subtitle="Sisa Bermanfaat" />
             </Link>
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              <Badge tone="info">Area Penjual</Badge>
-              {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <Badge tone="neutral">Area Penjual</Badge>
+              {isMock && <Badge tone="warning">Mode Demo</Badge>}
             </div>
           </div>
           <button
             type="button"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((v) => !v)}
-            className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium lg:hidden"
+            className="inline-flex min-h-11 items-center rounded-xl border border-[#c9c7bf] bg-white px-3.5 py-2 text-xs font-semibold text-[#24231d] hover:bg-[#f1f0ea] lg:hidden"
           >
             {menuOpen ? "Tutup Menu" : "Menu"}
           </button>
@@ -297,23 +305,25 @@ function SellerShellContent({ children }: { children: ReactNode }) {
           className={`mt-4 space-y-4 ${menuOpen ? "block" : "hidden lg:block"}`}
         >
           <Suspense fallback={null}>
-            <NavLinks items={sellerNavItems} onNavigate={() => setMenuOpen(false)} />
+            <NavLinks items={sellerNavItems} onNavigate={() => setMenuOpen(false)} accent="olive" />
           </Suspense>
-          <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+          <div className="border-t border-[#e5e2d7] pt-3">
             {sessionUser ? (
               <div className="space-y-2 text-xs">
-                <p className="truncate font-medium">{sessionUser.businessName || sessionUser.name}</p>
+                <p className="truncate font-semibold text-[#24231d]">
+                  {sessionUser.businessName || sessionUser.name}
+                </p>
                 <Link
                   href="/buyer/marketplace"
                   onClick={() => setMenuOpen(false)}
-                  className="block w-full rounded-lg border border-zinc-500 px-3 py-2 text-left font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                  className="block w-full rounded-xl border border-[#807d4a] bg-[#fbf7e8] px-3 py-2 text-left font-semibold text-[#24231d] transition-colors hover:bg-[#e9e8d9]"
                 >
                   Kembali ke Mode Pembeli
                 </Link>
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
-                  className="w-full rounded-lg border border-zinc-400 px-3 py-2 text-left font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className="w-full rounded-xl border border-[#c9c7bf] bg-white px-3 py-2 text-left font-semibold text-[#5c5a52] transition-colors hover:bg-[#f1f0ea] hover:text-[#24231d]"
                 >
                   Keluar
                 </button>
@@ -321,7 +331,7 @@ function SellerShellContent({ children }: { children: ReactNode }) {
             ) : (
               <Link
                 href="/login"
-                className="block w-full rounded-lg border border-zinc-400 px-3 py-2 text-center text-xs font-medium"
+                className="block w-full rounded-xl border border-[#c9c7bf] px-3 py-2 text-center text-xs font-semibold text-[#24231d]"
               >
                 Login Pembeli
               </Link>
@@ -330,7 +340,7 @@ function SellerShellContent({ children }: { children: ReactNode }) {
         </nav>
       </aside>
 
-      <main className="min-w-0 flex-1 p-4 sm:p-6">{children}</main>
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
     </div>
   );
 }
@@ -481,14 +491,8 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
   const isHiFiCanvas = isHiFiBuyerRoute(pathname);
 
   return (
-    <div lang="id" className="flex min-h-full flex-1 flex-col">
-      <header
-        className={
-          isHiFiCanvas
-            ? "border-b border-[#e9e8d9] bg-[#fbf7e8]/90 text-[#24231d] backdrop-blur-sm"
-            : "border-b border-zinc-200 bg-background dark:border-zinc-800"
-        }
-      >
+    <div lang="id" className="flex min-h-full flex-1 flex-col bg-[#fbf7e8] text-[#24231d]">
+      <header className="border-b border-[#e5e2d7] bg-[#fbf7e8]/95 text-[#24231d] backdrop-blur-xs">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8 lg:px-20">
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/buyer/marketplace" className="inline-flex items-center">
@@ -496,32 +500,24 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
                 variant="color"
                 size="sm"
                 subtitle="Sisa Bermanfaat"
-                subtitleClassName={
-                  isHiFiCanvas
-                    ? "text-xs font-normal text-[#73716a]"
-                    : "text-xs font-normal text-zinc-600 dark:text-zinc-400"
-                }
+                subtitleClassName="text-xs font-normal text-[#73716a]"
               />
             </Link>
-            <Badge tone="info">Pembeli</Badge>
-            {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
+            <Badge tone="neutral">Pembeli</Badge>
+            {isMock && <Badge tone="warning">Mode Demo</Badge>}
           </div>
 
-          <nav aria-label="Navigasi Pembeli" className="flex flex-wrap items-center gap-2 text-sm">
+          <nav aria-label="Navigasi Pembeli" className="flex flex-wrap items-center gap-1.5 text-sm">
             {navLinks.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`rounded-lg px-2.5 py-1.5 transition-colors ${
-                    isHiFiCanvas
-                      ? active
-                        ? "bg-[#807d4a] font-medium text-white"
-                        : "text-[#24231d] hover:bg-[#e9e8d9]"
-                      : active
-                        ? "bg-zinc-900 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-                        : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className={`rounded-xl px-3 py-1.5 transition-colors ${
+                    active
+                      ? "bg-[#807d4a] font-semibold text-white"
+                      : "text-[#45433b] hover:bg-[#e9e8d9] hover:text-[#24231d]"
                   }`}
                 >
                   {item.label}
@@ -535,11 +531,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
                   ? "/seller/dashboard"
                   : "/register/seller"
               }
-              className={
-                isHiFiCanvas
-                  ? "rounded-lg bg-[#24231d] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#3a382f]"
-                  : "rounded-lg bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90"
-              }
+              className="rounded-xl bg-[#24231d] px-3.5 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#3a382f]"
             >
               {sessionUser.role === "seller"
                 ? sellerSessionVerified
@@ -550,11 +542,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className={
-                isHiFiCanvas
-                  ? "rounded-lg border border-[#807d4a] px-3 py-1.5 text-sm font-medium text-[#24231d] hover:bg-[#e9e8d9]"
-                  : "rounded-lg border border-zinc-500 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-400 dark:hover:bg-zinc-800"
-              }
+              className="rounded-xl border border-[#807d4a] bg-white px-3 py-1.5 text-sm font-semibold text-[#24231d] transition-colors hover:bg-[#e9e8d9]"
             >
               Keluar
             </button>
@@ -566,7 +554,7 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
         className={
           isHiFiCanvas
             ? "min-w-0 flex-1 bg-white text-[#24231d]"
-            : "mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 sm:p-6"
+            : "mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8"
         }
       >
         {!isMock && sessionUser.emailVerified === false && (
@@ -577,13 +565,13 @@ function BuyerShellContent({ children }: { children: ReactNode }) {
                 : ""
             }
           >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#d4be74] bg-[#fbf7e8] px-4 py-3 text-xs text-[#80651f]">
               <span>
                 Alamat email <strong>{sessionUser.email}</strong> belum diverifikasi. Masukkan kode OTP 6 digit dari kotak masuk Anda.
               </span>
               <Link
                 href="/verifikasi-email"
-                className="inline-flex min-h-9 items-center rounded-md bg-amber-900 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 dark:bg-amber-300 dark:text-zinc-950"
+                className="inline-flex min-h-9 items-center rounded-xl bg-[#80651f] px-3.5 py-1.5 font-semibold text-white transition-colors hover:bg-[#6a5318]"
               >
                 Verifikasi Email
               </Link>
@@ -650,23 +638,23 @@ function AdminShellContent({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div lang="id" className="mx-auto flex w-full max-w-7xl flex-1 flex-col lg:flex-row">
-      <aside className="border-b border-zinc-200 p-4 dark:border-zinc-800 lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
+    <div lang="id" className="mx-auto flex w-full max-w-7xl flex-1 flex-col bg-[#fbf7e8] text-[#24231d] lg:flex-row">
+      <aside className="border-b border-[#e5e2d7] bg-white p-4 lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between gap-2">
           <div>
             <Link href="/admin/dashboard" className="inline-flex items-center">
               <SaberBrand variant="color" size="sm" subtitle="Admin" />
             </Link>
-            <div className="mt-1 flex flex-wrap gap-1.5">
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
               <Badge tone="danger">Moderator</Badge>
-              {isMock && <Badge tone="warning">DEMO / MOCK DATA</Badge>}
+              {isMock && <Badge tone="warning">Mode Demo</Badge>}
             </div>
           </div>
           <button
             type="button"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((v) => !v)}
-            className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium lg:hidden"
+            className="inline-flex min-h-11 items-center rounded-xl border border-[#c9c7bf] bg-white px-3.5 py-2 text-xs font-semibold text-[#24231d] hover:bg-[#f1f0ea] lg:hidden"
           >
             {menuOpen ? "Tutup Menu" : "Menu"}
           </button>
@@ -677,14 +665,14 @@ function AdminShellContent({ children }: { children: ReactNode }) {
           className={`mt-4 space-y-4 ${menuOpen ? "block" : "hidden lg:block"}`}
         >
           <Suspense fallback={null}>
-            <NavLinks items={adminNavItems} onNavigate={() => setMenuOpen(false)} />
+            <NavLinks items={adminNavItems} onNavigate={() => setMenuOpen(false)} accent="ink" />
           </Suspense>
-          <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
-            <p className="mb-2 truncate text-xs font-medium">{sessionUser.name}</p>
+          <div className="border-t border-[#e5e2d7] pt-3">
+            <p className="mb-2 truncate text-xs font-semibold text-[#24231d]">{sessionUser.name}</p>
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="w-full rounded-lg border border-zinc-400 px-3 py-2 text-left text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              className="w-full rounded-xl border border-[#c9c7bf] bg-white px-3 py-2 text-left text-xs font-semibold text-[#5c5a52] transition-colors hover:bg-[#f1f0ea] hover:text-[#24231d]"
             >
               Keluar
             </button>
@@ -692,7 +680,7 @@ function AdminShellContent({ children }: { children: ReactNode }) {
         </nav>
       </aside>
 
-      <main className="min-w-0 flex-1 p-4 sm:p-6">{children}</main>
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
     </div>
   );
 }

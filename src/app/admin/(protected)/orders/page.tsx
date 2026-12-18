@@ -56,7 +56,7 @@ function AdminOrdersContent() {
     <div className="space-y-6">
       <PageHeader
         title="Pantau Pesanan"
-        description="Pemantauan status pesanan dan pembayaran (SIMULASI — tidak ada transfer uang)."
+        description="Pemantauan status pesanan dan pembayaran (Mode Demo Pembayaran)."
       />
 
       <label className="block text-sm font-medium">
@@ -82,7 +82,7 @@ function AdminOrdersContent() {
       )}
 
       {!loading && !error && orders.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-300 dark:border-zinc-700">
+        <div className="overflow-x-auto rounded-2xl border border-[#e5e2d7] bg-white">
           <table className="w-full min-w-[700px] text-left text-sm">
             <thead className="border-b border-zinc-300 bg-zinc-50 text-xs uppercase dark:border-zinc-700 dark:bg-zinc-900">
               <tr>
@@ -110,7 +110,7 @@ function AdminOrdersContent() {
                     <div className="flex flex-col gap-1">
                       <Badge tone="info">{orderStatusLabels[order.status]}</Badge>
                       <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                        {paymentStatusLabels[order.paymentStatus]} · SIMULASI — tidak ada transfer uang
+                        {paymentStatusLabels[order.paymentStatus]} · Mode Demo Pembayaran
                       </span>
                     </div>
                   </td>

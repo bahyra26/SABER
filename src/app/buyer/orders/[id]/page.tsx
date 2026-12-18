@@ -163,7 +163,7 @@ function BuyerOrderDetailContent() {
         <Badge tone={order.paymentStatus === "paid" ? "success" : "warning"}>
           Pembayaran: {paymentStatusLabels[order.paymentStatus]}
         </Badge>
-        <Badge tone="warning">SIMULASI: tidak ada transfer uang</Badge>
+        <Badge tone="warning">Mode Demo Pembayaran</Badge>
       </div>
 
       {error && <ErrorState error={error} />}
@@ -173,7 +173,7 @@ function BuyerOrderDetailContent() {
         </p>
       )}
 
-      <section className="flex flex-wrap gap-2 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+      <section className="flex flex-wrap gap-2 rounded-2xl border border-[#e5e2d7] bg-white p-4">
         {order.status === "pending_payment" && order.paymentStatus === "pending" && (
           <button
             type="button"
@@ -181,12 +181,12 @@ function BuyerOrderDetailContent() {
             onClick={() =>
               void runAction(
                 () => api.orders.simulatePayment(order.id),
-                "Simulasi pembayaran demo berhasil dicatat.",
+                "Konfirmasi pembayaran demo berhasil dicatat.",
               )
             }
-            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+            className="inline-flex min-h-11 items-center rounded-xl bg-[#807d4a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#6e6b3e] disabled:opacity-50"
           >
-            Simulasikan Pembayaran (Demo)
+            Konfirmasi Pembayaran (Demo)
           </button>
         )}
         {order.status === "handed_over" && (
@@ -199,7 +199,7 @@ function BuyerOrderDetailContent() {
                 "Pesanan dikonfirmasi selesai diterima.",
               )
             }
-            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+            className="inline-flex min-h-11 items-center rounded-xl bg-[#807d4a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#6e6b3e] disabled:opacity-50"
           >
             Konfirmasi Diterima
           </button>
@@ -209,7 +209,7 @@ function BuyerOrderDetailContent() {
             type="button"
             disabled={busy}
             onClick={() => setDialog("cancel")}
-            className="rounded-lg border border-red-500 px-4 py-2 text-sm font-medium text-red-700 dark:text-red-300"
+            className="inline-flex min-h-11 items-center rounded-xl border border-[#d9a69b] bg-[#fdf2f0] px-4 py-2 text-sm font-semibold text-[#713d2f] hover:bg-[#fae5e0]"
           >
             Batalkan Pesanan
           </button>
@@ -218,14 +218,14 @@ function BuyerOrderDetailContent() {
           type="button"
           disabled={busy}
           onClick={() => setDialog("report")}
-          className="rounded-lg border border-zinc-400 px-4 py-2 text-sm font-medium"
+          className="inline-flex min-h-11 items-center rounded-xl border border-[#c9c7bf] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] hover:bg-[#f1f0ea]"
         >
           Laporkan Masalah
         </button>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
+        <section className="space-y-3 rounded-2xl border border-[#e5e2d7] bg-white p-5 text-sm">
           <h2 className="text-base font-semibold">Rincian Item & Pengiriman</h2>
           <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
             {order.items.map((item) => (
@@ -256,7 +256,7 @@ function BuyerOrderDetailContent() {
               <strong>Metode:</strong> {deliveryMethodLabels[order.deliveryMethod]} ({order.city})
             </p>
             <p>
-              <strong>Pembayaran:</strong> {order.paymentMethodLabel} (SIMULASI - tidak ada transfer uang)
+              <strong>Pembayaran:</strong> {order.paymentMethodLabel} (Mode Demo Pembayaran)
             </p>
             {order.pickupSchedule && (
               <p>
@@ -286,7 +286,7 @@ function BuyerOrderDetailContent() {
           </div>
         </section>
 
-        <section className="space-y-3 rounded-xl border border-zinc-300 p-4 text-sm dark:border-zinc-700">
+        <section className="space-y-3 rounded-2xl border border-[#e5e2d7] bg-white p-5 text-sm">
           <h2 className="text-base font-semibold">Tracking Status Internal</h2>
           <ol className="space-y-2 border-l border-zinc-300 pl-4 dark:border-zinc-700">
             {order.timeline.map((ev, idx) => (
@@ -303,7 +303,7 @@ function BuyerOrderDetailContent() {
       </div>
 
       {order.status === "completed" && (
-        <section className="space-y-4 rounded-xl border border-zinc-300 p-5 text-sm dark:border-zinc-700">
+        <section className="space-y-4 rounded-2xl border border-[#e5e2d7] bg-white p-5 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">Ulasan Material &amp; Penjual</h2>
             {orderReview && <Badge tone="success">Ulasan Terkirim</Badge>}

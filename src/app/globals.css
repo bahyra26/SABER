@@ -1,8 +1,9 @@
 @import "tailwindcss" source("../");
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fbf7e8;
+  --foreground: #24231d;
   --olive-green-500: #807d4a;
   --olive-green-300: #aaa77d;
   --olive-green-100: #e9e8d9;
@@ -23,6 +24,17 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-zinc-50: #fbf7e8;
+  --color-zinc-100: #f1f0ea;
+  --color-zinc-200: #e5e2d7;
+  --color-zinc-300: #d4d0c3;
+  --color-zinc-400: #b2aea0;
+  --color-zinc-500: #75736c;
+  --color-zinc-600: #5c5a52;
+  --color-zinc-700: #45433b;
+  --color-zinc-800: #313029;
+  --color-zinc-900: #24231d;
+  --color-zinc-950: #181713;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-montserrat);
@@ -54,6 +66,19 @@
     animation: hero-portrait-settle 680ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
 
+  .hero-portrait-3d {
+    transform-style: preserve-3d;
+    transform-origin: center 92%;
+    transform: translate3d(var(--tx, 0px), var(--ty, 0px), var(--tz, 0px))
+      rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(var(--sc, 1));
+  }
+
+  .hero-portrait-img {
+    filter: brightness(calc(1 + var(--shine-o, 0) * 0.06))
+      contrast(calc(1 + var(--shine-o, 0) * 0.06))
+      saturate(calc(1 + var(--shine-o, 0) * 0.08));
+  }
+
   .home-drawer-enter {
     animation: home-drawer-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
@@ -83,6 +108,24 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hero-portrait-3d {
+    transform: none !important;
+  }
+
+  .hero-portrait-img {
+    transition: filter 200ms ease;
+  }
+
+  .hero-portrait-stage:hover .hero-portrait-img {
+    filter: brightness(1.04);
+  }
+
+  .hero-portrait-aura,
+  .hero-portrait-glare,
+  .hero-portrait-hotspot {
+    display: none;
+  }
+
   .home-drawer-enter {
     animation: home-fade-in 150ms ease-out backwards;
   }
@@ -155,16 +198,73 @@
   }
 }
 
+.hero-portrait-aura {
+  position: absolute;
+  inset: 4% 10% 2%;
+  z-index: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle 280px at var(--gx, 50%) var(--gy, 48%),
+    rgba(255, 252, 224, 0.95) 0%,
+    rgba(235, 214, 123, 0.5) 40%,
+    transparent 72%
+  );
+  filter: blur(28px);
+  opacity: var(--shine-o, 0);
+  transform: translate3d(0, 0, -24px);
+}
+
+.hero-portrait-glare,
+.hero-portrait-hotspot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: url("/images/home/hero-artisan.png");
+  mask-image: url("/images/home/hero-artisan.png");
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center bottom;
+  mask-position: center bottom;
+}
+
+.hero-portrait-glare {
+  z-index: 20;
+  mix-blend-mode: overlay;
+  background-image:
+    radial-gradient(
+      circle 230px at var(--mx, 50%) var(--my, 45%),
+      rgba(255, 251, 220, 0.98) 0%,
+      rgba(235, 214, 123, 0.72) 38%,
+      rgba(182, 155, 66, 0.25) 62%,
+      transparent 80%
+    ),
+    linear-gradient(
+      120deg,
+      transparent calc(var(--sheen-x, 50%) - 15%),
+      rgba(255, 254, 242, 0.75) var(--sheen-x, 50%),
+      transparent calc(var(--sheen-x, 50%) + 15%)
+    );
+  opacity: var(--shine-o, 0);
+}
+
+.hero-portrait-hotspot {
+  z-index: 30;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    circle 135px at var(--mx, 50%) var(--my, 45%),
+    rgba(255, 255, 248, 0.9) 0%,
+    rgba(255, 244, 196, 0.48) 42%,
+    transparent 74%
+  );
+  opacity: calc(var(--shine-o, 0) * 0.92);
+}
+
 ::selection {
   background-color: var(--butter-yellow-500);
   color: var(--neutral-900);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
@@ -198,7 +298,7 @@ body {
   }
 
   :where(a[href], button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 2px solid var(--foreground);
+    outline: 2px solid var(--olive-green-500);
     outline-offset: 2px;
   }
 }

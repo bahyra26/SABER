@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense, type CSSProperties } from "react";
+import { HeroArtisanPortrait } from "@/components/home/hero-artisan-portrait";
 import { HomeHeader } from "@/components/home/home-header";
 import { HomeMotion } from "@/components/home/home-motion";
 import { HomeSessionBar } from "@/components/home/home-session-bar";
@@ -246,19 +247,8 @@ export default function HomePage() {
               Dari sisa produksi, lahir peluang baru.
             </p>
 
-            {/* Artisan Portrait Cutout (HD tight-cropped transparent PNG layered in front of Bernilai) */}
-            <div className="hero-portrait-settle relative z-20 mx-auto mt-4 w-full max-w-[440px] sm:max-w-[520px] lg:pointer-events-none lg:absolute lg:left-[12.5%] lg:bottom-0 lg:mt-0 lg:w-[59.5%] lg:max-w-[856px]">
-              <Image
-                src="/images/home/hero-artisan.png"
-                alt="Pengrajin lokal sedang menganyam tas dari bahan sisa produksi UMKM"
-                width={969}
-                height={845}
-                unoptimized
-                loading="eager"
-                fetchPriority="high"
-                className="block h-auto w-full object-contain"
-              />
-            </div>
+            {/* Artisan Portrait Cutout (HD tight-cropped transparent PNG with 3D cursor-tracking shine) */}
+            <HeroArtisanPortrait />
 
             {/* Bottom-Left Copy & Primary CTA */}
             <div
@@ -492,19 +482,76 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 py-24 sm:px-8 sm:py-32 lg:min-h-[1024px] lg:px-[102px] lg:pt-[184px] lg:pb-24">
-            <div data-reveal="" className="flex flex-col items-start gap-4">
+          <div className="relative z-10 mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-12 px-4 py-24 sm:px-8 sm:py-32 lg:min-h-[960px] lg:grid-cols-12 lg:items-center lg:gap-10 lg:px-[102px] lg:py-28">
+            <div data-reveal="" className="flex flex-col items-start gap-4 lg:col-span-5">
               <span className="inline-flex h-[46px] min-w-[195px] items-center justify-center rounded-[24px] bg-[#fbf7e8] px-[18px] py-1 text-base font-semibold text-[#24231d]">
                 Nilai Lebih SABER
               </span>
               <h2 id="keunggulan-heading" className="flex flex-col gap-3">
-                <span className="max-w-[445px] text-4xl font-bold leading-[1.15] text-white [text-shadow:0_1px_10px_rgba(36,35,29,0.14)] sm:text-5xl lg:text-[70px] lg:leading-[1.16]">
+                <span className="max-w-[445px] text-4xl font-bold leading-[1.15] text-white [text-shadow:0_1px_10px_rgba(36,35,29,0.16)] sm:text-5xl lg:text-[66px] lg:leading-[1.14]">
                   Bukan Sekadar Bahan Sisa.
                 </span>
-                <span className="max-w-[369px] text-3xl font-medium leading-[1.18] text-white/95 [text-shadow:0_1px_10px_rgba(36,35,29,0.14)] sm:text-5xl lg:text-[65px] lg:leading-[1.18]">
+                <span className="max-w-[390px] text-3xl font-medium leading-[1.18] text-white/95 [text-shadow:0_1px_10px_rgba(36,35,29,0.16)] sm:text-5xl lg:text-[58px] lg:leading-[1.18]">
                   Ada Peluang di Dalamnya.
                 </span>
               </h2>
+            </div>
+
+            <div className="flex flex-col gap-6 lg:col-span-6 lg:col-start-7">
+              <article
+                data-reveal=""
+                style={delayStyle("--reveal-delay", 80)}
+                className="space-y-2 rounded-[28px] border border-[#fbf7e8]/50 bg-[#24231d]/22 px-7 py-7 text-white backdrop-blur-[6px] transition-colors duration-200 hover:bg-[#24231d]/30 sm:px-9 sm:py-8"
+              >
+                <h3 className="text-xl font-bold leading-snug text-white sm:text-2xl">
+                  Kurasi Aman Berlapis
+                </h3>
+                <p className="max-w-[46ch] text-base leading-relaxed text-[#fbf7e8]/95">
+                  Skrining foto AI, deklarasi bebas B3, dan tinjauan admin sebelum tayang.
+                </p>
+              </article>
+
+              <article
+                data-reveal=""
+                style={delayStyle("--reveal-delay", 150)}
+                className="flex flex-col items-start justify-between gap-5 rounded-[28px] border border-[#fbf7e8]/50 bg-[#24231d]/22 px-7 py-7 text-white backdrop-blur-[6px] transition-colors duration-200 hover:bg-[#24231d]/30 sm:flex-row sm:items-center sm:px-9 sm:py-8"
+              >
+                <div className="space-y-2">
+                  <h3 className="text-xl font-bold leading-snug text-white sm:text-2xl">
+                    AI Upcycling Siap Pakai
+                  </h3>
+                  <p className="max-w-[40ch] text-base leading-relaxed text-[#fbf7e8]/95">
+                    Ide produk olahan ulang dan estimasi nilai jual langsung dari foto bahan.
+                  </p>
+                </div>
+                <Link
+                  href="/upcycling"
+                  className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-[#fbf7e8] px-5 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:bg-white"
+                >
+                  Coba AI
+                </Link>
+              </article>
+
+              <article
+                data-reveal=""
+                style={delayStyle("--reveal-delay", 220)}
+                className="flex flex-col items-start justify-between gap-5 rounded-[28px] border border-[#fbf7e8]/50 bg-[#24231d]/22 px-7 py-7 text-white backdrop-blur-[6px] transition-colors duration-200 hover:bg-[#24231d]/30 sm:flex-row sm:items-center sm:px-9 sm:py-8"
+              >
+                <div className="space-y-2">
+                  <h3 className="text-xl font-bold leading-snug text-white sm:text-2xl">
+                    Logistik &amp; Dampak Terukur
+                  </h3>
+                  <p className="max-w-[40ch] text-base leading-relaxed text-[#fbf7e8]/95">
+                    Organik khusus lokal 48 jam, material kering se-Indonesia, dengan catatan CO2e terbuka.
+                  </p>
+                </div>
+                <Link
+                  href="/dampak"
+                  className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-[#fbf7e8] px-5 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:bg-white"
+                >
+                  Lihat Dampak
+                </Link>
+              </article>
             </div>
           </div>
         </section>
@@ -589,6 +636,9 @@ export default function HomePage() {
                   </Link>
                   <Link href="/upcycling" className="inline-flex min-h-11 items-center hover:underline">
                     AI Upcycling
+                  </Link>
+                  <Link href="/dampak" className="inline-flex min-h-11 items-center hover:underline">
+                    Dampak Lingkungan
                   </Link>
                 </div>
               </nav>

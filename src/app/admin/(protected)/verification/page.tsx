@@ -161,7 +161,7 @@ export default function AdminVerificationQueuePage() {
       )}
 
       {!loading && !error && items.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-300 dark:border-zinc-700">
+        <div className="overflow-x-auto rounded-2xl border border-[#e5e2d7] bg-white">
           <table className="w-full min-w-[740px] text-left text-sm">
             <thead className="border-b border-zinc-300 bg-zinc-50 text-xs uppercase dark:border-zinc-700 dark:bg-zinc-900">
               <tr>
@@ -255,7 +255,7 @@ export default function AdminVerificationQueuePage() {
                   <td className="p-3">
                     <Link
                       href={`/admin/verification/${item.id}`}
-                      className="rounded-lg bg-foreground px-3 py-1.5 text-xs font-medium text-background"
+                      className="inline-flex min-h-9 items-center rounded-xl bg-[#807d4a] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#6e6b3e]"
                     >
                       Review Detail
                     </Link>

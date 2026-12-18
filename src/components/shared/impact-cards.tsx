@@ -19,38 +19,43 @@ export function ImpactSummarySection({
   completedOrdersHref: string;
 }) {
   const isSimulated = impact.mode === "simulated";
+  const hasCo2 =
+    impact.estimatedCo2SavedKg !== undefined && impact.estimatedCo2SavedKg !== null;
 
   return (
     <section
       aria-labelledby="impact-section-title"
-      className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700"
+      className="space-y-4 rounded-2xl border border-[#e5e2d7] bg-white p-5 shadow-[0_8px_28px_-14px_rgba(36,35,29,0.1)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id="impact-section-title" className="text-base font-semibold">
+            <h2
+              id="impact-section-title"
+              className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]"
+            >
               {title}
             </h2>
-            <Badge tone="warning">
-              {isSimulated ? "SIMULASI — bukan dampak nyata" : "Data Nyata Backend"}
+            <Badge tone={isSimulated ? "warning" : "success"}>
+              {isSimulated ? "Mode Simulasi Demo" : "Data Terverifikasi SABER"}
             </Badge>
           </div>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-xs text-[#5c5a52]">
             Periode:{" "}
             {impact.periodStart
-              ? `${formatDate(impact.periodStart)} – ${formatDate(impact.periodEnd)}`
+              ? `${formatDate(impact.periodStart)} s.d. ${formatDate(impact.periodEnd)}`
               : `Semua waktu s.d. ${formatDate(impact.periodEnd)}`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-xs font-medium">
+          <label className="flex items-center gap-2 text-xs font-medium text-[#24231d]">
             <span>Ubah Periode</span>
             <select
               aria-label="Ubah Periode"
               value={period}
               onChange={(event) => onPeriodChange(event.target.value as ImpactPeriod)}
-              className="rounded-lg border border-zinc-400 bg-background px-2.5 py-1.5 text-xs"
+              className="min-h-9 rounded-xl border border-[#c9c7bf] bg-white px-3 py-1.5 text-xs text-[#24231d] focus:border-[#807d4a] focus:outline-none"
             >
               <option value="all">Semua waktu</option>
               <option value="7d">7 hari terakhir</option>
@@ -59,22 +64,22 @@ export function ImpactSummarySection({
           </label>
           <Link
             href={completedOrdersHref}
-            className="rounded-lg border border-zinc-400 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="inline-flex min-h-9 items-center rounded-xl border border-[#c9c7bf] bg-[#fbf7e8] px-3 py-1.5 text-xs font-semibold text-[#24231d] transition-colors hover:bg-[#e9e8d9]"
           >
             Lihat Pesanan Selesai
           </Link>
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <article className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">Berat bahan sisa tersalurkan</p>
-          <p className="mt-1 text-xl font-semibold">
+      <div className={`grid gap-4 ${hasCo2 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
+        <article className="rounded-xl border border-[#e9e8d9] bg-[#fbf7e8] p-4">
+          <p className="text-xs font-medium text-[#5c5a52]">Berat bahan sisa tersalurkan</p>
+          <p className="mt-1.5 font-[family-name:var(--font-montserrat)] text-xl font-bold text-[#24231d]">
             {impact.transferredKnownWeightKg !== null
               ? `${impact.transferredKnownWeightKg.toLocaleString("id-ID")} kg`
               : "Belum ada data berat (kg)"}
           </p>
-          <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="mt-1.5 text-xs leading-relaxed text-[#5c5a52]">
             Cakupan terukur: {impact.ordersWithKnownWeight} dari {impact.completedOrderCount} transaksi selesai.{" "}
             {impact.itemsWithUnknownWeight > 0
               ? `${impact.itemsWithUnknownWeight} item satuan non-kg (pcs/lainnya) tidak dikonversi menjadi kg.`
@@ -82,25 +87,39 @@ export function ImpactSummarySection({
           </p>
         </article>
 
-        <article className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">Jumlah transaksi selesai</p>
-          <p className="mt-1 text-xl font-semibold">{impact.completedOrderCount} transaksi</p>
-          <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-            Menghitung ID transaksi selesai unik; pesanan pending/dibatalkan tidak dihitung.
+        {hasCo2 && (
+          <article className="rounded-xl border border-[#e9e8d9] bg-[#fbf7e8] p-4">
+            <p className="text-xs font-medium text-[#5c5a52]">Estimasi CO2e dicegah</p>
+            <p className="mt-1.5 font-[family-name:var(--font-montserrat)] text-xl font-bold text-[#807d4a]">
+              {`${(impact.estimatedCo2SavedKg ?? 0).toLocaleString("id-ID")} kg CO2e`}
+            </p>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#5c5a52]">
+              Dihitung dari berat material tersalurkan dengan faktor emisi konservatif tiap kategori.
+            </p>
+          </article>
+        )}
+
+        <article className="rounded-xl border border-[#e9e8d9] bg-[#fbf7e8] p-4">
+          <p className="text-xs font-medium text-[#5c5a52]">Jumlah transaksi selesai</p>
+          <p className="mt-1.5 font-[family-name:var(--font-montserrat)] text-xl font-bold text-[#24231d]">
+            {impact.completedOrderCount} transaksi
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#5c5a52]">
+            Menghitung ID transaksi selesai unik; pesanan pending atau dibatalkan tidak dihitung.
           </p>
         </article>
 
-        <article className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        <article className="rounded-xl border border-[#e9e8d9] bg-[#fbf7e8] p-4">
+          <p className="text-xs font-medium text-[#5c5a52]">
             Estimasi tambahan pendapatan seller
           </p>
-          <p className="mt-1 text-xl font-semibold">
+          <p className="mt-1.5 font-[family-name:var(--font-montserrat)] text-xl font-bold text-[#24231d]">
             {impact.estimatedSellerRevenueIdr !== null
               ? formatIdr(impact.estimatedSellerRevenueIdr)
               : "-"}
           </p>
-          <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-            Estimasi bruto nilai material (di luar ongkir/biaya dan bukan laba bersih).
+          <p className="mt-1.5 text-xs leading-relaxed text-[#5c5a52]">
+            Estimasi bruto nilai material di luar ongkir/biaya dan bukan laba bersih.
           </p>
         </article>
       </div>

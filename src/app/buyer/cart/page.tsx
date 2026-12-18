@@ -92,7 +92,7 @@ export default function BuyerCartPage() {
         actions={
           <Link
             href="/buyer/marketplace"
-            className="rounded-lg border border-zinc-400 px-4 py-2 text-sm font-medium"
+            className="inline-flex min-h-10 items-center rounded-xl border border-[#c9c7bf] bg-white px-4 py-2 text-sm font-semibold text-[#24231d] transition-colors hover:bg-[#f1f0ea]"
           >
             Lanjut Belanja
           </Link>
@@ -116,18 +116,20 @@ export default function BuyerCartPage() {
           {cart.groups.map((group) => (
             <section
               key={group.sellerId}
-              className="space-y-4 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700"
+              className="space-y-4 rounded-2xl border border-[#e5e2d7] bg-white p-5 shadow-[0_8px_28px_-14px_rgba(36,35,29,0.08)]"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3 dark:border-zinc-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e5e2d7] pb-3.5">
                 <div>
-                  <h2 className="text-base font-semibold">{group.sellerName}</h2>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400">Kota: {group.city}</p>
+                  <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">
+                    {group.sellerName}
+                  </h2>
+                  <p className="text-xs text-[#5c5a52]">Kota: {group.city}</p>
                 </div>
                 <button
                   type="button"
                   disabled={busyId === group.sellerId}
                   onClick={() => void checkoutSeller(group.sellerId)}
-                  className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center rounded-xl bg-[#807d4a] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#6e6b3e] disabled:opacity-50"
                 >
                   {busyId === group.sellerId
                     ? "Menyiapkan…"
@@ -184,24 +186,24 @@ export default function BuyerCartPage() {
                             type="button"
                             disabled={busyId === item.id || item.quantity <= item.minimumOrder}
                             onClick={() => void updateQty(item.id, item.quantity - 1)}
-                            className="rounded border border-zinc-400 px-2.5 py-1 text-sm disabled:opacity-50"
+                            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-[#c9c7bf] bg-white px-2.5 py-1 text-sm font-semibold text-[#24231d] hover:bg-[#f1f0ea] disabled:opacity-50"
                           >
                             -
                           </button>
-                          <span className="min-w-12 text-center text-sm font-medium">
+                          <span className="min-w-14 text-center text-sm font-semibold text-[#24231d]">
                             {item.quantity} {item.unit}
                           </span>
                           <button
                             type="button"
                             disabled={busyId === item.id || item.quantity >= item.availableStock}
                             onClick={() => void updateQty(item.id, item.quantity + 1)}
-                            className="rounded border border-zinc-400 px-2.5 py-1 text-sm disabled:opacity-50"
+                            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-[#c9c7bf] bg-white px-2.5 py-1 text-sm font-semibold text-[#24231d] hover:bg-[#f1f0ea] disabled:opacity-50"
                           >
                             +
                           </button>
                         </div>
 
-                        <p className="min-w-24 text-right text-sm font-semibold">
+                        <p className="min-w-24 text-right text-sm font-bold text-[#24231d]">
                           {formatIdr(item.quantity * item.pricePerUnit)}
                         </p>
 
@@ -210,7 +212,7 @@ export default function BuyerCartPage() {
                             type="button"
                             disabled={busyId === `${group.sellerId}:${item.materialId}`}
                             onClick={() => void checkoutSeller(group.sellerId, item.materialId)}
-                            className="rounded border border-zinc-400 px-2.5 py-1 text-xs font-medium hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
+                            className="inline-flex min-h-10 items-center rounded-xl border border-[#807d4a] bg-[#fbf7e8] px-3 py-1 text-xs font-semibold text-[#24231d] hover:bg-[#e9e8d9] disabled:opacity-50"
                           >
                             {busyId === `${group.sellerId}:${item.materialId}`
                               ? "Menyiapkan…"
@@ -222,7 +224,7 @@ export default function BuyerCartPage() {
                           type="button"
                           disabled={busyId === item.id}
                           onClick={() => void removeItem(item.id)}
-                          className="rounded border border-red-400 px-2.5 py-1 text-xs font-medium text-red-700 dark:text-red-300"
+                          className="inline-flex min-h-10 items-center rounded-xl border border-[#d9a69b] bg-[#fdf2f0] px-3 py-1 text-xs font-semibold text-[#713d2f] hover:bg-[#fae5e0]"
                         >
                           Hapus
                         </button>

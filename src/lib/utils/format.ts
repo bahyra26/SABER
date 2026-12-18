@@ -93,7 +93,7 @@ export const orderStatusLabels: Record<OrderStatus, string> = {
 
 export const paymentStatusLabels: Record<PaymentStatus, string> = {
   pending: "Menunggu pembayaran",
-  paid: "Terbayar (Simulasi Demo)",
+  paid: "Terbayar (Mode Demo)",
   failed: "Gagal",
   expired: "Kedaluwarsa",
   refund_pending: "Menunggu pengembalian dana",
