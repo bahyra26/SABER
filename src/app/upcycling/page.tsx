@@ -133,6 +133,9 @@ export default function StandaloneAiUpcyclingPage() {
   const [selectedIdeaId, setSelectedIdeaId] = useState(initialPreset.ideas[0].id);
   const [activeTab, setActiveTab] = useState<"ide" | "cara">("ide");
   const [analyzing, setAnalyzing] = useState(false);
+  const [generatedImages, setGeneratedImages] = useState<Record<string, string>>({});
+  const [generatingImageIds, setGeneratingImageIds] = useState<Record<string, boolean>>({});
+  const [imageErrors, setImageErrors] = useState<Record<string, string>>({});
   const [analyzeError, setAnalyzeError] = useState<{
     message: string;
     actionHref?: string;
@@ -141,14 +144,90 @@ export default function StandaloneAiUpcyclingPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const objectUrlRef = useRef<string | null>(null);
+  const generatedBlobUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    const blobUrls = generatedBlobUrlsRef.current;
     return () => {
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
       }
+      for (const url of blobUrls) {
+        URL.revokeObjectURL(url);
+      }
+      blobUrls.clear();
     };
   }, []);
+
+  async function generateIdeaVisual(
+    idea: UpcyclingProductIdea,
+    ctx: { materialName: string; category: MaterialCategory },
+  ) {
+    setGeneratingImageIds((prev) => ({ ...prev, [idea.id]: true }));
+    setImageErrors((prev) => {
+      if (!prev[idea.id]) return prev;
+      const next = { ...prev };
+      delete next[idea.id];
+      return next;
+    });
+
+    try {
+      const response = await fetch("/api/ai/upcycling-image", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: idea.title,
+          description: idea.description,
+          materialName: ctx.materialName,
+          category: ctx.category,
+          imagePrompt: idea.imagePrompt,
+        }),
+      });
+
+      if (!response.ok) {
+        const errPayload = (await response.json().catch(() => ({}))) as {
+          code?: string;
+          message?: string;
+        };
+        const fallbackMsg =
+          response.status === 401
+            ? "Masuk dengan akun SABER untuk membuat visual AI."
+            : response.status === 403
+              ? "Verifikasi email terlebih dahulu untuk membuat visual AI."
+              : errPayload.message || "Visual AI belum tersedia saat ini.";
+        setImageErrors((prev) => ({ ...prev, [idea.id]: fallbackMsg }));
+        return;
+      }
+
+      const blob = await response.blob();
+      if (!blob || blob.size === 0) {
+        setImageErrors((prev) => ({
+          ...prev,
+          [idea.id]: "Gambar dari layanan AI kosong. Coba lagi.",
+        }));
+        return;
+      }
+
+      const nextUrl = URL.createObjectURL(blob);
+      generatedBlobUrlsRef.current.add(nextUrl);
+      setGeneratedImages((prev) => {
+        const oldUrl = prev[idea.id];
+        if (oldUrl && oldUrl.startsWith("blob:")) {
+          URL.revokeObjectURL(oldUrl);
+          generatedBlobUrlsRef.current.delete(oldUrl);
+        }
+        return { ...prev, [idea.id]: nextUrl };
+      });
+    } catch {
+      setImageErrors((prev) => ({
+        ...prev,
+        [idea.id]: "Koneksi ke layanan visual AI terputus.",
+      }));
+    } finally {
+      setGeneratingImageIds((prev) => ({ ...prev, [idea.id]: false }));
+    }
+  }
 
   function handleCategoryChange(nextCategory: MaterialCategory) {
     setCategory(nextCategory);
@@ -292,6 +371,16 @@ export default function StandaloneAiUpcyclingPage() {
       if (ideasWithImages[0]) {
         setSelectedIdeaId(ideasWithImages[0].id);
         setActiveTab("ide");
+      }
+      if (res.safetyStatus === "safe" && ideasWithImages.length > 0) {
+        void Promise.allSettled(
+          ideasWithImages.map((idea) =>
+            generateIdeaVisual(idea, {
+              materialName: cleanedName,
+              category: res.detectedCategory,
+            }),
+          ),
+        );
       }
       document
         .getElementById("hasil-analisis-section")
@@ -702,45 +791,91 @@ export default function StandaloneAiUpcyclingPage() {
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
                   {analysis.ideas.map((idea) => {
                     const isSelected = idea.id === activeIdea.id;
+                    const generatedUrl = generatedImages[idea.id];
+                    const isGeneratingImage = Boolean(generatingImageIds[idea.id]);
+                    const imageError = imageErrors[idea.id];
                     return (
-                      <button
+                      <article
                         key={idea.id}
-                        type="button"
-                        onClick={() => setSelectedIdeaId(idea.id)}
-                        aria-pressed={isSelected}
-                        className={`group flex flex-col items-start rounded-[23px] border bg-white p-2.5 text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 ${
+                        className={`group flex flex-col justify-between rounded-[23px] border bg-white p-2.5 text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 ${
                           isSelected
                             ? "border-[#807d4a] ring-1 ring-[#807d4a]/40 shadow-[0_12px_28px_-12px_rgba(128,125,74,0.28)]"
                             : "border-[#c9c7bf]/50 hover:border-[#807d4a]/60"
                         }`}
                       >
-                        <div className="relative h-[210px] w-full overflow-hidden rounded-[15px] bg-[#e9e8d9] sm:h-[231px]">
-                          <Image
-                            src={idea.image}
-                            alt={idea.title}
-                            unoptimized
-                            fill
-                            sizes="(min-width: 768px) 400px, 100vw"
-                            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                          />
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIdeaId(idea.id)}
+                          aria-pressed={isSelected}
+                          className="flex w-full flex-col items-start text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#807d4a]"
+                        >
+                          <div className="relative h-[210px] w-full overflow-hidden rounded-[15px] bg-[#e9e8d9] sm:h-[231px]">
+                            <Image
+                              src={generatedUrl ?? idea.image}
+                              alt={idea.title}
+                              unoptimized
+                              fill
+                              sizes="(min-width: 768px) 400px, 100vw"
+                              className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                            {generatedUrl && !isGeneratingImage && (
+                              <span className="absolute top-2.5 right-2.5 inline-flex items-center rounded-full bg-[#24231d]/85 px-2.5 py-1 text-[11px] font-semibold text-[#ebd67b] backdrop-blur-xs">
+                                Visual AI
+                              </span>
+                            )}
+                            {isGeneratingImage && (
+                              <div className="absolute inset-0 flex items-end bg-[#fbf7e8]/60 p-3 backdrop-blur-[1px]">
+                                <span className="inline-flex items-center gap-2 rounded-full bg-[#24231d] px-3 py-1.5 text-xs font-semibold text-[#ebd67b]">
+                                  <span
+                                    aria-hidden="true"
+                                    className="size-2 animate-pulse rounded-full bg-[#ebd67b]"
+                                  />
+                                  Membuat visual AI...
+                                </span>
+                              </div>
+                            )}
+                          </div>
 
-                        <div className="flex w-full flex-col items-start gap-2 p-[13px]">
-                          <span
-                            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-[#24231d] sm:text-[14px] ${
-                              idea.difficulty === "Sedang" ? "bg-[#ebd67b]" : "bg-[#e9e8d9]"
-                            }`}
+                          <div className="flex w-full flex-col items-start gap-2 p-[13px]">
+                            <span
+                              className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold text-[#24231d] sm:text-[14px] ${
+                                idea.difficulty === "Sedang" ? "bg-[#ebd67b]" : "bg-[#e9e8d9]"
+                              }`}
+                            >
+                              {idea.difficulty}
+                            </span>
+                            <h3 className="text-xl font-semibold leading-snug text-[#24231d] sm:text-[24px]">
+                              {idea.title}
+                            </h3>
+                            <p className="text-sm font-medium leading-relaxed text-[#514f48] sm:text-[17px]">
+                              {idea.description}
+                            </p>
+                          </div>
+                        </button>
+
+                        <div className="flex flex-col gap-1.5 px-[13px] pt-1 pb-2.5">
+                          <button
+                            type="button"
+                            disabled={isGeneratingImage}
+                            onClick={() =>
+                              void generateIdeaVisual(idea, {
+                                materialName: materialName.trim() || analysis.materialType,
+                                category: analysis.category,
+                              })
+                            }
+                            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-[11px] border border-[#807d4a]/45 bg-[#fbf7e8] px-3 py-2 text-xs font-semibold text-[#24231d] transition-colors hover:bg-[#e9e8d9] disabled:opacity-60 sm:text-sm"
                           >
-                            {idea.difficulty}
-                          </span>
-                          <h3 className="text-xl font-semibold leading-snug text-[#24231d] sm:text-[24px]">
-                            {idea.title}
-                          </h3>
-                          <p className="text-sm font-medium leading-relaxed text-[#514f48] sm:text-[17px]">
-                            {idea.description}
-                          </p>
+                            {isGeneratingImage
+                              ? "Membuat Visual AI..."
+                              : generatedUrl
+                                ? "Buat Ulang Visual AI"
+                                : "Buat Visual AI"}
+                          </button>
+                          {imageError && (
+                            <p className="text-xs leading-snug text-[#713d2f]">{imageError}</p>
+                          )}
                         </div>
-                      </button>
+                      </article>
                     );
                   })}
                 </div>

@@ -10,6 +10,7 @@ export type UpcyclingAnalyzeIdea = {
   title: string;
   difficulty: "Mudah" | "Sedang";
   description: string;
+  imagePrompt?: string;
   guideSubtitle: string;
   steps: UpcyclingAnalyzeStep[];
   tools: string[];
@@ -73,6 +74,7 @@ export function buildUpcyclingAnalyzeSystemPrompt(): string {
     "      \"title\": \"Nama produk upcycling (maks 50 karakter)\",",
     "      \"difficulty\": \"Mudah\" | \"Sedang\",",
     "      \"description\": \"Deskripsi singkat 1-2 kalimat nilai guna produk (maks 160 karakter)\",",
+    "      \"imagePrompt\": \"Prompt visual singkat dalam bahasa Inggris (maks 160 karakter) yang menggambarkan foto produk jadi di atas meja studio krem\",",
     "      \"guideSubtitle\": \"Pengantar singkat panduan pengolahan (maks 120 karakter)\",",
     "      \"steps\": [",
     "        { \"title\": \"Judul langkah 1\", \"detail\": \"Instruksi konkret 1-2 kalimat\" },",
@@ -193,11 +195,14 @@ export function parseUpcyclingAnalyzePayload(
       .filter((tool) => tool.length > 0)
       .slice(0, 6);
 
+    const imagePrompt = cleanAnalyzeText(rec.imagePrompt, 200) || undefined;
+
     ideas.push({
       id: slugifyIdeaId(title, ideas.length),
       title,
       difficulty,
       description,
+      ...(imagePrompt ? { imagePrompt } : {}),
       guideSubtitle:
         cleanAnalyzeText(rec.guideSubtitle, 160) ||
         `Panduan langkah praktis membuat ${title.toLowerCase()}.`,

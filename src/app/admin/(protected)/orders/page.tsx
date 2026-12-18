@@ -84,7 +84,7 @@ function AdminOrdersContent() {
       {!loading && !error && orders.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-[#e5e2d7] bg-white">
           <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="border-b border-zinc-300 bg-zinc-50 text-xs uppercase dark:border-zinc-700 dark:bg-zinc-900">
+            <thead className="border-b border-[#d8d5c8] bg-[#f4f1e4] text-xs uppercase text-[#4f4d44]">
               <tr>
                 <th className="p-3">Order</th>
                 <th className="p-3">Penjual & Pembeli</th>

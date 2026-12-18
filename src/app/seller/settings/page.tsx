@@ -83,7 +83,7 @@ export default function SellerSettingsPage() {
           {!emailVerified && (
             <Link
               href="/verifikasi-email"
-              className="inline-flex min-h-11 items-center rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 font-medium text-amber-950 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-200"
+              className="inline-flex min-h-11 items-center rounded-lg border border-[#d4be74] bg-[#fbf4da] px-4 py-2 font-medium text-[#5c4911]"
             >
               Verifikasi Email Sekarang
             </Link>
@@ -154,7 +154,7 @@ export default function SellerSettingsPage() {
           {passwordMessage && (
             <p
               role="status"
-              className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+              className="rounded-lg border border-[#807d4a]/45 bg-[#eef2e2] p-3 text-xs text-[#2f3a1c]"
             >
               {passwordMessage}
             </p>

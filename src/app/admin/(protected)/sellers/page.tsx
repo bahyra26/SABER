@@ -151,7 +151,7 @@ export default function AdminSellerVerificationPage() {
       {actionSuccess && (
         <div
           role="status"
-          className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
+          className="rounded-xl border border-[#807d4a]/45 bg-[#eef2e2] px-4 py-3 text-sm text-[#2f3a1c]"
         >
           {actionSuccess}
         </div>
@@ -196,7 +196,7 @@ export default function AdminSellerVerificationPage() {
                   </div>
                 </div>
 
-                <div className="grid gap-3 rounded-lg bg-zinc-50 p-4 text-sm dark:bg-zinc-900 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-3 rounded-lg bg-[#f6f3e7] p-4 text-sm text-[#24231d] sm:grid-cols-2 lg:grid-cols-3">
                   <div>
                     <p className="text-xs font-medium text-zinc-500">Pemilik Akun</p>
                     <p className="font-medium">{app.userName}</p>

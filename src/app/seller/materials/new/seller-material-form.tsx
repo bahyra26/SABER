@@ -750,7 +750,7 @@ function MaterialForm({
         </p>
 
         {/* Three-layer check explanation + honest AI limits */}
-        <div className="space-y-1.5 rounded-xl border border-zinc-300 bg-zinc-50 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-900">
+        <div className="space-y-1.5 rounded-xl border border-[#d8d5c8] bg-[#f6f3e7] p-3 text-xs text-[#24231d]">
           <p className="font-semibold">3 Lapis Pemeriksaan SABER:</p>
           <p>
             (1) Saran & flag AI lokal → (2) Bukti kondisi & deklarasi wajib penjual → (3) Keputusan publikasi oleh admin.
@@ -761,7 +761,7 @@ function MaterialForm({
         </div>
 
         {existingMaterial?.status === "published" && (
-          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <p className="rounded-lg border border-[#d4be74] bg-[#fbf4da] p-3 text-xs text-[#5c4911]">
             Perhatian: mengubah data material yang sudah tayang akan mengirim ulang listing ke antrean peninjauan admin. Masa tayang dari waktu upload pertama tidak diperpanjang.
           </p>
         )}
@@ -803,7 +803,7 @@ function MaterialForm({
                   unoptimized
                   width={640}
                   height={360}
-                  className="h-auto max-h-72 w-full rounded-xl bg-zinc-100 object-contain dark:bg-zinc-900"
+                  className="h-auto max-h-72 w-full rounded-xl bg-[#efede1] object-contain"
                 />
               )}
               {preview && (
@@ -880,8 +880,8 @@ function MaterialForm({
                             perPhotoHazard
                               ? "border-red-500 bg-red-50 dark:border-red-700 dark:bg-red-950/40"
                               : perPhotoFlagged
-                                ? "border-amber-400 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/30"
-                                : "border-zinc-300 dark:border-zinc-700"
+                                ? "border-[#d4be74] bg-[#fbf4da]"
+                                : "border-[#d8d5c8]"
                           }`}
                         >
                           <Image
@@ -890,7 +890,7 @@ function MaterialForm({
                             unoptimized
                             width={180}
                             height={120}
-                            className="h-24 w-full rounded bg-zinc-100 object-cover dark:bg-zinc-900"
+                            className="h-24 w-full rounded bg-[#efede1] object-cover"
                           />
                           <div className="flex items-center justify-between gap-1">
                             <span className="font-medium">Foto {idx + 2}</span>
@@ -1011,8 +1011,8 @@ function MaterialForm({
                       <div
                         className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs ${
                           sellerEditedFromAi
-                            ? "border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
-                            : "border-zinc-300 bg-zinc-50 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                            ? "border-[#d4be74] bg-[#fbf4da] text-[#5c4911]"
+                            : "border-[#d8d5c8] bg-[#f6f3e7] text-[#24231d]"
                         }`}
                       >
                         <div className="space-y-0.5 font-normal">
@@ -1036,7 +1036,7 @@ function MaterialForm({
                             <button
                               type="button"
                               onClick={() => setEditingCategoryFromAi(true)}
-                              className="min-h-11 rounded-md border border-zinc-500 px-3 py-1.5 font-medium text-foreground hover:bg-zinc-200 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                              className="min-h-11 rounded-md border border-[#807d4a]/50 bg-white px-3 py-1.5 font-medium text-[#24231d] hover:bg-[#f1f0ea]"
                             >
                               Tidak sesuai, edit tipe/jenis
                             </button>
@@ -1049,7 +1049,7 @@ function MaterialForm({
                                 setEditingCategoryFromAi(false);
                                 setDirty(true);
                               }}
-                              className="min-h-11 rounded-md border border-zinc-500 px-3 py-1.5 font-medium text-foreground hover:bg-zinc-200 dark:border-zinc-400 dark:hover:bg-zinc-800"
+                              className="min-h-11 rounded-md border border-[#807d4a]/50 bg-white px-3 py-1.5 font-medium text-[#24231d] hover:bg-[#f1f0ea]"
                             >
                               Biarkan sesuai AI ({categoryNames[aiSuggestedCategory]})
                             </button>
@@ -1416,7 +1416,7 @@ function MaterialForm({
                     );
                     setDirty(true);
                   }}
-                  className="rounded-md border border-zinc-400 px-2.5 py-1 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className="rounded-md border border-[#807d4a]/50 bg-white px-2.5 py-1 text-xs font-medium text-[#24231d] hover:bg-[#f1f0ea]"
                 >
                   Tandai semua tidak ada
                 </button>
@@ -1504,7 +1504,7 @@ function MaterialForm({
             )}
 
             {/* Mandatory unchecked checkbox */}
-            <div className="space-y-1 rounded-lg border border-zinc-400 bg-zinc-50 p-3 dark:border-zinc-600 dark:bg-zinc-900">
+            <div className="space-y-1 rounded-lg border border-[#d8d5c8] bg-[#f6f3e7] p-3 text-[#24231d]">
               <label className="flex items-start gap-2 text-sm font-medium">
                 <input
                   type="checkbox"
@@ -1590,7 +1590,7 @@ function MaterialForm({
               </label>
             </div>
 
-            <div className="space-y-2 rounded-lg border border-zinc-300 bg-zinc-50 p-3 text-xs dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="space-y-2 rounded-lg border border-[#d8d5c8] bg-[#f6f3e7] p-3 text-xs text-[#24231d]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold">
                   Pratinjau Masa Tayang &amp; Pengiriman Otomatis (Read-Only)
@@ -1666,14 +1666,14 @@ function MaterialForm({
               <button
                 type="button"
                 onClick={runFeasibilityCheck}
-                className="rounded-lg border border-zinc-500 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className="rounded-lg border border-[#807d4a]/50 bg-white px-4 py-2 text-sm font-medium text-[#24231d] hover:bg-[#f1f0ea]"
               >
                 Periksa Kelayakan
               </button>
             </div>
 
             {assessmentPreview && (
-              <div className="space-y-2 rounded-lg border border-zinc-300 bg-zinc-50 p-3 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+              <div className="space-y-2 rounded-lg border border-[#d8d5c8] bg-[#f6f3e7] p-3 text-sm text-[#24231d]">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     tone={
@@ -1813,7 +1813,7 @@ function MaterialForm({
                 </li>
               ))}
             </ul>
-            <p className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+            <p className="rounded-lg border border-[#d4be74] bg-[#fbf4da] p-2.5 text-xs text-[#5c4911]">
               Catatan penting: Bahan organik di SABER tidak ditujukan untuk konsumsi manusia/pangan.
             </p>
             <div className="flex justify-end">

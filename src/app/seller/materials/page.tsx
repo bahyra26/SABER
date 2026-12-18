@@ -167,7 +167,7 @@ export default function SellerMaterialsPage() {
       {!loading && !error && items.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-zinc-300 dark:border-zinc-700">
           <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="border-b border-zinc-300 bg-zinc-50 text-xs uppercase dark:border-zinc-700 dark:bg-zinc-900">
+            <thead className="border-b border-[#d8d5c8] bg-[#f4f1e4] text-xs uppercase text-[#4f4d44]">
               <tr>
                 <th className="p-3">Material</th>
                 <th className="p-3">Kategori</th>

@@ -89,6 +89,7 @@ export type UpcyclingProductIdea = {
   difficulty: "Mudah" | "Sedang";
   description: string;
   image: string;
+  imagePrompt?: string;
   guideSubtitle: string;
   steps: ReadonlyArray<{
     title: string;

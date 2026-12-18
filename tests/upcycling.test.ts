@@ -6,6 +6,12 @@ import { riskIndicators, type Evidence } from "../src/lib/ai/material-safety";
 import { consultUpcycling, estimateEconomics, knowledgeBase, knowledgeBaseVersion, recommendUpcycling,
   type EstimateInput, type UpcyclingInput } from "../src/lib/ai/upcycling";
 import { upcyclingRules } from "../src/lib/ai/upcycling/knowledge-base";
+import { parseUpcyclingAnalyzePayload } from "../src/lib/ai/upcycling-analyze";
+import {
+  buildUpcyclingImagePrompt,
+  DEFAULT_UPCYCLING_IMAGE_API_URL,
+  resolveUpcyclingImageApiUrl,
+} from "../src/lib/ai/upcycling-image";
 
 const seller = { source: "seller", reportId: "synthetic", reportedAt: "2026-12-04T09:00:00+07:00" } as const;
 const reviewer = { source: "human_review", reviewId: "synthetic", reviewerId: "synthetic",
@@ -330,4 +336,97 @@ test("shared public import emits JSON compatible with Convex values", () => {
   const result = recommendUpcycling(fixture());
   assert.deepEqual(convexToJson(JSON.parse(JSON.stringify(result))), result);
   assert.doesNotMatch(JSON.stringify(result), /reportId|reviewerId|reviewId|photoId/);
+});
+
+test("buildUpcyclingImagePrompt composes sanitized studio prompts within length cap", () => {
+  const explicit = buildUpcyclingImagePrompt({
+    title: "Nampan Kayu",
+    imagePrompt: "Handcrafted teak wood tray \u0007\u2014 natural grain",
+    category: "wood",
+  });
+  assert(explicit.includes("Handcrafted teak wood tray - natural grain"));
+  assert(explicit.includes("no watermark"));
+  assert(!explicit.includes("\u2014"));
+  assert(explicit.length <= 420);
+
+  const fallback = buildUpcyclingImagePrompt({
+    title: "Tas Perca Denim",
+    materialName: "Perca jeans konveksi",
+    description: "Tas belanja harian dari sambungan kain perca.",
+    category: "textile",
+  });
+  assert(fallback.includes("Tas Perca Denim"));
+  assert(fallback.includes("upcycled fabric scraps"));
+  assert(fallback.length <= 420);
+
+  const longPrompt = buildUpcyclingImagePrompt({
+    title: "A".repeat(300),
+    description: "B".repeat(300),
+    materialName: "C".repeat(300),
+    category: "plastic",
+  });
+  assert(longPrompt.length <= 420);
+  assert.equal(resolveUpcyclingImageApiUrl(), DEFAULT_UPCYCLING_IMAGE_API_URL);
+});
+
+test("parseUpcyclingAnalyzePayload preserves optional imagePrompt cleanly", () => {
+  const withPrompt = parseUpcyclingAnalyzePayload(
+    JSON.stringify({
+      safetyStatus: "safe",
+      safetyWarning: null,
+      detectedCategory: "wood",
+      analysisSummary: "Potongan kayu kering cocok untuk kerajinan.",
+      materialType: "Kayu jati Belanda",
+      characteristics: "Kering",
+      potential: "Dekorasi rumah",
+      recommendationsSubtitle: "Tiga ide produk praktis.",
+      ideas: [
+        {
+          title: "Nampan Kayu",
+          difficulty: "Mudah",
+          description: "Nampan saji estetik dari bilah kayu.",
+          imagePrompt: "Minimalist reclaimed teak serving tray on linen mat",
+          guideSubtitle: "Langkah membuat nampan.",
+          steps: [{ title: "Amplas", detail: "Haluskan permukaan kayu." }],
+          tools: ["Amplas", "Lem kayu"],
+          estimatedTime: "60 menit",
+          timeNote: "Tunggu lem kering sempurna.",
+        },
+      ],
+    }),
+    "wood",
+  );
+  assert(withPrompt && withPrompt.safetyStatus === "safe");
+  assert.equal(
+    withPrompt.ideas[0]?.imagePrompt,
+    "Minimalist reclaimed teak serving tray on linen mat",
+  );
+
+  const withoutPrompt = parseUpcyclingAnalyzePayload(
+    JSON.stringify({
+      safetyStatus: "safe",
+      safetyWarning: null,
+      detectedCategory: "textile",
+      analysisSummary: "Kain perca bersih siap jahit.",
+      materialType: "Kain perca katun",
+      characteristics: "Bersih dan kering",
+      potential: "Aksesori jahit",
+      recommendationsSubtitle: "Ide produk tekstil.",
+      ideas: [
+        {
+          title: "Tatakan Gelas Perca",
+          difficulty: "Mudah",
+          description: "Tatakan gelas warna-warni dari perca katun.",
+          guideSubtitle: "Langkah jahit tatakan.",
+          steps: [{ title: "Potong", detail: "Potong persegi 12 cm." }],
+          tools: ["Gunting", "Benang"],
+          estimatedTime: "30 menit",
+          timeNote: "Cocok untuk pemula.",
+        },
+      ],
+    }),
+    "textile",
+  );
+  assert(withoutPrompt && withoutPrompt.safetyStatus === "safe");
+  assert.equal(withoutPrompt.ideas[0]?.imagePrompt, undefined);
 });

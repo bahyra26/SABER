@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { UpcyclingChatbot } from "@/components/ai/upcycling-chatbot";
 import {
   Badge,
@@ -95,6 +95,80 @@ function BuyerUpcyclingContent() {
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<ServiceError | null>(null);
+  const [recipeImages, setRecipeImages] = useState<Record<string, string>>({});
+  const [recipeImageLoading, setRecipeImageLoading] = useState<Record<string, boolean>>({});
+  const [recipeImageErrors, setRecipeImageErrors] = useState<Record<string, string>>({});
+  const recipeBlobUrlsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const blobUrls = recipeBlobUrlsRef.current;
+    return () => {
+      for (const url of blobUrls) {
+        URL.revokeObjectURL(url);
+      }
+      blobUrls.clear();
+    };
+  }, []);
+
+  async function handleGenerateRecipeImage(rec: { id: string; productName: string; description: string }) {
+    if (!material) return;
+    setRecipeImageLoading((prev) => ({ ...prev, [rec.id]: true }));
+    setRecipeImageErrors((prev) => {
+      if (!prev[rec.id]) return prev;
+      const next = { ...prev };
+      delete next[rec.id];
+      return next;
+    });
+    try {
+      const response = await fetch("/api/ai/upcycling-image", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: rec.productName,
+          description: rec.description,
+          materialName: material.name,
+          category: material.category,
+        }),
+      });
+      if (!response.ok) {
+        const errPayload = (await response.json().catch(() => ({}))) as { message?: string };
+        const msg =
+          response.status === 401
+            ? "Masuk dengan akun SABER untuk membuat visual AI."
+            : response.status === 403
+              ? "Verifikasi email akun terlebih dahulu untuk membuat visual AI."
+              : errPayload.message || "Visual AI belum tersedia saat ini.";
+        setRecipeImageErrors((prev) => ({ ...prev, [rec.id]: msg }));
+        return;
+      }
+      const blob = await response.blob();
+      if (!blob || blob.size === 0) {
+        setRecipeImageErrors((prev) => ({
+          ...prev,
+          [rec.id]: "Gambar dari layanan AI kosong. Coba lagi.",
+        }));
+        return;
+      }
+      const nextUrl = URL.createObjectURL(blob);
+      recipeBlobUrlsRef.current.add(nextUrl);
+      setRecipeImages((prev) => {
+        const oldUrl = prev[rec.id];
+        if (oldUrl && oldUrl.startsWith("blob:")) {
+          URL.revokeObjectURL(oldUrl);
+          recipeBlobUrlsRef.current.delete(oldUrl);
+        }
+        return { ...prev, [rec.id]: nextUrl };
+      });
+    } catch {
+      setRecipeImageErrors((prev) => ({
+        ...prev,
+        [rec.id]: "Koneksi ke layanan visual AI terputus.",
+      }));
+    } finally {
+      setRecipeImageLoading((prev) => ({ ...prev, [rec.id]: false }));
+    }
+  }
 
   const buildPreferences = useCallback(
     (activeResult?: RecommendationResult | null) => {
@@ -554,7 +628,7 @@ function BuyerUpcyclingContent() {
         </div>
 
         {isMock && (
-          <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300">
+          <label className="flex items-center gap-2 text-xs text-[#514f48]">
             <input
               type="checkbox"
               checked={simulateStockConfirm}
@@ -597,14 +671,14 @@ function BuyerUpcyclingContent() {
           </div>
 
           {result.nextAction && (
-            <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+            <p className="rounded-lg border border-[#d4be74] bg-[#fbf4da] p-3 text-xs text-[#5c4911]">
               {result.nextAction}
             </p>
           )}
 
           {result.safetyConcerns.length > 0 && (
             <div className="space-y-1 text-xs">
-              <h3 className="font-semibold text-red-700 dark:text-red-300">Peringatan Keselamatan & Kebijakan</h3>
+              <h3 className="font-semibold text-[#713d2f]">Peringatan Keselamatan & Kebijakan</h3>
               <ul className="list-disc pl-5">
                 {result.safetyConcerns.map((c, idx) => (
                   <li key={`${c.field}-${idx}`}>{c.message}</li>
@@ -625,11 +699,11 @@ function BuyerUpcyclingContent() {
           )}
 
           {result.recommendationMode === "blocked" ? (
-            <p className="text-sm font-medium text-red-700 dark:text-red-300">
+            <p className="text-sm font-medium text-[#713d2f]">
               Mode diblokir: 0 rekomendasi pemrosesan ditampilkan. Ikuti arahan penghentian pemrosesan di atas.
             </p>
           ) : result.recommendations.length === 0 ? (
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            <p className="text-xs text-[#514f48]">
               Belum ada ide resep yang dapat ditampilkan dengan kombinasi preferensi dan bukti material saat ini.
             </p>
           ) : (
@@ -643,11 +717,11 @@ function BuyerUpcyclingContent() {
                   <summary className="cursor-pointer list-none">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <span className="font-semibold">
+                        <span className="font-semibold text-[#24231d]">
                           {rec.rank ? `#${rec.rank} · ` : ""}
                           {rec.productName}
                         </span>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400">{rec.description}</p>
+                        <p className="text-xs text-[#514f48]">{rec.description}</p>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         <Badge tone={rec.eligibility === "eligible" ? "success" : "warning"}>
@@ -663,19 +737,55 @@ function BuyerUpcyclingContent() {
                     </div>
                   </summary>
 
-                  <div className="mt-3 space-y-3 border-t border-zinc-200 pt-3 text-xs dark:border-zinc-800">
+                  <div className="mt-3 space-y-3 border-t border-[#d8d5c8] pt-3 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={Boolean(recipeImageLoading[rec.id])}
+                        onClick={() => void handleGenerateRecipeImage(rec)}
+                        className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#807d4a]/50 bg-[#fbf7e8] px-3.5 py-2 text-xs font-semibold text-[#24231d] transition-colors hover:bg-[#e9e8d9] disabled:opacity-60"
+                      >
+                        {recipeImageLoading[rec.id]
+                          ? "Membuat Visual AI..."
+                          : recipeImages[rec.id]
+                            ? "Buat Ulang Visual AI"
+                            : "Visualisasikan Produk (AI)"}
+                      </button>
+                      {recipeImageErrors[rec.id] && (
+                        <span className="text-xs text-[#713d2f]">{recipeImageErrors[rec.id]}</span>
+                      )}
+                    </div>
+
+                    {recipeImages[rec.id] && (
+                      <div className="space-y-1.5">
+                        <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-[#807d4a]/40 bg-[#efede1]">
+                          <Image
+                            src={recipeImages[rec.id]}
+                            alt={rec.productName}
+                            width={640}
+                            height={400}
+                            unoptimized
+                            className="aspect-[16/10] w-full object-cover"
+                          />
+                          <span className="absolute top-2.5 right-2.5 rounded-full bg-[#24231d]/85 px-2.5 py-1 text-[11px] font-semibold text-[#ebd67b]">
+                            Visual Konsep AI
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                     <dl className="grid gap-2 sm:grid-cols-3">
                       <div>
-                        <dt className="text-zinc-500">Kesulitan</dt>
-                        <dd className="font-medium">{skillLabels[rec.difficulty]}</dd>
+                        <dt className="text-[#6a685f]">Kesulitan</dt>
+                        <dd className="font-medium text-[#24231d]">{skillLabels[rec.difficulty]}</dd>
                       </div>
                       <div>
-                        <dt className="text-zinc-500">Alat</dt>
-                        <dd>{rec.tools.length ? rec.tools.join(", ") : "Tanpa alat khusus"}</dd>
+                        <dt className="text-[#6a685f]">Alat</dt>
+                        <dd className="text-[#24231d]">{rec.tools.length ? rec.tools.join(", ") : "Tanpa alat khusus"}</dd>
                       </div>
                       <div>
-                        <dt className="text-zinc-500">Bahan Tambahan</dt>
-                        <dd>
+                        <dt className="text-[#6a685f]">Bahan Tambahan</dt>
+                        <dd className="text-[#24231d]">
                           {rec.additionalMaterials.length ? rec.additionalMaterials.join(", ") : "Tidak ada"}
                         </dd>
                       </div>
@@ -702,7 +812,7 @@ function BuyerUpcyclingContent() {
                         </ol>
                       </div>
                     ) : (
-                      <p className="text-amber-800 dark:text-amber-200">
+                      <p className="text-[#5c4911]">
                         Instruksi proses ditahan hingga syarat stok atau bukti yang kurang terpenuhi.
                       </p>
                     )}
@@ -734,7 +844,7 @@ function BuyerUpcyclingContent() {
             </div>
           )}
 
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-xs text-[#514f48]">
             {result.limitations.join(" ")} (KB {result.knowledgeBaseVersion} · 25 opsi sementara)
           </p>
         </section>

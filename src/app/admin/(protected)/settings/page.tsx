@@ -65,7 +65,7 @@ export default function AdminSettingsPage() {
       {notice && (
         <p
           role="status"
-          className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+          className="rounded-lg border border-[#807d4a]/45 bg-[#eef2e2] p-3 text-sm font-medium text-[#2f3a1c]"
         >
           {notice}
         </p>
