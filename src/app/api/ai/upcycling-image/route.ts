@@ -33,21 +33,23 @@ async function fetchWorkerImage(
 ): Promise<{ ok: true; bytes: Uint8Array; mime: string } | { ok: false; status: number; message: string }> {
   const startedAt = Date.now();
 
-  const tryFetch = async (method: "POST" | "GET", remainingMs: number) => {
+  const queryUrl = `${workerUrl}/?prompt=${encodeURIComponent(prompt)}`;
+
+  const tryFetch = async (method: "GET" | "POST", remainingMs: number) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.max(3_000, remainingMs));
     try {
-      if (method === "POST") {
-        return await fetch(workerUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt }),
+      if (method === "GET") {
+        return await fetch(queryUrl, {
+          method: "GET",
           redirect: "error",
           signal: controller.signal,
         });
       }
-      return await fetch(`${workerUrl}/?prompt=${encodeURIComponent(prompt)}`, {
-        method: "GET",
+      return await fetch(queryUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
         redirect: "error",
         signal: controller.signal,
       });
@@ -57,12 +59,12 @@ async function fetchWorkerImage(
   };
 
   try {
-    let response = await tryFetch("POST", WORKER_TIMEOUT_MS);
+    let response = await tryFetch("GET", WORKER_TIMEOUT_MS);
     if (!response.ok) {
       const elapsed = Date.now() - startedAt;
       const remaining = WORKER_TIMEOUT_MS - elapsed;
       if (remaining > 4_000) {
-        response = await tryFetch("GET", remaining);
+        response = await tryFetch("POST", remaining);
       }
     }
 
