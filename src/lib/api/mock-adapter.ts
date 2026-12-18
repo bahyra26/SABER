@@ -40,6 +40,7 @@ import {
   type Role,
   type UserVM,
 } from "../../types/domain";
+import { interleaveRandomizedMaterials } from "./real/mappers";
 import type {
   AppApi,
   CreateOrderInput,
@@ -170,6 +171,8 @@ function filterMaterials(
 
   const sorted = [...list];
   switch (filters.sort) {
+    case "featured":
+      return interleaveRandomizedMaterials(sorted, filters.shuffleSeed ?? 1);
     case "price_asc":
       sorted.sort((a, b) => a.pricePerUnit - b.pricePerUnit);
       break;

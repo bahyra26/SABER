@@ -93,8 +93,14 @@ export type RealAdapterOptions = {
 };
 
 export function createRealApi(options?: RealAdapterOptions): AppApi {
-  const notifyChange = () => options?.onMutate?.();
+  const publishedCatalogCache = new Map<string, { fetchedAt: number; items: MaterialVM[] }>();
+  const PUBLISHED_CACHE_TTL_MS = 15_000;
+  const notifyChange = () => {
+    publishedCatalogCache.clear();
+    options?.onMutate?.();
+  };
   const notifyUser = (user: UserVM | null) => {
+    publishedCatalogCache.clear();
     options?.onUserChange?.(user);
     options?.onMutate?.();
   };
@@ -826,21 +832,56 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         return fetchMyMaterialOrThrow(id);
       },
       async listPublished(filters?: MaterialFilters): Promise<Page<MaterialVM>> {
-        const res = await invokeBackend<FunctionReturnType<typeof api.listings.listPublic>>(
-          "listings.listPublic",
-          {
-            search: filters?.search,
-            category:
-              filters?.category && filters.category !== "all" && filters.category !== "unknown"
-                ? frontendToConvexCategory(filters.category)
-                : undefined,
-            city: filters?.city,
-            maxPrice: filters?.maxPrice,
-            sort: filters?.sort,
-            limit: 48,
-          },
-        );
-        const mapped = res.items.map((item) => mapConvexListingToMaterialVM(item));
+        const convexCategory =
+          filters?.category && filters.category !== "all" && filters.category !== "unknown"
+            ? frontendToConvexCategory(filters.category)
+            : undefined;
+        const convexSort =
+          filters?.sort && filters.sort !== "featured" ? filters.sort : undefined;
+        const baseArgs = {
+          search: filters?.search?.trim() || undefined,
+          category: convexCategory,
+          city: filters?.city?.trim() || undefined,
+          maxPrice: filters?.maxPrice,
+          sort: convexSort,
+          limit: 48,
+        };
+        const cacheKey = JSON.stringify(baseArgs);
+        const cached = publishedCatalogCache.get(cacheKey);
+        let mapped: MaterialVM[];
+
+        if (cached && Date.now() - cached.fetchedAt < PUBLISHED_CACHE_TTL_MS) {
+          mapped = cached.items;
+        } else {
+          const firstPage = await invokeBackend<FunctionReturnType<typeof api.listings.listPublic>>(
+            "listings.listPublic",
+            { ...baseArgs, page: 1 },
+          );
+          const allRaw = [...firstPage.items];
+          const totalPages = Math.min(firstPage.pagination?.totalPages ?? 1, 5);
+          if (totalPages > 1) {
+            const extraPages = await Promise.all(
+              Array.from({ length: totalPages - 1 }, (_, index) =>
+                invokeBackend<FunctionReturnType<typeof api.listings.listPublic>>(
+                  "listings.listPublic",
+                  { ...baseArgs, page: index + 2 },
+                ),
+              ),
+            );
+            for (const extra of extraPages) {
+              allRaw.push(...extra.items);
+            }
+          }
+          const seenIds = new Set<string>();
+          mapped = [];
+          for (const item of allRaw) {
+            if (seenIds.has(item._id)) continue;
+            seenIds.add(item._id);
+            mapped.push(mapConvexListingToMaterialVM(item));
+          }
+          publishedCatalogCache.set(cacheKey, { fetchedAt: Date.now(), items: mapped });
+        }
+
         const filtered = applyClientListingFilters(mapped, filters);
         const start = filters?.cursor ? Number(filters.cursor) : 0;
         const offset = Number.isFinite(start) && start >= 0 ? start : 0;

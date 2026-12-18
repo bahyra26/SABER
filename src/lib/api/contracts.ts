@@ -59,7 +59,8 @@ export type MaterialFilters = {
   deliveryMethod?: DeliveryMethod | "all";
   maxPrice?: number;
   minStock?: number;
-  sort?: "newest" | "price_asc" | "price_desc" | "expiry_asc";
+  sort?: "featured" | "newest" | "price_asc" | "price_desc" | "expiry_asc";
+  shuffleSeed?: number;
   submittedWithinDays?: number;
   cursor?: string | null;
   limit?: number;

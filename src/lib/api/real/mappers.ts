@@ -1044,6 +1044,57 @@ export function toConvexClientOnnxAnalysis(analysis: MaterialDraftInput["analysi
   };
 }
 
+function createSeededRng(seed: number): () => number {
+  let state = (Math.floor(seed) || 1) >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffleWithRng<T>(arr: readonly T[], rng: () => number): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function interleaveRandomizedMaterials(
+  items: readonly MaterialVM[],
+  seed: number,
+): MaterialVM[] {
+  if (items.length <= 1) return [...items];
+  const rng = createSeededRng(seed);
+  const buckets = new Map<string, MaterialVM[]>();
+  for (const item of items) {
+    const key = item.category;
+    const list = buckets.get(key);
+    if (list) list.push(item);
+    else buckets.set(key, [item]);
+  }
+  const orderedKeys = shuffleWithRng(Array.from(buckets.keys()).sort(), rng);
+  const shuffledBuckets = orderedKeys.map((key) => shuffleWithRng(buckets.get(key) ?? [], rng));
+
+  const result: MaterialVM[] = [];
+  let round = 0;
+  while (result.length < items.length) {
+    let added = false;
+    for (const bucket of shuffledBuckets) {
+      if (round < bucket.length) {
+        result.push(bucket[round]);
+        added = true;
+      }
+    }
+    if (!added) break;
+    round += 1;
+  }
+  return result;
+}
+
 export function applyClientListingFilters(
   items: MaterialVM[],
   filters?: MaterialFilters,
@@ -1090,6 +1141,11 @@ export function applyClientListingFilters(
     }
     return true;
   });
+
+  if (filters.sort === "featured") {
+    const randomized = interleaveRandomizedMaterials(filtered, filters.shuffleSeed ?? 1);
+    return { items: randomized, nextCursor: null, total: randomized.length };
+  }
 
   const sorted = [...filtered];
   if (filters.sort === "price_asc") {

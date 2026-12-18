@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ErrorState, LoadingState } from "@/components/shared/ui-states";
 import { materialCategories } from "@/lib/materials";
 import { buildAuthHref } from "@/lib/utils/auth-redirect";
@@ -64,7 +64,10 @@ function BuyerMarketplaceContent({
   const [maxPrice, setMaxPrice] = useState("");
   const [minStock, setMinStock] = useState("");
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod | "all">("all");
-  const [sort, setSort] = useState<"newest" | "price_asc" | "price_desc" | "expiry_asc">("newest");
+  const [sort, setSort] = useState<
+    "featured" | "newest" | "price_asc" | "price_desc" | "expiry_asc"
+  >("featured");
+  const shuffleSeedRef = useRef<number>(0);
 
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -76,6 +79,9 @@ function BuyerMarketplaceContent({
       else setLoading(true);
       setError(null);
       try {
+        if (!shuffleSeedRef.current) {
+          shuffleSeedRef.current = Math.floor(Math.random() * 2_147_483_647) + 1;
+        }
         const filters = {
           search,
           category,
@@ -85,6 +91,7 @@ function BuyerMarketplaceContent({
           minStock: minStock.trim() ? Number(minStock) : undefined,
           deliveryMethod,
           sort,
+          shuffleSeed: shuffleSeedRef.current,
           limit: 12,
           cursor: appendCursor ?? null,
         };
@@ -147,7 +154,7 @@ function BuyerMarketplaceContent({
     setMaxPrice("");
     setMinStock("");
     setDeliveryMethod("all");
-    setSort("newest");
+    setSort("featured");
   }
 
   const catalogReturnPath =
@@ -162,7 +169,7 @@ function BuyerMarketplaceContent({
     (maxPrice.trim() ? 1 : 0) +
     (minStock.trim() ? 1 : 0) +
     (deliveryMethod !== "all" ? 1 : 0) +
-    (sort !== "newest" ? 1 : 0);
+    (sort !== "featured" ? 1 : 0);
 
   async function toggleFavorite(id: string) {
     if (!sessionUser) {
@@ -483,6 +490,7 @@ function BuyerMarketplaceContent({
                   onChange={(e) => setSort(e.target.value as typeof sort)}
                   className={filterInputClass}
                 >
+                  <option value="featured">Acak &amp; Beragam (Default)</option>
                   <option value="newest">Terbaru</option>
                   <option value="price_asc">Harga terendah</option>
                   <option value="price_desc">Harga tertinggi</option>
