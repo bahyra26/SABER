@@ -76,7 +76,11 @@ export type MaterialDraftInput = {
   unit: string;
   pricePerUnit: number;
   minimumOrder: number;
+  province?: string;
   city: string;
+  district?: string;
+  lat?: number;
+  lng?: number;
   pickupAddress: string;
   availableHours: string;
   generatedAt: number | null;
@@ -102,7 +106,11 @@ export type SellerOnboardingInput = {
   picName: string;
   businessType: string;
   phone: string;
+  province?: string;
   city: string;
+  district?: string;
+  lat?: number;
+  lng?: number;
   address: string;
   pickupLocation: string;
   operationalHours?: string;
@@ -128,7 +136,11 @@ export type BuyerOnboardingInput = {
   avatarUrl?: string;
   buyerType: BuyerType;
   businessName?: string;
+  province?: string;
   city: string;
+  district?: string;
+  lat?: number;
+  lng?: number;
   address: string;
   materialInterests: MaterialCategory[];
 };
@@ -140,7 +152,11 @@ export type SellerProfilePatch = {
   businessName: string;
   businessType?: string;
   picName: string;
+  province?: string;
   city: string;
+  district?: string;
+  lat?: number;
+  lng?: number;
   address: string;
   pickupLocation?: string;
   operationalHours: string;
@@ -175,6 +191,9 @@ export type CreateOrderInput = {
   deliveryMethod: DeliveryMethod;
   buyerCity?: string;
   buyerProvince?: string;
+  buyerDistrict?: string;
+  buyerLat?: number;
+  buyerLng?: number;
   deliveryAddress?: string;
   pickupSchedule?: string;
   estimatedDistanceKm?: number | null;
@@ -272,6 +291,7 @@ export interface AppApi {
       buyerCity?: string,
       estimatedDistanceKm?: number | null,
       buyerProvince?: string,
+      buyerCoords?: { district?: string; lat?: number; lng?: number },
     ): Promise<DeliveryOptionVM[]>;
     listPaymentMethods(): Promise<PaymentMethodVM[]>;
   };

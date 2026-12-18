@@ -4,6 +4,7 @@ import {
 } from "../../src/lib/ai";
 import type { MaterialCategory as LegacyCategory } from "../../src/lib/materials";
 import { assessClassification, type ClassificationEvidence } from "../../src/lib/ai/classification-policy";
+import { resolveShippingDistanceKm, type DistanceSource } from "./geo";
 
 export const SABER_POLICY_VERSION = "saber-policy-v1";
 export const HOUR_MS = 3_600_000;
@@ -235,7 +236,13 @@ export interface ShippingOptionPreview {
   available: boolean;
   feeIdr: number;
   estimatedEta: string;
+  distanceKm: number;
+  distanceSource: DistanceSource;
   reason?: string;
+}
+
+function roundToThousandIdr(amount: number): number {
+  return Math.max(0, Math.round(amount / 1_000) * 1_000);
 }
 
 export function computeDeliveryOptions(input: {
@@ -243,8 +250,14 @@ export function computeDeliveryOptions(input: {
   allowedMethods: readonly DeliveryMethod[];
   sellerCity: string;
   sellerProvince: string;
+  sellerDistrict?: string;
+  sellerLat?: number;
+  sellerLng?: number;
   buyerCity?: string;
   buyerProvince?: string;
+  buyerDistrict?: string;
+  buyerLat?: number;
+  buyerLng?: number;
   qty: number;
   unit: string;
   localShippingFeeIdr?: number;
@@ -257,12 +270,37 @@ export function computeDeliveryOptions(input: {
     : true;
   const sameProv = isSameProvince(input.sellerProvince, input.buyerProvince);
 
-  const weightKg = toKilograms(input.qty, input.unit) ?? Math.max(1, input.qty);
-  const weightMultiplier = Math.max(1, Math.ceil(weightKg / 5));
+  const { distanceKm, source: distanceSource } = resolveShippingDistanceKm({
+    sellerLat: input.sellerLat,
+    sellerLng: input.sellerLng,
+    buyerLat: input.buyerLat,
+    buyerLng: input.buyerLng,
+    sellerDistrict: input.sellerDistrict,
+    sellerCity: input.sellerCity,
+    sellerProvince: input.sellerProvince,
+    buyerDistrict: input.buyerDistrict,
+    buyerCity: input.buyerCity,
+    buyerProvince: input.buyerProvince,
+    sameCity,
+    sameProvince: sameProv,
+    manualDistanceKm: input.estimatedDistanceKm,
+  });
 
-  const localBase = input.localShippingFeeIdr ?? 12_000;
-  const intercityBase =
-    input.intercityShippingFeeIdr ?? (sameProv ? 20_000 : 35_000);
+  const weightKg = toKilograms(input.qty, input.unit) ?? Math.max(1, input.qty);
+  const weightBracket = Math.max(1, Math.ceil(weightKg / 5));
+
+  // Distance-based shipping: base fare + (distanceKm * perKmRate) * weightFactor
+  const localBase = input.localShippingFeeIdr ?? 10_000;
+  const localWeightFactor = 1 + (weightBracket - 1) * 0.25;
+  const localFeeIdr = roundToThousandIdr(
+    localBase + Math.max(1, distanceKm) * 2_000 * localWeightFactor,
+  );
+
+  const intercityBase = input.intercityShippingFeeIdr ?? 15_000;
+  const intercityWeightFactor = 1 + (weightBracket - 1) * 0.35;
+  const intercityFeeIdr = roundToThousandIdr(
+    intercityBase + Math.max(5, distanceKm) * 80 * intercityWeightFactor,
+  );
 
   const options: ShippingOptionPreview[] = [];
 
@@ -273,32 +311,33 @@ export function computeDeliveryOptions(input: {
       available: true,
       feeIdr: 0,
       estimatedEta: "Sesuai jam operasional penjual",
+      distanceKm,
+      distanceSource,
       reason:
         !sameCity && input.buyerCity
-          ? `Lokasi ambil berada di ${input.sellerCity} (berbeda dari kota Anda).`
+          ? `Lokasi ambil berada di ${input.sellerCity} (±${distanceKm} km dari lokasi Anda).`
           : undefined,
     });
   }
 
   if (input.allowedMethods.includes("kurir_lokal")) {
     const exceedsPerishableRadius =
-      rule.sameCityOnlyDelivery &&
-      typeof input.estimatedDistanceKm === "number" &&
-      Number.isFinite(input.estimatedDistanceKm) &&
-      input.estimatedDistanceKm > 15;
+      rule.sameCityOnlyDelivery && distanceKm > 15;
     const canLocal = (!input.buyerCity || sameCity) && !exceedsPerishableRadius;
     options.push({
       method: "kurir_lokal",
       label: rule.sameCityOnlyDelivery
-        ? "Kurir Lokal Same-Day (Mode Demo)"
-        : "Kurir Lokal Satu Kota (Mode Demo)",
+        ? `Kurir Lokal Same-Day (±${distanceKm} km)`
+        : `Kurir Lokal Satu Kota (±${distanceKm} km)`,
       available: canLocal,
-      feeIdr: localBase + (weightMultiplier - 1) * 4_000,
+      feeIdr: localFeeIdr,
       estimatedEta: rule.sameCityOnlyDelivery ? "2–6 jam (hari yang sama)" : "Hari yang sama / H+1",
+      distanceKm,
+      distanceSource,
       reason: canLocal
         ? undefined
         : exceedsPerishableRadius
-          ? "Jarak melebihi batas 15 km untuk bahan organik cepat rusak. Gunakan Ambil Langsung (Pickup)."
+          ? `Jarak (±${distanceKm} km) melebihi batas 15 km untuk bahan organik cepat rusak. Gunakan Ambil Langsung (Pickup).`
           : `Kurir lokal hanya tersedia untuk pembeli di kota ${input.sellerCity}.`,
     });
   }
@@ -307,12 +346,20 @@ export function computeDeliveryOptions(input: {
     !rule.sameCityOnlyDelivery &&
     input.allowedMethods.includes("ekspedisi_antarkota")
   ) {
+    const intercityEta =
+      distanceKm <= 150
+        ? "1–2 hari kerja (estimasi)"
+        : distanceKm <= 600
+          ? "2–3 hari kerja (estimasi)"
+          : "3–5 hari kerja (estimasi)";
     options.push({
       method: "ekspedisi_antarkota",
-      label: "Ekspedisi Antarkota Seluruh Indonesia (Mode Demo)",
+      label: `Ekspedisi Antarkota (±${distanceKm} km)`,
       available: true,
-      feeIdr: intercityBase + (weightMultiplier - 1) * 8_000,
-      estimatedEta: sameProv ? "1–2 hari kerja (estimasi)" : "2–5 hari kerja (estimasi)",
+      feeIdr: intercityFeeIdr,
+      estimatedEta: intercityEta,
+      distanceKm,
+      distanceSource,
     });
   } else if (rule.sameCityOnlyDelivery) {
     options.push({
@@ -321,6 +368,8 @@ export function computeDeliveryOptions(input: {
       available: false,
       feeIdr: 0,
       estimatedEta: "-",
+      distanceKm,
+      distanceSource,
       reason:
         "Bahan organik cepat rusak tidak mendukung pengiriman antarkota demi menjaga kesegaran dan keamanan.",
     });
@@ -537,6 +586,23 @@ export function toKilograms(quantity: number, unit: string): number | null {
   if (u === "kwintal" || u === "kuintal") return quantity * 100;
   // Non-weight units (pcs, lembar, meter, ikat, karung) are NOT imputed into kg
   return null;
+}
+
+/**
+ * Conservative kg CO2e avoided per 1 kg of material diverted from landfill / virgin replacement
+ * (aligned with IPCC / EPA WARM waste-diversion reference baselines).
+ */
+export const CO2_EMISSION_FACTORS_KG_PER_KG: Record<SaberCategory, number> = {
+  organik: 0.9,
+  kain: 3.6,
+  kayu: 1.6,
+  kardus: 1.2,
+  plastik: 2.0,
+};
+
+export function estimateCo2SavedKg(category: SaberCategory, kg: number): number {
+  if (!Number.isFinite(kg) || kg <= 0) return 0;
+  return Number((kg * CO2_EMISSION_FACTORS_KG_PER_KG[category]).toFixed(2));
 }
 
 export function mapLegacyCategoryToSaber(

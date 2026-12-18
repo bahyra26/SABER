@@ -36,12 +36,30 @@ export type PolicyOverlayResult = {
   rulesetDiffNotes: string[];
 };
 
+export type ImpactCategoryBreakdown = {
+  category: MaterialCategory;
+  label: string;
+  kgDiverted: number;
+  estimatedCo2SavedKg: number;
+  completedOrders: number;
+  estimatedRevenueIdr: number;
+  activeListings: number;
+};
+
 export type ImpactSummary = {
   completedOrderCount: number;
   transferredKnownWeightKg: number | null;
+  estimatedCo2SavedKg?: number | null;
   ordersWithKnownWeight: number;
   itemsWithUnknownWeight: number;
   estimatedSellerRevenueIdr: number | null;
+  activeSellersCount?: number;
+  activeListingsCount?: number;
+  activeCitiesCount?: number;
+  totalAvailableStockKg?: number;
+  byCategory?: ImpactCategoryBreakdown[];
+  topCities?: { city: string; province: string; orders: number }[];
+  methodologyNote?: string;
   mode: "simulated" | "real";
   period: ImpactPeriod;
   periodStart: number | null;
@@ -98,7 +116,11 @@ export type UserVM = {
   businessName?: string;
   businessType?: string;
   picName?: string;
+  province?: string;
   city?: string;
+  district?: string;
+  lat?: number;
+  lng?: number;
   address?: string;
   pickupLocation?: string;
   operationalHours?: string;
@@ -294,6 +316,8 @@ export type DeliveryOptionVM = {
   fee: number;
   reason?: string;
   scheduleHint: string;
+  distanceKm?: number | null;
+  distanceSource?: "coordinates" | "city_lookup" | "manual" | "fallback";
 };
 
 export type PaymentMethodVM = {

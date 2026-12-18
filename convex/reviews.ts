@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { cleanRequiredText, requireAuth } from "./lib/security";
+import { cleanRequiredText, enforceRateLimit, requireAuth } from "./lib/security";
 
 export const listByListing = query({
   args: {
@@ -93,6 +93,14 @@ export const createReview = mutation({
   },
   handler: async (ctx, args) => {
     const { user } = await requireAuth(ctx, args.sessionToken);
+    if (user.role !== "admin") {
+      await enforceRateLimit(ctx, {
+        key: `reviews:create:user:${user._id}`,
+        windowMs: 60 * 60 * 1000,
+        maxAttempts: 10,
+        message: "Terlalu banyak ulasan dalam satu jam. Coba lagi nanti.",
+      });
+    }
     const order = await ctx.db.get("orders", args.orderId);
     if (!order || order.buyerId !== user._id) {
       throw new ConvexError("Pesanan tidak ditemukan atau bukan milik Anda.");

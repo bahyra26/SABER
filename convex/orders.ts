@@ -22,11 +22,13 @@ import {
 import {
   cleanOptionalText,
   cleanRequiredText,
+  enforceRateLimit,
   isDemoPaymentEnabled,
   requireAuth,
   requireRole,
   requireVerifiedSeller,
 } from "./lib/security";
+import { validateOptionalCoordinates } from "./lib/geo";
 
 async function buildUniqueOrderCode(ctx: MutationCtx, now: number): Promise<string> {
   // Format date in WIB (UTC+7) so orders placed after midnight WIB use the Indonesian date
@@ -161,6 +163,9 @@ export const previewCheckout = query({
     qty: v.number(),
     buyerCity: v.optional(v.string()),
     buyerProvince: v.optional(v.string()),
+    buyerDistrict: v.optional(v.string()),
+    buyerLat: v.optional(v.number()),
+    buyerLng: v.optional(v.number()),
     selectedMethod: v.optional(deliveryMethod),
     estimatedDistanceKm: v.optional(v.number()),
   },
@@ -173,7 +178,13 @@ export const previewCheckout = query({
     if (!isListingPubliclyActive(listing, now)) {
       throw new ConvexError("Bahan sudah tidak tersedia atau masa tayangnya habis.");
     }
-    const seller = await ctx.db.get("users", listing.sellerId);
+    const [seller, sellerProfile] = await Promise.all([
+      ctx.db.get("users", listing.sellerId),
+      ctx.db
+        .query("sellerProfiles")
+        .withIndex("by_user", (q) => q.eq("userId", listing.sellerId))
+        .unique(),
+    ]);
     if (!seller || seller.status !== "active") {
       throw new ConvexError("Toko penjual sedang tidak aktif.");
     }
@@ -186,13 +197,24 @@ export const previewCheckout = query({
       throw new ConvexError(`Jumlah pesanan untuk satuan ${listing.unit} harus bilangan bulat.`);
     }
 
+    const buyerCoords = validateOptionalCoordinates(args.buyerLat, args.buyerLng);
+    const sellerLat = listing.lat ?? sellerProfile?.lat ?? seller.lat;
+    const sellerLng = listing.lng ?? sellerProfile?.lng ?? seller.lng;
+    const sellerDistrict = listing.district ?? sellerProfile?.district ?? seller.district;
+
     const deliveryOptions = computeDeliveryOptions({
       category: listing.category,
       allowedMethods: listing.deliveryMethods,
       sellerCity: listing.city,
       sellerProvince: listing.province,
+      sellerDistrict,
+      sellerLat,
+      sellerLng,
       buyerCity: args.buyerCity,
       buyerProvince: args.buyerProvince,
+      buyerDistrict: args.buyerDistrict,
+      buyerLat: buyerCoords?.lat,
+      buyerLng: buyerCoords?.lng,
       qty: args.qty,
       unit: listing.unit,
       localShippingFeeIdr: listing.localShippingFeeIdr,
@@ -221,6 +243,10 @@ export const previewCheckout = query({
       shippingFee,
       total: subtotal + shippingFee,
       selectedMethod: chosen?.method ?? null,
+      distanceKm: chosen?.distanceKm ?? deliveryOptions[0]?.distanceKm ?? null,
+      distanceSource: chosen?.distanceSource ?? deliveryOptions[0]?.distanceSource ?? "fallback",
+      sellerCity: listing.city,
+      sellerProvince: listing.province,
       deliveryOptions,
       paymentMode: "demo" as const,
       paymentNotice:
@@ -238,6 +264,9 @@ export const createOrder = mutation({
     deliveryMethod: deliveryMethod,
     buyerProvince: v.string(),
     buyerCity: v.string(),
+    buyerDistrict: v.optional(v.string()),
+    buyerLat: v.optional(v.number()),
+    buyerLng: v.optional(v.number()),
     shippingAddress: v.optional(v.string()),
     notes: v.optional(v.string()),
     paymentMethodLabel: v.optional(v.string()),
@@ -268,6 +297,15 @@ export const createOrder = mutation({
       };
     }
 
+    if (user.role !== "admin") {
+      await enforceRateLimit(ctx, {
+        key: `orders:create:user:${user._id}`,
+        windowMs: 15 * 60 * 1000,
+        maxAttempts: 20,
+        message: "Terlalu banyak pesanan dalam waktu singkat. Coba lagi beberapa menit lagi.",
+      });
+    }
+
     const listing = await ctx.db.get("listings", args.listingId);
     if (!listing) {
       throw new ConvexError("Bahan tidak ditemukan.");
@@ -275,7 +313,13 @@ export const createOrder = mutation({
     if (listing.sellerId === user._id) {
       throw new ConvexError("Anda tidak dapat memesan bahan milik sendiri.");
     }
-    const seller = await ctx.db.get("users", listing.sellerId);
+    const [seller, sellerProfile] = await Promise.all([
+      ctx.db.get("users", listing.sellerId),
+      ctx.db
+        .query("sellerProfiles")
+        .withIndex("by_user", (q) => q.eq("userId", listing.sellerId))
+        .unique(),
+    ]);
     if (!seller || seller.status !== "active") {
       throw new ConvexError("Penjual bahan ini sedang tidak aktif.");
     }
@@ -315,7 +359,20 @@ export const createOrder = mutation({
 
     const buyerProvince = cleanRequiredText(args.buyerProvince, "Provinsi pembeli", 80);
     const buyerCity = cleanRequiredText(args.buyerCity, "Kota/Kabupaten pembeli", 80);
-    const estimatedDistanceKm =
+    const buyerDistrict = cleanOptionalText(args.buyerDistrict, 80);
+    const explicitBuyerCoords = validateOptionalCoordinates(args.buyerLat, args.buyerLng);
+    const buyerSameAsProfileCity =
+      user.city &&
+      user.city.trim().toLowerCase() === buyerCity.trim().toLowerCase();
+    const resolvedBuyerLat =
+      explicitBuyerCoords?.lat ?? (buyerSameAsProfileCity ? user.lat : undefined);
+    const resolvedBuyerLng =
+      explicitBuyerCoords?.lng ?? (buyerSameAsProfileCity ? user.lng : undefined);
+    const sellerLat = listing.lat ?? sellerProfile?.lat ?? seller.lat;
+    const sellerLng = listing.lng ?? sellerProfile?.lng ?? seller.lng;
+    const sellerDistrict = listing.district ?? sellerProfile?.district ?? seller.district;
+
+    const manualDistanceKm =
       args.estimatedDistanceKm !== undefined
         ? Number.isFinite(args.estimatedDistanceKm) &&
           args.estimatedDistanceKm >= 0 &&
@@ -331,13 +388,19 @@ export const createOrder = mutation({
       allowedMethods: listing.deliveryMethods,
       sellerCity: listing.city,
       sellerProvince: listing.province,
+      sellerDistrict,
+      sellerLat,
+      sellerLng,
       buyerCity,
       buyerProvince,
+      buyerDistrict: buyerDistrict ?? (buyerSameAsProfileCity ? user.district : undefined),
+      buyerLat: resolvedBuyerLat,
+      buyerLng: resolvedBuyerLng,
       qty: normalizedQty,
       unit: listing.unit,
       localShippingFeeIdr: listing.localShippingFeeIdr,
       intercityShippingFeeIdr: listing.intercityShippingFeeIdr,
-      estimatedDistanceKm,
+      estimatedDistanceKm: manualDistanceKm,
     });
 
     const chosen = options.find((opt) => opt.method === args.deliveryMethod);
@@ -397,7 +460,8 @@ export const createOrder = mutation({
       shippingAddress,
       notes: cleanOptionalText(args.notes, 300),
       paymentMethodLabel: cleanOptionalText(args.paymentMethodLabel, 120),
-      estimatedDistanceKm,
+      estimatedDistanceKm: chosen.distanceKm,
+      distanceSource: chosen.distanceSource,
       paymentMode: "demo",
       status: "dibuat",
       paymentExpiresAt,

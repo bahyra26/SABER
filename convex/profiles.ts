@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { saberCategory } from "./lib/validators";
+import { resolveCityCoordinates, validateOptionalCoordinates } from "./lib/geo";
 import { isListingPubliclyActive } from "./lib/rules";
 import {
   cleanOptionalText,
@@ -17,6 +18,9 @@ export const updateBuyerProfile = mutation({
     name: v.optional(v.string()),
     province: v.optional(v.string()),
     city: v.optional(v.string()),
+    district: v.optional(v.string()),
+    lat: v.optional(v.number()),
+    lng: v.optional(v.number()),
     whatsapp: v.optional(v.string()),
     avatarUrl: v.optional(v.string()),
     buyerType: v.optional(
@@ -35,20 +39,39 @@ export const updateBuyerProfile = mutation({
   handler: async (ctx, args) => {
     const { user } = await requireAuth(ctx, args.sessionToken);
     const now = Date.now();
+    const nextProvince =
+      args.province !== undefined
+        ? cleanRequiredText(args.province, "Provinsi", 80)
+        : user.province;
+    const nextCity =
+      args.city !== undefined
+        ? cleanRequiredText(args.city, "Kota/Kabupaten", 80)
+        : user.city;
+    const nextDistrict =
+      args.district !== undefined
+        ? cleanOptionalText(args.district, 80)
+        : user.district;
+    const explicitCoords = validateOptionalCoordinates(args.lat, args.lng);
+    const locationChanged =
+      args.city !== undefined ||
+      args.province !== undefined ||
+      args.district !== undefined;
+    const resolvedCoords =
+      explicitCoords ??
+      (locationChanged || user.lat === undefined || user.lng === undefined
+        ? resolveCityCoordinates(nextCity, nextProvince, nextDistrict) ?? undefined
+        : { lat: user.lat, lng: user.lng });
 
     await ctx.db.patch("users", user._id, {
       name:
         args.name !== undefined
           ? cleanRequiredText(args.name, "Nama", 100)
           : user.name,
-      province:
-        args.province !== undefined
-          ? cleanRequiredText(args.province, "Provinsi", 80)
-          : user.province,
-      city:
-        args.city !== undefined
-          ? cleanRequiredText(args.city, "Kota/Kabupaten", 80)
-          : user.city,
+      province: nextProvince,
+      city: nextCity,
+      district: nextDistrict,
+      lat: resolvedCoords?.lat,
+      lng: resolvedCoords?.lng,
       whatsapp:
         args.whatsapp !== undefined
           ? cleanRequiredText(args.whatsapp, "WhatsApp", 30)
@@ -94,6 +117,9 @@ export const updateSellerProfile = mutation({
     picName: v.string(),
     province: v.string(),
     city: v.string(),
+    district: v.optional(v.string()),
+    lat: v.optional(v.number()),
+    lng: v.optional(v.number()),
     address: v.optional(v.string()),
     pickupAddress: v.string(),
     operationalHours: v.string(),
@@ -104,6 +130,10 @@ export const updateSellerProfile = mutation({
     const now = Date.now();
     const province = cleanRequiredText(args.province, "Provinsi", 80);
     const city = cleanRequiredText(args.city, "Kota/Kabupaten", 80);
+    const district = cleanOptionalText(args.district, 80);
+    const explicitCoords = validateOptionalCoordinates(args.lat, args.lng);
+    const resolvedCoords =
+      explicitCoords ?? resolveCityCoordinates(city, province, district) ?? undefined;
     const businessName = cleanRequiredText(args.businessName, "Nama usaha", 120);
     const businessType = cleanRequiredText(args.businessType, "Jenis usaha", 80);
     const picName = cleanRequiredText(args.picName, "Nama penanggung jawab", 100);
@@ -122,6 +152,9 @@ export const updateSellerProfile = mutation({
           : user.avatarUrl,
       province,
       city,
+      district: args.district !== undefined ? district : user.district,
+      lat: resolvedCoords?.lat ?? user.lat,
+      lng: resolvedCoords?.lng ?? user.lng,
       address:
         args.address !== undefined
           ? cleanOptionalText(args.address, 300)
@@ -142,6 +175,9 @@ export const updateSellerProfile = mutation({
         picName,
         province,
         city,
+        district: args.district !== undefined ? district : existing.district,
+        lat: resolvedCoords?.lat ?? existing.lat,
+        lng: resolvedCoords?.lng ?? existing.lng,
         pickupAddress,
         operationalHours,
         description,
@@ -155,6 +191,9 @@ export const updateSellerProfile = mutation({
         picName,
         province,
         city,
+        district,
+        lat: resolvedCoords?.lat,
+        lng: resolvedCoords?.lng,
         pickupAddress,
         operationalHours,
         description,

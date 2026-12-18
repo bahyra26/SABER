@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { reportStatus, reportTargetType } from "./lib/validators";
-import { cleanRequiredText, requireAuth, requireRole } from "./lib/security";
+import { cleanRequiredText, enforceRateLimit, requireAuth, requireRole } from "./lib/security";
 
 export const create = mutation({
   args: {
@@ -14,6 +14,14 @@ export const create = mutation({
   },
   handler: async (ctx, args) => {
     const { user } = await requireAuth(ctx, args.sessionToken);
+    if (user.role !== "admin") {
+      await enforceRateLimit(ctx, {
+        key: `reports:create:user:${user._id}`,
+        windowMs: 60 * 60 * 1000,
+        maxAttempts: 10,
+        message: "Terlalu banyak laporan dalam satu jam. Coba lagi nanti.",
+      });
+    }
     const targetId = cleanRequiredText(args.targetId, "Target ID", 120);
     const reason = cleanRequiredText(args.reason, "Alasan laporan", 500);
 

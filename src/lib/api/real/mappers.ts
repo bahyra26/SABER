@@ -63,6 +63,9 @@ export type ConvexUserPublic = {
   status: "active" | "suspended";
   province: string;
   city: string;
+  district?: string;
+  lat?: number;
+  lng?: number;
   whatsapp: string;
   avatarUrl?: string;
   onboarded: boolean;
@@ -84,6 +87,9 @@ export type ConvexSellerProfile = {
   picName: string;
   province: string;
   city: string;
+  district?: string;
+  lat?: number;
+  lng?: number;
   pickupAddress: string;
   operationalHours: string;
   description?: string;
@@ -423,7 +429,11 @@ export function mapConvexUserToVM(
     businessName: sellerProfile?.businessName ?? user.businessName ?? undefined,
     businessType: sellerProfile?.businessType ?? undefined,
     picName: sellerProfile?.picName ?? user.name,
+    province: sellerProfile?.province ?? (user.province || undefined),
     city: sellerProfile?.city ?? (user.city || undefined),
+    district: sellerProfile?.district ?? user.district ?? undefined,
+    lat: sellerProfile?.lat ?? user.lat ?? undefined,
+    lng: sellerProfile?.lng ?? user.lng ?? undefined,
     address: user.address ?? sellerProfile?.pickupAddress ?? undefined,
     pickupLocation: sellerProfile?.pickupAddress ?? undefined,
     operationalHours: sellerProfile?.operationalHours ?? undefined,

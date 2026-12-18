@@ -3,6 +3,7 @@ import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { saberCategory } from "./lib/validators";
+import { resolveCityCoordinates, validateOptionalCoordinates } from "./lib/geo";
 import {
   EMAIL_MAX_ATTEMPTS,
   EMAIL_RESEND_COOLDOWN_MS,
@@ -603,6 +604,9 @@ export const completeOnboarding = mutation({
     name: v.optional(v.string()),
     province: v.string(),
     city: v.string(),
+    district: v.optional(v.string()),
+    lat: v.optional(v.number()),
+    lng: v.optional(v.number()),
     whatsapp: v.string(),
     avatarUrl: v.optional(v.string()),
     address: v.optional(v.string()),
@@ -629,6 +633,10 @@ export const completeOnboarding = mutation({
     const { user } = await requireAuth(ctx, args.sessionToken);
     const province = cleanRequiredText(args.province, "Provinsi", 80);
     const city = cleanRequiredText(args.city, "Kota/Kabupaten", 80);
+    const district = cleanOptionalText(args.district, 80);
+    const explicitCoords = validateOptionalCoordinates(args.lat, args.lng);
+    const resolvedCoords =
+      explicitCoords ?? resolveCityCoordinates(city, province, district) ?? undefined;
     const whatsapp = cleanRequiredText(args.whatsapp, "Nomor WhatsApp", 30);
     const name = args.name
       ? cleanRequiredText(args.name, "Nama", 100)
@@ -668,6 +676,9 @@ export const completeOnboarding = mutation({
           picName,
           province,
           city,
+          district,
+          lat: resolvedCoords?.lat,
+          lng: resolvedCoords?.lng,
           pickupAddress,
           operationalHours,
           description,
@@ -681,6 +692,9 @@ export const completeOnboarding = mutation({
           picName,
           province,
           city,
+          district,
+          lat: resolvedCoords?.lat,
+          lng: resolvedCoords?.lng,
           pickupAddress,
           operationalHours,
           description,
@@ -695,6 +709,9 @@ export const completeOnboarding = mutation({
       name,
       province,
       city,
+      district: args.district !== undefined ? district : user.district,
+      lat: resolvedCoords?.lat ?? user.lat,
+      lng: resolvedCoords?.lng ?? user.lng,
       whatsapp,
       avatarUrl:
         args.avatarUrl !== undefined
@@ -741,6 +758,9 @@ export const activateSeller = mutation({
     whatsapp: v.string(),
     province: v.string(),
     city: v.string(),
+    district: v.optional(v.string()),
+    lat: v.optional(v.number()),
+    lng: v.optional(v.number()),
     address: v.string(),
     pickupAddress: v.string(),
     operationalHours: v.optional(v.string()),
@@ -775,6 +795,10 @@ export const activateSeller = mutation({
     const whatsapp = cleanRequiredText(args.whatsapp, "Nomor WhatsApp", 30);
     const province = cleanRequiredText(args.province, "Provinsi", 80);
     const city = cleanRequiredText(args.city, "Kota/Kabupaten", 80);
+    const district = cleanOptionalText(args.district, 80);
+    const explicitCoords = validateOptionalCoordinates(args.lat, args.lng);
+    const resolvedCoords =
+      explicitCoords ?? resolveCityCoordinates(city, province, district) ?? undefined;
     const address = cleanRequiredText(args.address, "Alamat toko", 300);
     const pickupAddress = cleanRequiredText(args.pickupAddress, "Lokasi pickup", 240);
     const operationalHours =
@@ -800,6 +824,9 @@ export const activateSeller = mutation({
       ...(alreadyApprovedSeller ? {} : { role: "buyer" as const }),
       province,
       city,
+      district: args.district !== undefined ? district : user.district,
+      lat: resolvedCoords?.lat ?? user.lat,
+      lng: resolvedCoords?.lng ?? user.lng,
       whatsapp,
       address,
       avatarUrl:
@@ -817,6 +844,9 @@ export const activateSeller = mutation({
         picName,
         province,
         city,
+        district: args.district !== undefined ? district : existingProfile.district,
+        lat: resolvedCoords?.lat ?? existingProfile.lat,
+        lng: resolvedCoords?.lng ?? existingProfile.lng,
         pickupAddress,
         operationalHours,
         description,
@@ -839,6 +869,9 @@ export const activateSeller = mutation({
         picName,
         province,
         city,
+        district,
+        lat: resolvedCoords?.lat,
+        lng: resolvedCoords?.lng,
         pickupAddress,
         operationalHours,
         description,

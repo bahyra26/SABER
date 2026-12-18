@@ -245,8 +245,11 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             businessType: input.businessType,
             picName: input.picName,
             whatsapp: input.phone,
-            province: inferProvinceFromCity(input.city),
+            province: input.province || inferProvinceFromCity(input.city),
             city: input.city,
+            district: input.district,
+            lat: input.lat,
+            lng: input.lng,
             address: input.address,
             pickupAddress: input.pickupLocation,
             operationalHours: input.operationalHours,
@@ -395,8 +398,11 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             businessName: input.businessName,
             businessType: input.businessType,
             picName: input.picName,
-            province: inferProvinceFromCity(input.city),
+            province: input.province || inferProvinceFromCity(input.city),
             city: input.city,
+            district: input.district,
+            lat: input.lat,
+            lng: input.lng,
             address: input.address,
             pickupAddress: input.pickupLocation,
             operationalHours: input.operationalHours || "Senin-Sabtu, 08.00-17.00 WIB",
@@ -413,8 +419,11 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           "auth.completeOnboarding",
           {
             name: input.name,
-            province: inferProvinceFromCity(input.city),
+            province: input.province || inferProvinceFromCity(input.city),
             city: input.city,
+            district: input.district,
+            lat: input.lat,
+            lng: input.lng,
             whatsapp: input.phone,
             avatarUrl: uploadedAvatarUrl,
             address: input.address,
@@ -436,8 +445,11 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           "profiles.updateBuyerProfile",
           {
             name: patch.name,
-            province: patch.city ? inferProvinceFromCity(patch.city) : undefined,
+            province: patch.province || (patch.city ? inferProvinceFromCity(patch.city) : undefined),
             city: patch.city,
+            district: patch.district,
+            lat: patch.lat,
+            lng: patch.lng,
             whatsapp: patch.phone,
             avatarUrl: uploadedAvatarUrl,
             buyerType: patch.buyerType,
@@ -464,8 +476,11 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             businessName: patch.businessName,
             businessType: patch.businessType || "UMKM",
             picName: patch.picName,
-            province: inferProvinceFromCity(patch.city),
+            province: patch.province || inferProvinceFromCity(patch.city),
             city: patch.city,
+            district: patch.district,
+            lat: patch.lat,
+            lng: patch.lng,
             address: patch.address,
             pickupAddress: patch.pickupLocation || patch.address,
             operationalHours: patch.operationalHours,
@@ -528,12 +543,14 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         const impact: ImpactSummary = {
           completedOrderCount: impactRes.summary.completedOrdersCount,
           transferredKnownWeightKg: impactRes.summary.totalKgDiverted,
+          estimatedCo2SavedKg: impactRes.summary.estimatedCo2SavedKg,
           ordersWithKnownWeight: Math.max(
             0,
             impactRes.summary.completedOrdersCount - impactRes.summary.nonKgOrdersCount,
           ),
           itemsWithUnknownWeight: impactRes.summary.nonKgOrdersCount,
           estimatedSellerRevenueIdr: impactRes.summary.estimatedRevenueIdr,
+          activeListingsCount: impactRes.operational.activeListings,
           mode: impactRes.isSimulation ? "simulated" : "real",
           period,
           periodStart: null,
@@ -588,12 +605,14 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         return {
           completedOrderCount: res.summary.completedOrdersCount,
           transferredKnownWeightKg: res.summary.totalKgDiverted,
+          estimatedCo2SavedKg: res.summary.estimatedCo2SavedKg,
           ordersWithKnownWeight: Math.max(
             0,
             res.summary.completedOrdersCount - res.summary.nonKgOrdersCount,
           ),
           itemsWithUnknownWeight: res.summary.nonKgOrdersCount,
           estimatedSellerRevenueIdr: res.summary.estimatedRevenueIdr,
+          activeListingsCount: res.operational.activeListings,
           mode: res.isSimulation ? "simulated" : "real",
           period,
           periodStart: null,
@@ -608,12 +627,28 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         return {
           completedOrderCount: res.summary.completedOrdersCount,
           transferredKnownWeightKg: res.summary.totalKgDiverted,
+          estimatedCo2SavedKg: res.summary.estimatedCo2SavedKg,
           ordersWithKnownWeight: Math.max(
             0,
             res.summary.completedOrdersCount - res.summary.nonKgOrdersCount,
           ),
           itemsWithUnknownWeight: res.summary.nonKgOrdersCount,
           estimatedSellerRevenueIdr: res.summary.estimatedSellerRevenueIdr,
+          activeSellersCount: res.summary.activeSellersCount,
+          activeListingsCount: res.summary.activeListingsCount,
+          activeCitiesCount: res.summary.activeCitiesCount,
+          totalAvailableStockKg: res.summary.totalAvailableStockKg,
+          byCategory: res.byCategory.map((item) => ({
+            category: convexToFrontendCategory(item.category),
+            label: item.label,
+            kgDiverted: item.kgDiverted,
+            estimatedCo2SavedKg: item.estimatedCo2SavedKg,
+            completedOrders: item.completedOrders,
+            estimatedRevenueIdr: item.estimatedRevenueIdr,
+            activeListings: item.activeListings,
+          })),
+          topCities: res.topCities,
+          methodologyNote: res.methodologyNote,
           mode: res.isSimulation ? "simulated" : "real",
           period,
           periodStart: null,
@@ -697,8 +732,11 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             unit: input.unit,
             minOrder: input.minimumOrder,
             pricePerUnit: Math.round(input.pricePerUnit),
-            province: inferProvinceFromCity(input.city),
+            province: input.province || inferProvinceFromCity(input.city),
             city: input.city,
+            district: input.district,
+            lat: input.lat,
+            lng: input.lng,
             pickupAddress: input.pickupAddress,
             availableHours: input.availableHours || undefined,
             intendedUse: input.intendedUse || undefined,
@@ -735,8 +773,11 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             unit: input.unit,
             minOrder: input.minimumOrder,
             pricePerUnit: Math.round(input.pricePerUnit),
-            province: inferProvinceFromCity(input.city),
+            province: input.province || inferProvinceFromCity(input.city),
             city: input.city,
+            district: input.district,
+            lat: input.lat,
+            lng: input.lng,
             pickupAddress: input.pickupAddress,
             availableHours: input.availableHours || undefined,
             intendedUse: input.intendedUse || undefined,
@@ -960,6 +1001,7 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
         buyerCity?: string,
         estimatedDistanceKm?: number | null,
         buyerProvince?: string,
+        buyerCoords?: { district?: string; lat?: number; lng?: number },
       ): Promise<DeliveryOptionVM[]> {
         const { user, rawProvince } = await requireCurrentUser();
         const drafts = readCheckoutDrafts(user.id);
@@ -972,6 +1014,15 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           (resolvedCity ? inferProvinceFromCity(resolvedCity) : "") ||
           rawProvince
         ).trim();
+        const matchesUserCity =
+          Boolean(user.city) &&
+          resolvedCity.toLowerCase() === (user.city ?? "").trim().toLowerCase();
+        const resolvedDistrict =
+          buyerCoords?.district?.trim() || (matchesUserCity ? user.district : undefined);
+        const resolvedLat =
+          buyerCoords?.lat ?? (matchesUserCity ? user.lat : undefined);
+        const resolvedLng =
+          buyerCoords?.lng ?? (matchesUserCity ? user.lng : undefined);
         const validDistanceKm =
           typeof estimatedDistanceKm === "number" && Number.isFinite(estimatedDistanceKm)
             ? estimatedDistanceKm
@@ -983,6 +1034,10 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
             qty: first.quantity,
             buyerCity: resolvedCity,
             buyerProvince: resolvedProvince,
+            ...(resolvedDistrict ? { buyerDistrict: resolvedDistrict } : {}),
+            ...(typeof resolvedLat === "number" && typeof resolvedLng === "number"
+              ? { buyerLat: resolvedLat, buyerLng: resolvedLng }
+              : {}),
             ...(validDistanceKm !== undefined ? { estimatedDistanceKm: validDistanceKm } : {}),
           },
         );
@@ -993,6 +1048,8 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           fee: opt.feeIdr,
           reason: opt.reason ?? undefined,
           scheduleHint: opt.estimatedEta,
+          distanceKm: opt.distanceKm,
+          distanceSource: opt.distanceSource,
         }));
       },
       async listPaymentMethods(): Promise<PaymentMethodVM[]> {
@@ -1041,6 +1098,10 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
               deliveryMethod: frontendToConvexDeliveryMethod(input.deliveryMethod),
               buyerProvince,
               buyerCity,
+              ...(input.buyerDistrict ? { buyerDistrict: input.buyerDistrict } : {}),
+              ...(typeof input.buyerLat === "number" && typeof input.buyerLng === "number"
+                ? { buyerLat: input.buyerLat, buyerLng: input.buyerLng }
+                : {}),
               shippingAddress: input.deliveryAddress,
               notes: input.pickupSchedule,
               ...(selectedPayment?.label ? { paymentMethodLabel: selectedPayment.label } : {}),
@@ -1464,12 +1525,18 @@ export function createRealApi(options?: RealAdapterOptions): AppApi {
           impact: {
             completedOrderCount: impactRes.summary.completedOrdersCount,
             transferredKnownWeightKg: impactRes.summary.totalKgDiverted,
+            estimatedCo2SavedKg: impactRes.summary.estimatedCo2SavedKg,
             ordersWithKnownWeight: Math.max(
               0,
               impactRes.summary.completedOrdersCount - impactRes.summary.nonKgOrdersCount,
             ),
             itemsWithUnknownWeight: impactRes.summary.nonKgOrdersCount,
             estimatedSellerRevenueIdr: impactRes.summary.estimatedSellerRevenueIdr,
+            activeSellersCount: impactRes.summary.activeSellersCount,
+            activeListingsCount: impactRes.summary.activeListingsCount,
+            activeCitiesCount: impactRes.summary.activeCitiesCount,
+            totalAvailableStockKg: impactRes.summary.totalAvailableStockKg,
+            methodologyNote: impactRes.methodologyNote,
             mode: impactRes.isSimulation ? "simulated" : "real",
             period,
             periodStart: null,

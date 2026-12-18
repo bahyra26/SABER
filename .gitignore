@@ -49,3 +49,8 @@ next-env.d.ts
 # local analysis output
 /graphify-out/
 
+# local catalog import scripts & raw dumps (do not commit)
+convex/catalogImport.ts
+import-barangfix.mjs
+docs/databarangjson/
+

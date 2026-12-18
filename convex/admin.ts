@@ -1031,3 +1031,74 @@ export const rejectSellerApplication = mutation({
     };
   },
 });
+
+export const refreshOrganicListingsTtl = mutation({
+  args: {
+    sessionToken: v.string(),
+    ttlHours: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const { user: admin } = await requireRole(ctx, args.sessionToken, ["admin"]);
+    const now = Date.now();
+    const ttlHours =
+      args.ttlHours !== undefined &&
+      CATEGORY_RULES.organik.ttlHourOptions.includes(args.ttlHours)
+        ? args.ttlHours
+        : CATEGORY_RULES.organik.defaultTtlHours;
+    const ttlMs = ttlHours * HOUR_MS;
+
+    const [activeOrganic, expiredOrganic] = await Promise.all([
+      ctx.db
+        .query("listings")
+        .withIndex("by_category_status", (q) =>
+          q.eq("category", "organik").eq("status", "terbit"),
+        )
+        .take(500),
+      ctx.db
+        .query("listings")
+        .withIndex("by_category_status", (q) =>
+          q.eq("category", "organik").eq("status", "kedaluwarsa"),
+        )
+        .take(500),
+    ]);
+
+    let refreshedCount = 0;
+    let revivedCount = 0;
+    for (const listing of [...activeOrganic, ...expiredOrganic]) {
+      if (listing.safetyDecision === "diblokir" || listing.stock <= 0) {
+        continue;
+      }
+      const wasExpired = listing.status === "kedaluwarsa";
+      await ctx.db.patch("listings", listing._id, {
+        status: "terbit",
+        ttlHours,
+        generatedAt: now,
+        expiresAt: now + ttlMs,
+        publishedAt: listing.publishedAt ?? now,
+        updatedAt: now,
+      });
+      await ctx.scheduler.runAfter(ttlMs, internal.maintenance.expireSingleListing, {
+        listingId: listing._id,
+      });
+      refreshedCount += 1;
+      if (wasExpired) revivedCount += 1;
+    }
+
+    await ctx.db.insert("adminLogs", {
+      adminId: admin._id,
+      targetType: "listing",
+      targetId: "organik:batch-refresh",
+      decision: "setujui",
+      reason: `Refresh TTL ${ttlHours} jam untuk ${refreshedCount} listing organik (${revivedCount} diaktifkan kembali).`,
+      createdAt: now,
+    });
+
+    return {
+      refreshedCount,
+      revivedCount,
+      ttlHours,
+      refreshedAt: now,
+      nextExpiresAt: now + ttlMs,
+    };
+  },
+});

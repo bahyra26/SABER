@@ -21,6 +21,10 @@ function jsonResponse(body: unknown, status = 200) {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
       ...getCorsHeaders(),
     },
   });
@@ -374,6 +378,26 @@ http.route({
 });
 
 http.route({
+  path: "/api/listings/sitemap",
+  method: "GET",
+  handler: httpAction(async (ctx, req) => {
+    try {
+      const url = new URL(req.url);
+      const limit = url.searchParams.get("limit")
+        ? Number(url.searchParams.get("limit"))
+        : undefined;
+      return ok(
+        await ctx.runQuery(api.listings.listPublicForSitemap, {
+          limit: Number.isFinite(limit) ? limit : undefined,
+        }),
+      );
+    } catch (e) {
+      return handleError(e);
+    }
+  }),
+});
+
+http.route({
   path: "/api/listings/detail",
   method: "GET",
   handler: httpAction(async (ctx, req) => {
@@ -381,10 +405,17 @@ http.route({
       const url = new URL(req.url);
       const id = url.searchParams.get("id");
       if (!id) return fail("Query parameter 'id' wajib diisi.", 400);
+      const latParam = url.searchParams.get("buyerLat");
+      const lngParam = url.searchParams.get("buyerLng");
+      const buyerLat = latParam !== null ? Number(latParam) : undefined;
+      const buyerLng = lngParam !== null ? Number(lngParam) : undefined;
       const data = await ctx.runQuery(api.listings.getPublicDetail, {
         listingId: id as Id<"listings">,
         buyerCity: url.searchParams.get("buyerCity") ?? undefined,
         buyerProvince: url.searchParams.get("buyerProvince") ?? undefined,
+        buyerDistrict: url.searchParams.get("buyerDistrict") ?? undefined,
+        buyerLat: Number.isFinite(buyerLat) ? buyerLat : undefined,
+        buyerLng: Number.isFinite(buyerLng) ? buyerLng : undefined,
       });
       if (!data) return fail("Bahan tidak ditemukan atau belum terbit.", 404);
       return ok(data);

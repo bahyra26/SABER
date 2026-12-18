@@ -32,6 +32,7 @@ import {
   validateSafePhotoUrl,
   validateStoredPhotoIds,
 } from "./lib/security";
+import { resolveCityCoordinates, validateOptionalCoordinates } from "./lib/geo";
 
 async function resolvePhotosWithMeta(
   ctx: QueryCtx | MutationCtx,
@@ -194,6 +195,9 @@ const listingInputArgs = {
   pricePerUnit: v.number(),
   province: v.string(),
   city: v.string(),
+  district: v.optional(v.string()),
+  lat: v.optional(v.number()),
+  lng: v.optional(v.number()),
   pickupAddress: v.string(),
   availableHours: v.optional(v.string()),
   intendedUse: v.optional(v.string()),
@@ -293,6 +297,10 @@ export const saveDraft = mutation({
     const jenisBahan = cleanRequiredText(args.jenisBahan, "Jenis bahan", 80);
     const province = cleanRequiredText(args.province, "Provinsi", 80);
     const city = cleanRequiredText(args.city, "Kota/Kabupaten", 80);
+    const district = cleanOptionalText(args.district, 80);
+    const explicitCoords = validateOptionalCoordinates(args.lat, args.lng);
+    const resolvedCoords =
+      explicitCoords ?? resolveCityCoordinates(city, province, district) ?? undefined;
     const pickupAddress = cleanRequiredText(args.pickupAddress, "Alamat pickup", 240);
     const availableHours = cleanOptionalText(args.availableHours, 160);
     const intendedUse = cleanOptionalText(args.intendedUse, 300);
@@ -332,6 +340,9 @@ export const saveDraft = mutation({
       pricePerUnit: args.pricePerUnit,
       province,
       city,
+      district,
+      lat: resolvedCoords?.lat,
+      lng: resolvedCoords?.lng,
       pickupAddress,
       availableHours,
       intendedUse,
@@ -460,6 +471,13 @@ export const createAndSubmit = mutation({
       clientOnnxAnalysis: args.clientOnnxAnalysis,
     });
 
+    const province = cleanRequiredText(args.province, "Provinsi", 80);
+    const city = cleanRequiredText(args.city, "Kota/Kabupaten", 80);
+    const district = cleanOptionalText(args.district, 80);
+    const explicitCoords = validateOptionalCoordinates(args.lat, args.lng);
+    const resolvedCoords =
+      explicitCoords ?? resolveCityCoordinates(city, province, district) ?? undefined;
+
     const listingId = await ctx.db.insert("listings", {
       sellerId: user._id,
       requestId,
@@ -476,8 +494,11 @@ export const createAndSubmit = mutation({
       unit,
       minOrder,
       pricePerUnit: args.pricePerUnit,
-      province: cleanRequiredText(args.province, "Provinsi", 80),
-      city: cleanRequiredText(args.city, "Kota/Kabupaten", 80),
+      province,
+      city,
+      district,
+      lat: resolvedCoords?.lat,
+      lng: resolvedCoords?.lng,
       pickupAddress: cleanRequiredText(args.pickupAddress, "Alamat pickup", 240),
       availableHours: cleanOptionalText(args.availableHours, 160),
       intendedUse: cleanOptionalText(args.intendedUse, 300),
@@ -1086,6 +1107,9 @@ export const getPublicDetail = query({
     listingId: v.id("listings"),
     buyerCity: v.optional(v.string()),
     buyerProvince: v.optional(v.string()),
+    buyerDistrict: v.optional(v.string()),
+    buyerLat: v.optional(v.number()),
+    buyerLng: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const listing = await ctx.db.get("listings", args.listingId);
@@ -1137,13 +1161,20 @@ export const getPublicDetail = query({
       listing.safetyDecision !== "diblokir" &&
       listing.stock > 0;
 
+    const buyerCoords = validateOptionalCoordinates(args.buyerLat, args.buyerLng);
     const deliveryOptions = computeDeliveryOptions({
       category: listing.category,
       allowedMethods: listing.deliveryMethods,
       sellerCity: listing.city,
       sellerProvince: listing.province,
+      sellerDistrict: listing.district,
+      sellerLat: listing.lat,
+      sellerLng: listing.lng,
       buyerCity: args.buyerCity,
       buyerProvince: args.buyerProvince,
+      buyerDistrict: args.buyerDistrict,
+      buyerLat: buyerCoords?.lat,
+      buyerLng: buyerCoords?.lng,
       qty: listing.minOrder,
       unit: listing.unit,
       localShippingFeeIdr: listing.localShippingFeeIdr,
@@ -1180,5 +1211,35 @@ export const getPublicDetail = query({
       contactNotice:
         "Alamat lengkap pengambilan dan nomor WhatsApp penjual akan terbuka otomatis setelah pembayaran (mode demo) dikonfirmasi.",
     };
+  },
+});
+
+export const listPublicForSitemap = query({
+  args: {
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const limit = Math.min(1000, Math.max(1, args.limit ?? 500));
+    const rows = await ctx.db
+      .query("listings")
+      .withIndex("by_status", (q) => q.eq("status", "terbit"))
+      .order("desc")
+      .take(limit);
+
+    const sellerMetaMap = await getSellerPublicMetaMap(
+      ctx,
+      rows.map((r) => r.sellerId),
+    );
+
+    return rows
+      .filter(
+        (row) => isListingPubliclyActive(row, now) && sellerMetaMap.get(row.sellerId)?.active,
+      )
+      .map((row) => ({
+        _id: row._id,
+        updatedAt: row.updatedAt,
+        publishedAt: row.publishedAt ?? row.createdAt,
+      }));
   },
 });

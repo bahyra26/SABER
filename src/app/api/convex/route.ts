@@ -61,7 +61,12 @@ const ALLOWED_FUNCTIONS: Record<string, RouteEntry> = {
     session: "none",
     authRateLimit: { windowMs: 15 * 60_000, maxPerWindow: 15 },
   },
-  "auth.changePassword": { kind: "mutation", ref: api.auth.changePassword, session: "required" },
+  "auth.changePassword": {
+    kind: "mutation",
+    ref: api.auth.changePassword,
+    session: "required",
+    authRateLimit: { windowMs: 15 * 60_000, maxPerWindow: 10 },
+  },
   "auth.getVerificationStatus": { kind: "query", ref: api.auth.getVerificationStatus, session: "required" },
   "auth.verifyEmailByCode": {
     kind: "mutation",
@@ -69,7 +74,12 @@ const ALLOWED_FUNCTIONS: Record<string, RouteEntry> = {
     session: "optional",
     authRateLimit: { windowMs: 15 * 60_000, maxPerWindow: 15 },
   },
-  "auth.verifyEmailByToken": { kind: "mutation", ref: api.auth.verifyEmailByToken, session: "none" },
+  "auth.verifyEmailByToken": {
+    kind: "mutation",
+    ref: api.auth.verifyEmailByToken,
+    session: "none",
+    authRateLimit: { windowMs: 15 * 60_000, maxPerWindow: 20 },
+  },
   "auth.resendVerification": {
     kind: "mutation",
     ref: api.auth.resendVerification,
@@ -83,17 +93,28 @@ const ALLOWED_FUNCTIONS: Record<string, RouteEntry> = {
   "profiles.getPublicSeller": { kind: "query", ref: api.profiles.getPublicSeller, session: "none" },
 
   // Files
-  "files.generateUploadUrl": { kind: "mutation", ref: api.files.generateUploadUrl, session: "required" },
+  "files.generateUploadUrl": {
+    kind: "mutation",
+    ref: api.files.generateUploadUrl,
+    session: "required",
+    authRateLimit: { windowMs: 15 * 60_000, maxPerWindow: 40 },
+  },
   "files.confirmUpload": { kind: "mutation", ref: api.files.confirmUpload, session: "required" },
 
   // Listings
   "listings.listPublic": { kind: "query", ref: api.listings.listPublic, session: "none" },
+  "listings.listPublicForSitemap": { kind: "query", ref: api.listings.listPublicForSitemap, session: "none" },
   "listings.listExpiredPublic": { kind: "query", ref: api.listings.listExpiredPublic, session: "none" },
   "listings.getPublicDetail": { kind: "query", ref: api.listings.getPublicDetail, session: "none" },
   "listings.listMine": { kind: "query", ref: api.listings.listMine, session: "required" },
   "listings.getMine": { kind: "query", ref: api.listings.getMine, session: "required" },
   "listings.saveDraft": { kind: "mutation", ref: api.listings.saveDraft, session: "required" },
-  "listings.createAndSubmit": { kind: "mutation", ref: api.listings.createAndSubmit, session: "required" },
+  "listings.createAndSubmit": {
+    kind: "mutation",
+    ref: api.listings.createAndSubmit,
+    session: "required",
+    authRateLimit: { windowMs: 15 * 60_000, maxPerWindow: 20 },
+  },
   "listings.submitDraft": { kind: "mutation", ref: api.listings.submitDraft, session: "required" },
   "listings.updateMine": { kind: "mutation", ref: api.listings.updateMine, session: "required" },
   "listings.withdraw": { kind: "mutation", ref: api.listings.withdraw, session: "required" },
@@ -101,7 +122,12 @@ const ALLOWED_FUNCTIONS: Record<string, RouteEntry> = {
 
   // Orders
   "orders.previewCheckout": { kind: "query", ref: api.orders.previewCheckout, session: "none" },
-  "orders.createOrder": { kind: "mutation", ref: api.orders.createOrder, session: "required" },
+  "orders.createOrder": {
+    kind: "mutation",
+    ref: api.orders.createOrder,
+    session: "required",
+    authRateLimit: { windowMs: 15 * 60_000, maxPerWindow: 30 },
+  },
   "orders.simulatePay": { kind: "mutation", ref: api.orders.simulatePay, session: "required" },
   "orders.listBuyerOrders": { kind: "query", ref: api.orders.listBuyerOrders, session: "required" },
   "orders.listSellerOrders": { kind: "query", ref: api.orders.listSellerOrders, session: "required" },
@@ -123,16 +149,27 @@ const ALLOWED_FUNCTIONS: Record<string, RouteEntry> = {
   "notifications.listReadKeys": { kind: "query", ref: api.notifications.listReadKeys, session: "required" },
   "notifications.markRead": { kind: "mutation", ref: api.notifications.markRead, session: "required" },
   "notifications.markAllRead": { kind: "mutation", ref: api.notifications.markAllRead, session: "required" },
-  "reports.create": { kind: "mutation", ref: api.reports.create, session: "required" },
+  "reports.create": {
+    kind: "mutation",
+    ref: api.reports.create,
+    session: "required",
+    authRateLimit: { windowMs: 15 * 60_000, maxPerWindow: 15 },
+  },
   "reports.listAll": { kind: "query", ref: api.reports.listAll, session: "required" },
   "reports.resolve": { kind: "mutation", ref: api.reports.resolve, session: "required" },
   "impact.getPlatformImpact": { kind: "query", ref: api.impact.getPlatformImpact, session: "none" },
   "impact.getSellerImpact": { kind: "query", ref: api.impact.getSellerImpact, session: "required" },
+  "health.checkEnvReadiness": { kind: "query", ref: api.health.checkEnvReadiness, session: "required" },
 
   // Reviews
   "reviews.listByListing": { kind: "query", ref: api.reviews.listByListing, session: "none" },
   "reviews.getOrderReview": { kind: "query", ref: api.reviews.getOrderReview, session: "required" },
-  "reviews.createReview": { kind: "mutation", ref: api.reviews.createReview, session: "required" },
+  "reviews.createReview": {
+    kind: "mutation",
+    ref: api.reviews.createReview,
+    session: "required",
+    authRateLimit: { windowMs: 15 * 60_000, maxPerWindow: 20 },
+  },
 
   // Admin
   "admin.getDashboard": { kind: "query", ref: api.admin.getDashboard, session: "required" },
@@ -152,7 +189,10 @@ const ALLOWED_FUNCTIONS: Record<string, RouteEntry> = {
   "admin.listSellerApplications": { kind: "query", ref: api.admin.listSellerApplications, session: "required" },
   "admin.approveSellerApplication": { kind: "mutation", ref: api.admin.approveSellerApplication, session: "required" },
   "admin.rejectSellerApplication": { kind: "mutation", ref: api.admin.rejectSellerApplication, session: "required" },
+  "admin.refreshOrganicListingsTtl": { kind: "mutation", ref: api.admin.refreshOrganicListingsTtl, session: "required" },
 };
+
+const MAX_JSON_BODY_BYTES = 256 * 1024;
 
 function jsonError(message: string, status: number, headers?: HeadersInit) {
   return NextResponse.json(
@@ -171,9 +211,18 @@ export async function POST(request: Request) {
     return jsonError("NEXT_PUBLIC_CONVEX_URL belum dikonfigurasi di server.", 503);
   }
 
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_JSON_BODY_BYTES) {
+    return jsonError("Ukuran payload permintaan terlalu besar.", 413);
+  }
+
   let body: unknown;
   try {
-    body = await request.json();
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, "utf8") > MAX_JSON_BODY_BYTES) {
+      return jsonError("Ukuran payload permintaan terlalu besar.", 413);
+    }
+    body = JSON.parse(rawText);
   } catch {
     return jsonError("Body JSON tidak valid.", 400);
   }

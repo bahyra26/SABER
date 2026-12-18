@@ -2,8 +2,11 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import {
   CATEGORY_RULES,
+  CO2_EMISSION_FACTORS_KG_PER_KG,
   DAY_MS,
+  estimateCo2SavedKg,
   isListingPubliclyActive,
+  normalizeLocationText,
   toKilograms,
   type SaberCategory,
 } from "./lib/rules";
@@ -53,27 +56,38 @@ export const getPlatformImpact = query({
         category: SaberCategory;
         label: string;
         kgDiverted: number;
+        estimatedCo2SavedKg: number;
         completedOrders: number;
         estimatedRevenueIdr: number;
         activeListings: number;
       }
     > = {
-      organik: { category: "organik", label: CATEGORY_RULES.organik.label, kgDiverted: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
-      kain: { category: "kain", label: CATEGORY_RULES.kain.label, kgDiverted: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
-      kayu: { category: "kayu", label: CATEGORY_RULES.kayu.label, kgDiverted: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
-      kardus: { category: "kardus", label: CATEGORY_RULES.kardus.label, kgDiverted: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
-      plastik: { category: "plastik", label: CATEGORY_RULES.plastik.label, kgDiverted: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
+      organik: { category: "organik", label: CATEGORY_RULES.organik.label, kgDiverted: 0, estimatedCo2SavedKg: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
+      kain: { category: "kain", label: CATEGORY_RULES.kain.label, kgDiverted: 0, estimatedCo2SavedKg: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
+      kayu: { category: "kayu", label: CATEGORY_RULES.kayu.label, kgDiverted: 0, estimatedCo2SavedKg: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
+      kardus: { category: "kardus", label: CATEGORY_RULES.kardus.label, kgDiverted: 0, estimatedCo2SavedKg: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
+      plastik: { category: "plastik", label: CATEGORY_RULES.plastik.label, kgDiverted: 0, estimatedCo2SavedKg: 0, completedOrders: 0, estimatedRevenueIdr: 0, activeListings: 0 },
     };
 
     const now = Date.now();
     const activeListings = listings.filter((listing) =>
       isListingPubliclyActive(listing, now),
     );
+    const activeCitySet = new Set<string>();
+    let totalAvailableStockKg = 0;
+
     for (const listing of activeListings) {
       byCategory[listing.category].activeListings += 1;
+      const normCity = normalizeLocationText(listing.city);
+      if (normCity) activeCitySet.add(normCity);
+      const stockKg = toKilograms(listing.stock, listing.unit);
+      if (stockKg !== null) {
+        totalAvailableStockKg += stockKg;
+      }
     }
 
     let totalKgDiverted = 0;
+    let totalCo2SavedKg = 0;
     let nonKgOrdersCount = 0;
     let estimatedSellerRevenueIdr = 0;
     const cityCounts = new Map<string, { city: string; province: string; orders: number }>();
@@ -82,8 +96,11 @@ export const getPlatformImpact = query({
       const kg = toKilograms(order.qty, order.unitSnapshot);
       const bucket = byCategory[order.categorySnapshot];
       if (kg !== null) {
+        const co2 = estimateCo2SavedKg(order.categorySnapshot, kg);
         totalKgDiverted += kg;
+        totalCo2SavedKg += co2;
         bucket.kgDiverted += kg;
+        bucket.estimatedCo2SavedKg += co2;
       } else {
         nonKgOrdersCount += 1;
       }
@@ -104,7 +121,12 @@ export const getPlatformImpact = query({
       }
     }
 
-    const activeSellersCount = users.filter((u) => u.status === "active").length;
+    const activeSellers = users.filter((u) => u.status === "active");
+    for (const seller of activeSellers) {
+      const normCity = normalizeLocationText(seller.city);
+      if (normCity) activeCitySet.add(normCity);
+    }
+    const activeSellersCount = activeSellers.length;
     const isSimulation =
       filteredOrders.some((o) => o.isSimulation) ||
       activeListings.some((l) => l.isSimulation);
@@ -117,16 +139,22 @@ export const getPlatformImpact = query({
         : "Data Operasional SABER",
       summary: {
         totalKgDiverted: Number(totalKgDiverted.toFixed(2)),
+        estimatedCo2SavedKg: Number(totalCo2SavedKg.toFixed(2)),
         completedOrdersCount: filteredOrders.length,
         nonKgOrdersCount,
         activeSellersCount,
+        activeListingsCount: activeListings.length,
+        activeCitiesCount: activeCitySet.size,
+        totalAvailableStockKg: Number(totalAvailableStockKg.toFixed(2)),
         estimatedSellerRevenueIdr,
       },
+      co2FactorsKgPerKg: CO2_EMISSION_FACTORS_KG_PER_KG,
       methodologyNote:
-        "Total kg hanya menghitung pesanan selesai dengan satuan berat (kg/gram/ton/kwintal) tanpa imputasi untuk satuan non-berat (pcs/lembar/ikat). Estimasi pendapatan hanya menghitung nilai material di luar ongkir.",
+        "Total kg hanya menghitung pesanan selesai dengan satuan berat (kg/gram/ton/kwintal) tanpa imputasi untuk satuan non-berat (pcs/lembar/ikat). Estimasi penghematan CO2e dihitung dari berat terselamatkan menggunakan faktor emisi konservatif per kategori (Organik 0,9; Kardus 1,2; Kayu 1,6; Plastik 2,0; Kain 3,6 kg CO2e/kg). Estimasi pendapatan hanya menghitung nilai material di luar ongkir.",
       byCategory: Object.values(byCategory).map((c) => ({
         ...c,
         kgDiverted: Number(c.kgDiverted.toFixed(2)),
+        estimatedCo2SavedKg: Number(c.estimatedCo2SavedKg.toFixed(2)),
       })),
       topCities: Array.from(cityCounts.values())
         .sort((a, b) => b.orders - a.orders)
@@ -164,6 +192,7 @@ export const getSellerImpact = query({
     );
 
     let totalKgDiverted = 0;
+    let totalCo2SavedKg = 0;
     let nonKgOrdersCount = 0;
     let estimatedRevenueIdr = 0;
 
@@ -171,6 +200,7 @@ export const getSellerImpact = query({
       const kg = toKilograms(order.qty, order.unitSnapshot);
       if (kg !== null) {
         totalKgDiverted += kg;
+        totalCo2SavedKg += estimateCo2SavedKg(order.categorySnapshot, kg);
       } else {
         nonKgOrdersCount += 1;
       }
@@ -183,6 +213,7 @@ export const getSellerImpact = query({
       isSimulation: Boolean(user.isDemoAccount) || completedOrders.some((o) => o.isSimulation),
       summary: {
         totalKgDiverted: Number(totalKgDiverted.toFixed(2)),
+        estimatedCo2SavedKg: Number(totalCo2SavedKg.toFixed(2)),
         completedOrdersCount: completedOrders.length,
         nonKgOrdersCount,
         estimatedRevenueIdr,

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
-import { AUTO_COMPLETE_READY_MS, DAY_MS } from "./lib/rules";
+import { AUTO_COMPLETE_READY_MS, CATEGORY_RULES, DAY_MS, HOUR_MS } from "./lib/rules";
 import { restoreStockForOrder } from "./orders";
 
 const BATCH_SIZE = 100;
@@ -257,6 +257,82 @@ export const cleanupE2eTestAccounts = internalMutation({
       deletedOrders,
       deletedSessions,
       deletedVerifications,
+    };
+  },
+});
+
+/**
+ * Refreshes organic listings (TTL 48h) so perishable catalog items are fresh
+ * right before a demo recording or showcase. Never revives safety-blocked or zero-stock items.
+ * Run via CLI: `pnpm exec convex run maintenance:refreshOrganicListingsTtl`
+ */
+export const refreshOrganicListingsTtl = internalMutation({
+  args: {
+    ttlHours: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const defaultTtl = CATEGORY_RULES.organik.defaultTtlHours; // 48 jam
+    const requestedTtl =
+      args.ttlHours !== undefined &&
+      CATEGORY_RULES.organik.ttlHourOptions.includes(args.ttlHours)
+        ? args.ttlHours
+        : defaultTtl;
+
+    const [activeOrganic, expiredOrganic] = await Promise.all([
+      ctx.db
+        .query("listings")
+        .withIndex("by_category_status", (q) =>
+          q.eq("category", "organik").eq("status", "terbit"),
+        )
+        .take(500),
+      ctx.db
+        .query("listings")
+        .withIndex("by_category_status", (q) =>
+          q.eq("category", "organik").eq("status", "kedaluwarsa"),
+        )
+        .take(500),
+    ]);
+
+    const candidates = [...activeOrganic, ...expiredOrganic];
+    let refreshedCount = 0;
+    let revivedCount = 0;
+    let skippedCount = 0;
+
+    for (const listing of candidates) {
+      if (listing.safetyDecision === "diblokir" || listing.stock <= 0) {
+        skippedCount += 1;
+        continue;
+      }
+      const ttlHours = requestedTtl;
+      const ttlMs = ttlHours * HOUR_MS;
+      const expiresAt = now + ttlMs;
+      const wasExpired = listing.status === "kedaluwarsa";
+
+      await ctx.db.patch("listings", listing._id, {
+        status: "terbit",
+        ttlHours,
+        generatedAt: now,
+        expiresAt,
+        publishedAt: listing.publishedAt ?? now,
+        updatedAt: now,
+      });
+
+      await ctx.scheduler.runAfter(ttlMs, internal.maintenance.expireSingleListing, {
+        listingId: listing._id,
+      });
+
+      refreshedCount += 1;
+      if (wasExpired) revivedCount += 1;
+    }
+
+    return {
+      refreshedCount,
+      revivedCount,
+      skippedCount,
+      ttlHours: requestedTtl,
+      refreshedAt: now,
+      nextExpiresAt: now + requestedTtl * HOUR_MS,
     };
   },
 });

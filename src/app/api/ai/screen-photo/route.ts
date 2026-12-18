@@ -255,7 +255,7 @@ export async function POST(request: Request) {
   if (!apiKey) {
     return Response.json(
       { available: false, reason: "GEMINI_API_KEY belum dikonfigurasi di server." },
-      { status: 200 },
+      { status: 200, headers: { "Cache-Control": "no-store" } },
     );
   }
 
@@ -265,7 +265,7 @@ export async function POST(request: Request) {
   } catch {
     return Response.json(
       { available: false, reason: "Body multipart/form-data tidak valid." },
-      { status: 400 },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }
 
@@ -273,19 +273,19 @@ export async function POST(request: Request) {
   if (!(photo instanceof File)) {
     return Response.json(
       { available: false, reason: "Field foto tidak ditemukan." },
-      { status: 400 },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }
   if (!ALLOWED_MIMES.has(photo.type)) {
     return Response.json(
       { available: false, reason: "Format foto harus JPEG, PNG, atau WebP." },
-      { status: 400 },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }
   if (photo.size <= 0 || photo.size > MAX_PHOTO_BYTES) {
     return Response.json(
       { available: false, reason: "Ukuran foto maksimal 5 MiB." },
-      { status: 400 },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }
 
@@ -294,7 +294,7 @@ export async function POST(request: Request) {
   if (!detectedMime) {
     return Response.json(
       { available: false, reason: "Isi berkas foto bukan gambar JPEG, PNG, atau WebP yang valid." },
-      { status: 400 },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }
   const base64Data = bytes.toString("base64");

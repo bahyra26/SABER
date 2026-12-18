@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FunctionArgs } from "convex/server";
-import type { ActionCtx, MutationCtx } from "../convex/_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "../convex/_generated/server";
 import type { api } from "../convex/_generated/api";
 import {
   CATEGORY_RULES,
@@ -10,6 +10,7 @@ import {
   canTransitionListing,
   canTransitionOrder,
   computeDeliveryOptions,
+  estimateCo2SavedKg,
   evaluateListingSafety,
   isListingPubliclyActive,
   isSameCity,
@@ -21,6 +22,11 @@ import {
   shouldRevealSellerContact,
   toKilograms,
 } from "../convex/lib/rules";
+import {
+  haversineDistanceKm,
+  resolveCityCoordinates,
+  validateOptionalCoordinates,
+} from "../convex/lib/geo";
 import {
   constantTimeEqualHex,
   escapeHtml,
@@ -35,7 +41,9 @@ import {
   verifyPassword,
 } from "../convex/lib/security";
 import { analyzeMaterial, generateUpcycling, type AnalyzeMaterialOutput, type GenerateUpcyclingOutput } from "../convex/ai";
-import { saveDraft, createAndSubmit, updateMine } from "../convex/listings";
+import { saveDraft, createAndSubmit, updateMine, listPublicForSitemap } from "../convex/listings";
+import { getPlatformImpact } from "../convex/impact";
+import { checkEnvReadiness } from "../convex/health";
 import { resolveUserAndRateLimit, saveAiResultOnListing } from "../convex/aiInternal";
 import {
   approveMaterial,
@@ -47,7 +55,7 @@ import {
 import { activateSeller, login, loginDemo, requestPasswordReset, verifyEmailByCode } from "../convex/auth";
 import { generateUploadUrl, confirmUpload } from "../convex/files";
 import { getCorsHeaders, handleError, readJsonBody } from "../convex/http";
-import { expireOverdueListings } from "../convex/maintenance";
+import { expireOverdueListings, refreshOrganicListingsTtl } from "../convex/maintenance";
 import { cancelOrder, simulatePay } from "../convex/orders";
 import { updateSellerProfile } from "../convex/profiles";
 import { createReview, listByListing } from "../convex/reviews";
@@ -1900,7 +1908,8 @@ test("Full-stack fixes: reviews lifecycle, organic 15km radius, avatar storage U
         }
         return null;
       },
-      insert: async (_table: string, doc: Record<string, unknown>) => {
+      insert: async (table: string, doc: Record<string, unknown>) => {
+        if (table !== "reviews") return `${table}-1`;
         const id = `rev-${storedReviews.length + 1}`;
         storedReviews.push({ _id: id, ...doc });
         return id;
@@ -2096,4 +2105,314 @@ test("Full-stack fixes: reviews lifecycle, organic 15km radius, avatar storage U
   assert.equal(parsedBlocked.safetyStatus, "blocked");
   assert.deepEqual(parsedBlocked.ideas, []);
   assert.match(parsedBlocked.safetyWarning ?? "", /B3/i);
+});
+
+test("Haversine geo resolver and distance-based shipping scale accurately by city, coordinates, and weight", () => {
+  // Semarang to Jakarta is ~400-415 km straight-line Haversine
+  const smg = resolveCityCoordinates("Kota Semarang", "Jawa Tengah");
+  const jkt = resolveCityCoordinates("Jakarta Pusat", "DKI Jakarta");
+  const solo = resolveCityCoordinates("Surakarta", "Jawa Tengah");
+  assert.ok(smg && jkt && solo);
+
+  const smgToJkt = haversineDistanceKm(smg, jkt);
+  const smgToSolo = haversineDistanceKm(smg, solo);
+  assert.ok(smgToJkt > 380 && smgToJkt < 430, `Expected Semarang-Jakarta ~405km, got ${smgToJkt}`);
+  assert.ok(smgToSolo > 60 && smgToSolo < 95, `Expected Semarang-Solo ~78km, got ${smgToSolo}`);
+  assert.ok(smgToJkt > smgToSolo);
+
+  // Coordinate validator rejects invalid / half-specified coords
+  assert.throws(() => validateOptionalCoordinates(-6.9, undefined), /valid/i);
+  assert.throws(() => validateOptionalCoordinates(95, 110), /rentang/i);
+  assert.deepEqual(validateOptionalCoordinates(-6.9932, 110.4203), { lat: -6.9932, lng: 110.4203 });
+
+  // Intercity shipping fee increases with distance (Semarang->Jakarta > Semarang->Solo)
+  const toSolo = computeDeliveryOptions({
+    category: "kayu",
+    allowedMethods: ["pickup", "kurir_lokal", "ekspedisi_antarkota"],
+    sellerCity: "Semarang",
+    sellerProvince: "Jawa Tengah",
+    buyerCity: "Solo",
+    buyerProvince: "Jawa Tengah",
+    qty: 5,
+    unit: "kg",
+  });
+  const toJakarta = computeDeliveryOptions({
+    category: "kayu",
+    allowedMethods: ["pickup", "kurir_lokal", "ekspedisi_antarkota"],
+    sellerCity: "Semarang",
+    sellerProvince: "Jawa Tengah",
+    buyerCity: "Jakarta Pusat",
+    buyerProvince: "DKI Jakarta",
+    qty: 5,
+    unit: "kg",
+  });
+  const toJakartaHeavy = computeDeliveryOptions({
+    category: "kayu",
+    allowedMethods: ["pickup", "kurir_lokal", "ekspedisi_antarkota"],
+    sellerCity: "Semarang",
+    sellerProvince: "Jawa Tengah",
+    buyerCity: "Jakarta Pusat",
+    buyerProvince: "DKI Jakarta",
+    qty: 20,
+    unit: "kg",
+  });
+
+  const soloExp = toSolo.find((o) => o.method === "ekspedisi_antarkota")!;
+  const jktExp = toJakarta.find((o) => o.method === "ekspedisi_antarkota")!;
+  const jktHeavyExp = toJakartaHeavy.find((o) => o.method === "ekspedisi_antarkota")!;
+
+  assert.equal(soloExp.distanceSource, "city_lookup");
+  assert.equal(jktExp.distanceSource, "city_lookup");
+  assert.ok(jktExp.distanceKm > soloExp.distanceKm);
+  assert.ok(jktExp.feeIdr > soloExp.feeIdr, "Longer distance must cost more");
+  assert.ok(jktHeavyExp.feeIdr > jktExp.feeIdr, "Heavier shipment must cost more");
+
+  // Explicit coordinates on same-city organic exceeding 15km blocks kurir_lokal
+  const organicFarCoords = computeDeliveryOptions({
+    category: "organik",
+    allowedMethods: ["pickup", "kurir_lokal"],
+    sellerCity: "Semarang",
+    sellerProvince: "Jawa Tengah",
+    sellerLat: -6.96,
+    sellerLng: 110.48,
+    buyerCity: "Semarang",
+    buyerProvince: "Jawa Tengah",
+    buyerLat: -7.12,
+    buyerLng: 110.35,
+    qty: 3,
+    unit: "kg",
+  });
+  const localOrg = organicFarCoords.find((o) => o.method === "kurir_lokal")!;
+  assert.equal(localOrg.distanceSource, "coordinates");
+  assert.ok(localOrg.distanceKm > 15);
+  assert.equal(localOrg.available, false);
+});
+
+test("Dampak aggregate computes kg diverted, conservative CO2e saved, active UMKM, and active cities", async () => {
+  assert.equal(estimateCo2SavedKg("organik", 10), 9);
+  assert.equal(estimateCo2SavedKg("kain", 10), 36);
+  assert.equal(estimateCo2SavedKg("plastik", 5), 10);
+  assert.equal(estimateCo2SavedKg("kayu", 0), 0);
+
+  const now = Date.now();
+  const impactHandler = (getPlatformImpact as unknown as {
+    _handler: (ctx: QueryCtx, args: { period?: "all" | "7d" | "30d" }) => Promise<{
+      summary: {
+        totalKgDiverted: number;
+        estimatedCo2SavedKg: number;
+        completedOrdersCount: number;
+        nonKgOrdersCount: number;
+        activeSellersCount: number;
+        activeListingsCount: number;
+        activeCitiesCount: number;
+        totalAvailableStockKg: number;
+      };
+      byCategory: Array<{ category: string; kgDiverted: number; estimatedCo2SavedKg: number }>;
+    }>;
+  })._handler;
+
+  const fakeCtx = {
+    db: {
+      query: (table: string) => ({
+        withIndex: () => ({
+          order: () => ({
+            take: async () =>
+              table === "orders"
+                ? [
+                    {
+                      qty: 10,
+                      unitSnapshot: "kg",
+                      categorySnapshot: "kain",
+                      subtotal: 120_000,
+                      sellerCitySnapshot: "Semarang",
+                      sellerProvinceSnapshot: "Jawa Tengah",
+                      completedAt: now - 1000,
+                      createdAt: now - 2000,
+                      isSimulation: false,
+                    },
+                    {
+                      qty: 5,
+                      unitSnapshot: "pcs",
+                      categorySnapshot: "kayu",
+                      subtotal: 50_000,
+                      sellerCitySnapshot: "Jepara",
+                      sellerProvinceSnapshot: "Jawa Tengah",
+                      completedAt: now - 1000,
+                      createdAt: now - 2000,
+                      isSimulation: false,
+                    },
+                  ]
+                : [
+                    {
+                      category: "kain",
+                      status: "terbit",
+                      stock: 25,
+                      unit: "kg",
+                      city: "Semarang",
+                      expiresAt: now + 100_000,
+                      isSimulation: false,
+                    },
+                    {
+                      category: "kayu",
+                      status: "terbit",
+                      stock: 15,
+                      unit: "kg",
+                      city: "Jepara",
+                      expiresAt: now + 100_000,
+                      isSimulation: false,
+                    },
+                  ],
+          }),
+          take: async () => [
+            { _id: "s1", role: "seller", status: "active", city: "Semarang" },
+            { _id: "s2", role: "seller", status: "active", city: "Solo" },
+            { _id: "s3", role: "seller", status: "suspended", city: "Bandung" },
+          ],
+        }),
+      }),
+    },
+  } as unknown as QueryCtx;
+
+  const result = await impactHandler(fakeCtx, { period: "all" });
+  assert.equal(result.summary.totalKgDiverted, 10);
+  assert.equal(result.summary.estimatedCo2SavedKg, 36);
+  assert.equal(result.summary.completedOrdersCount, 2);
+  assert.equal(result.summary.nonKgOrdersCount, 1);
+  assert.equal(result.summary.activeSellersCount, 2);
+  assert.equal(result.summary.activeListingsCount, 2);
+  assert.equal(result.summary.activeCitiesCount, 3); // Semarang, Jepara, Solo
+  assert.equal(result.summary.totalAvailableStockKg, 40);
+  const kainBucket = result.byCategory.find((c) => c.category === "kain")!;
+  assert.equal(kainBucket.estimatedCo2SavedKg, 36);
+});
+
+test("Sitemap query returns only active published listings and organic TTL refresh skips blocked/empty rows", async () => {
+  const now = Date.now();
+  const sitemapHandler = (listPublicForSitemap as unknown as {
+    _handler: (ctx: QueryCtx, args: { limit?: number }) => Promise<Array<{ _id: string }>>;
+  })._handler;
+
+  const sitemapCtx = {
+    db: {
+      query: (table: string) => ({
+        withIndex: () => ({
+          order: () => ({
+            take: async () =>
+              table === "listings"
+                ? [
+                    { _id: "pub-ok", sellerId: "s-active", status: "terbit", stock: 5, expiresAt: now + 60_000, updatedAt: now, createdAt: now },
+                    { _id: "pub-exp", sellerId: "s-active", status: "terbit", stock: 5, expiresAt: now - 1_000, updatedAt: now, createdAt: now },
+                    { _id: "pub-susp", sellerId: "s-susp", status: "terbit", stock: 5, expiresAt: now + 60_000, updatedAt: now, createdAt: now },
+                  ]
+                : [],
+          }),
+          unique: async () => null,
+        }),
+      }),
+      get: async (_table: string, id: string) =>
+        id === "s-active"
+          ? { _id: "s-active", name: "UMKM Aktif", status: "active" }
+          : { _id: "s-susp", name: "UMKM Suspend", status: "suspended" },
+    },
+  } as unknown as QueryCtx;
+
+  const sitemapRows = await sitemapHandler(sitemapCtx, { limit: 200 });
+  assert.deepEqual(
+    sitemapRows.map((r) => r._id),
+    ["pub-ok"],
+  );
+
+  // Organic TTL refresh
+  const refreshHandler = (refreshOrganicListingsTtl as unknown as {
+    _handler: (ctx: MutationCtx, args: { ttlHours?: number }) => Promise<{
+      refreshedCount: number;
+      revivedCount: number;
+      skippedCount: number;
+      ttlHours: number;
+    }>;
+  })._handler;
+
+  const patchedIds: string[] = [];
+  let scheduledCalls = 0;
+  let queryCall = 0;
+  const refreshCtx = {
+    db: {
+      query: () => ({
+        withIndex: () => ({
+          take: async () => {
+            queryCall += 1;
+            if (queryCall === 1) {
+              return [
+                { _id: "org-live", status: "terbit", stock: 10, safetyDecision: "lolos_awal" },
+                { _id: "org-blocked", status: "terbit", stock: 10, safetyDecision: "diblokir" },
+              ];
+            }
+            return [
+              { _id: "org-expired", status: "kedaluwarsa", stock: 8, safetyDecision: "lolos_awal" },
+              { _id: "org-empty", status: "kedaluwarsa", stock: 0, safetyDecision: "lolos_awal" },
+            ];
+          },
+        }),
+      }),
+      patch: async (_table: string, id: string) => {
+        patchedIds.push(id);
+      },
+    },
+    scheduler: {
+      runAfter: async () => {
+        scheduledCalls += 1;
+      },
+    },
+  } as unknown as MutationCtx;
+
+  const refreshRes = await refreshHandler(refreshCtx, {});
+  assert.equal(refreshRes.ttlHours, 48);
+  assert.equal(refreshRes.refreshedCount, 2);
+  assert.equal(refreshRes.revivedCount, 1);
+  assert.equal(refreshRes.skippedCount, 2);
+  assert.deepEqual(patchedIds, ["org-live", "org-expired"]);
+  assert.equal(scheduledCalls, 2);
+});
+
+test("Security audit: HTTP responses include hardening headers and checkEnvReadiness requires admin role", async () => {
+  const errRes = handleError(new Error("boom"));
+  assert.equal(errRes.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(errRes.headers.get("X-Frame-Options"), "DENY");
+  assert.equal(errRes.headers.get("Cache-Control"), "no-store");
+  assert.equal(errRes.headers.get("Referrer-Policy"), "no-referrer");
+
+  const readinessHandler = (checkEnvReadiness as unknown as {
+    _handler: (ctx: QueryCtx, args: { sessionToken: string }) => Promise<{ ok: boolean; warnings: string[] }>;
+  })._handler;
+
+  const buyerCtx = {
+    db: {
+      query: () => ({
+        withIndex: () => ({
+          unique: async () => ({ userId: "b1", expiresAt: Date.now() + 60_000 }),
+        }),
+      }),
+      get: async () => ({ _id: "b1", role: "buyer", status: "active" }),
+    },
+  } as unknown as QueryCtx;
+
+  await assert.rejects(
+    () => readinessHandler(buyerCtx, { sessionToken: "buyer-session-token-123456" }),
+    /tidak memiliki izin/i,
+  );
+
+  const adminCtx = {
+    db: {
+      query: () => ({
+        withIndex: () => ({
+          unique: async () => ({ userId: "a1", expiresAt: Date.now() + 60_000 }),
+        }),
+      }),
+      get: async () => ({ _id: "a1", role: "admin", status: "active" }),
+    },
+  } as unknown as QueryCtx;
+
+  const adminRes = await readinessHandler(adminCtx, { sessionToken: "admin-session-token-123456" });
+  assert.equal(adminRes.ok, true);
+  assert.ok(Array.isArray(adminRes.warnings));
 });
