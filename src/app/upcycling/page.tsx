@@ -305,11 +305,19 @@ export default function StandaloneAiUpcyclingPage() {
         formData.append("photo", preparedPhoto);
       }
 
-      const response = await fetch("/api/ai/upcycling-analyze", {
-        method: "POST",
-        credentials: "same-origin",
-        body: formData,
-      });
+      const fetchController = new AbortController();
+      const fetchTimer = window.setTimeout(() => fetchController.abort(), 35_000);
+      let response: Response;
+      try {
+        response = await fetch("/api/ai/upcycling-analyze", {
+          method: "POST",
+          credentials: "same-origin",
+          body: formData,
+          signal: fetchController.signal,
+        });
+      } finally {
+        window.clearTimeout(fetchTimer);
+      }
 
       const payload = (await response.json().catch(() => ({}))) as {
         ok?: boolean;

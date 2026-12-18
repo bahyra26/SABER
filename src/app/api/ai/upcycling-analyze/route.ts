@@ -16,7 +16,7 @@ export const maxDuration = 30;
 
 const ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"] as const;
+const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"] as const;
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_WINDOW = 20;
 
@@ -43,7 +43,7 @@ async function callGeminiAnalyze(input: {
   photo?: { mimeType: string; base64Data: string };
 }): Promise<{ ok: true; text: string } | { ok: false; status: number; message: string }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 22_000);
+  const timer = setTimeout(() => controller.abort(), 14_000);
   try {
     const parts: Array<
       { text: string } | { inlineData: { mimeType: string; data: string } }
@@ -75,6 +75,7 @@ async function callGeminiAnalyze(input: {
             temperature: 0.35,
             maxOutputTokens: 2048,
             responseMimeType: "application/json",
+            ...(input.model.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
           },
         }),
       },
