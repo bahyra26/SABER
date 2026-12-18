@@ -276,7 +276,7 @@ export default function StandaloneAiUpcyclingPage() {
 
     if (hydrated && !sessionUser) {
       setAnalyzeError({
-        message: "Masuk dengan akun SABER terverifikasi untuk menjalankan analisis Gemini AI secara langsung.",
+        message: "Masuk dengan akun SABER terverifikasi untuk menjalankan analisis SABER AI secara langsung.",
         actionHref: "/login?next=/upcycling&reason=ai",
         actionLabel: "Masuk Sekarang",
       });
@@ -324,7 +324,7 @@ export default function StandaloneAiUpcyclingPage() {
           setAnalyzeError({
             message:
               payload.message ||
-              "Silakan masuk terlebih dahulu untuk menggunakan analisis Gemini AI.",
+              "Silakan masuk terlebih dahulu untuk menggunakan analisis SABER AI.",
             actionHref: "/login?next=/upcycling&reason=ai",
             actionLabel: "Masuk Sekarang",
           });
@@ -436,9 +436,7 @@ export default function StandaloneAiUpcyclingPage() {
           </div>
 
           <span className="inline-flex items-center self-center rounded-full border border-[#ebd67b]/40 bg-[#ebd67b]/15 px-3.5 py-1.5 text-xs font-semibold text-[#fbf7e8]">
-            {analysis.source === "gemini"
-              ? `Gemini AI Aktif${analysis.model ? ` (${analysis.model})` : ""}`
-              : "Didukung Gemini Vision AI"}
+            {analysis.source === "gemini" ? "SABER AI Aktif" : "Didukung SABER AI"}
           </span>
         </header>
 
@@ -631,7 +629,7 @@ export default function StandaloneAiUpcyclingPage() {
                   unoptimized
                   className="size-6 shrink-0"
                 />
-                <span>{analyzing ? "Menganalisis dengan Gemini AI..." : "Analisis Material"}</span>
+                <span>{analyzing ? "Menganalisis dengan SABER AI..." : "Analisis Material"}</span>
               </button>
             </div>
           </form>
@@ -679,11 +677,11 @@ export default function StandaloneAiUpcyclingPage() {
                 />
                 <span>
                   {analyzing
-                    ? "Memproses Gemini AI..."
+                    ? "Memproses SABER AI..."
                     : analysis.safetyStatus === "blocked"
                       ? "Diblokir kebijakan keselamatan"
                       : analysis.source === "gemini"
-                        ? "Analisis Gemini AI selesai"
+                        ? "Analisis SABER AI selesai"
                         : "Contoh hasil analisis"}
                 </span>
               </span>

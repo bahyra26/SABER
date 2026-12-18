@@ -84,7 +84,7 @@ async function callGeminiAnalyze(input: {
       return {
         ok: false,
         status: response.status,
-        message: `Gemini HTTP ${response.status}`,
+        message: "Layanan SABER AI sedang sibuk. Coba lagi sebentar.",
       };
     }
 
@@ -98,7 +98,7 @@ async function callGeminiAnalyze(input: {
       .join("")
       .trim();
     if (!text) {
-      return { ok: false, status: 502, message: "Gemini mengembalikan respons kosong." };
+      return { ok: false, status: 502, message: "SABER AI mengembalikan respons kosong." };
     }
     return { ok: true, text };
   } catch (error) {
@@ -107,10 +107,8 @@ async function callGeminiAnalyze(input: {
       status: 504,
       message:
         error instanceof Error && error.name === "AbortError"
-          ? "Analisis AI melebihi batas waktu. Coba lagi sebentar."
-          : error instanceof Error
-            ? error.message
-            : "Permintaan Gemini gagal.",
+          ? "Analisis SABER AI melebihi batas waktu. Coba lagi sebentar."
+          : "Gagal menghubungi layanan SABER AI.",
     };
   } finally {
     clearTimeout(timer);
@@ -167,7 +165,7 @@ export async function POST(request: Request) {
       {
         ok: false,
         code: "UNAVAILABLE",
-        message: "GEMINI_API_KEY belum dikonfigurasi di server.",
+        message: "Layanan SABER AI belum aktif di server.",
       },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
@@ -242,7 +240,7 @@ export async function POST(request: Request) {
       : "- Tidak ada foto baru terlampir: analisis berdasarkan spesifikasi teks di atas.",
   ].join("\n");
 
-  let lastError = "Gagal menghubungi layanan Gemini AI.";
+  let lastError = "Gagal menghubungi layanan SABER AI.";
   for (const model of resolveGeminiModels(DEFAULT_GEMINI_MODELS)) {
     const attempt = await callGeminiAnalyze({
       model,
@@ -254,7 +252,7 @@ export async function POST(request: Request) {
       const parsed = parseUpcyclingAnalyzePayload(attempt.text, category);
       if (parsed) {
         return Response.json(
-          { ok: true, model, result: parsed },
+          { ok: true, model: "saber-ai", result: parsed },
           { status: 200, headers: { "Cache-Control": "no-store" } },
         );
       }

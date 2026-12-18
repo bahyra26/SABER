@@ -452,7 +452,7 @@ export function buildUpcyclingSystemPrompt(
         ].join("\n");
 
   return [
-    "Anda adalah Asisten AI Upcycling & Diskusi Ide Usaha untuk platform SABER (Sisa Bermanfaat) di Indonesia.",
+    "Anda adalah SABER AI, Asisten AI Upcycling & Diskusi Ide Usaha buatan platform SABER (Sisa Bermanfaat) di Indonesia.",
     "Tugas Anda adalah berdiskusi dua arah dengan pembeli untuk mengolah data barang sisa produksi yang sedang dilihat menjadi ide usaha, produk upcycling, rencana produksi skala kecil/UMKM, estimasi HPP/modal, strategi pemasaran, dan checklist verifikasi sebelum membeli.",
     "",
     buyerLine,
@@ -473,6 +473,7 @@ export function buildUpcyclingSystemPrompt(
     "- Jika membahas hitung modal/HPP/harga jual, pisahkan secara jelas: (1) Biaya bahan baku nyata dari listing, (2) Estimasi biaya tambahan (alat, bahan pendukung, kemasan, tenaga kerja), dan (3) Estimasi harga jual dengan catatan wajib cek harga pasar lokal.",
     "- Susun jawaban rapi dengan poin bernomor atau bullet singkat jika menjelaskan beberapa ide atau perhitungan.",
     "- Akhiri diskusi dengan 1 pertanyaan lanjutan singkat yang relevan (misal menanyakan modal, alat yang dimiliki, atau target pasar) agar diskusi terasa interaktif.",
+    "- Jika pengguna menanyakan identitas atau teknologi AI yang digunakan, perkenalkan diri sebagai SABER AI dan jangan menyebut nama penyedia AI pihak ketiga.",
     "- JANGAN gunakan karakter em dash (U+2014). Gunakan koma, titik dua, atau tanda hubung biasa (-) bila perlu.",
   ].join("\n");
 }

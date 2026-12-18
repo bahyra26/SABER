@@ -23,12 +23,12 @@ function formatSafetySources(summary?: VisualSafetySummary): string {
   const hasGemini = summary.sources.includes("gemini_vision");
   const hasOnnx = summary.sources.includes("onnx_safety_v1");
   if (hasGemini && hasOnnx) {
-    return "Skrining B3 visual aktif: Gemini Vision + ONNX Safety Screening.";
+    return "Skrining B3 visual aktif: SABER Vision AI.";
   }
   if (hasGemini) {
-    return "Skrining B3 visual aktif: Gemini Vision.";
+    return "Skrining B3 visual aktif: SABER Vision AI.";
   }
-  return "Skrining B3 visual aktif: ONNX Safety Screening lokal (baterai, limbah medis, dan objek di luar kategori).";
+  return "Skrining B3 visual aktif: SABER Vision AI (baterai, limbah medis, dan objek di luar kategori).";
 }
 
 export function MaterialAnalysisCard({
@@ -301,13 +301,7 @@ export function MaterialAnalysisCard({
           )}
 
           <p className="text-xs text-[#5c5a52]">
-            {result.provider === "gemini"
-              ? `Gemini Vision (${result.inferenceMs.toFixed(0)} ms)`
-              : `ONNX (${result.provider.toUpperCase()}, ${result.inferenceMs.toFixed(0)} ms)`}
-            {result.provider !== "gemini" && visualSafetySummary?.sources.includes("gemini_vision")
-              ? " + Gemini Vision"
-              : ""}
-            {visualSafetySummary?.sources.includes("onnx_safety_v1") ? " + ONNX Safety Screening" : ""}
+            {`SABER Vision AI (${result.inferenceMs.toFixed(0)} ms)`}
           </p>
 
           <div className="flex flex-wrap gap-2 pt-1">

@@ -227,7 +227,7 @@ export async function POST(request: Request) {
     headers: {
       "Content-Type": result.mime,
       "Cache-Control": "private, max-age=3600",
-      "X-Image-Provider": "cloudflare-workers-ai",
+      "X-Image-Provider": "saber-ai",
     },
   });
 }

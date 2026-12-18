@@ -153,8 +153,8 @@ export default function AdminSettingsPage() {
         <h2 className="font-[family-name:var(--font-montserrat)] text-base font-bold text-[#24231d]">Ringkasan Kontrol Sistem</h2>
         <ul className="list-disc space-y-1 pl-5 text-xs text-[#45433b]">
           <li>Moderasi manual aktif: setiap pendaftaran penjual baru dan setiap listing bahan wajib disetujui admin.</li>
-          <li>Guardrail B3 aktif: daftar hitam 6 kategori berbahaya diblokir otomatis pada backend Convex dan layanan Gemini AI.</li>
-          <li>Manajemen variabel rahasia (GEMINI_API_KEY, RESEND_API_KEY, ALLOW_DEMO_AUTH) dikelola melalui environment Convex Cloud &amp; Vercel.</li>
+          <li>Guardrail B3 aktif: daftar hitam 6 kategori berbahaya diblokir otomatis pada sistem SABER dan layanan SABER AI.</li>
+          <li>Manajemen variabel rahasia dan kunci layanan dikelola melalui environment server terenkripsi.</li>
         </ul>
         <div className="pt-2">
           <button

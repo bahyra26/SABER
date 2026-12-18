@@ -105,7 +105,7 @@ export default function AdminPoliciesPage() {
                 <li>Masa tayang otomatis aktif via scheduled job &amp; cron: bahan organik 24 jam, bahan kering/tahan lama (kain, kayu, kardus, plastik) 7 hari sejak diterbitkan.</li>
                 <li>Pengiriman bahan organik dibatasi khusus satu kota (pickup atau kurir lokal maksimal 15 km); ekspedisi antarkota ditolak otomatis di server.</li>
                 <li>Moderasi manusia wajib: pendaftaran akun penjual UMKM baru dan setiap unggahan bahan sisa wajib ditinjau admin sebelum aktif di katalog.</li>
-                <li>Skrining foto memakai Gemini Vision AI (fail-closed untuk 6 kategori B3) dengan keputusan akhir tetap di tangan admin.</li>
+                <li>Skrining foto memakai SABER Vision AI (fail-closed untuk 6 kategori B3) dengan keputusan akhir tetap di tangan admin.</li>
               </ul>
             ) : (
               <>

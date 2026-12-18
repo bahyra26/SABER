@@ -217,8 +217,8 @@ async function openGeminiStream(
         status: response.status || 502,
         message:
           response.status === 429
-            ? "Kuota sementara Gemini sedang padat. Silakan coba lagi sebentar."
-            : `Layanan AI mengembalikan status HTTP ${response.status}.`,
+            ? "Layanan SABER AI sedang padat. Silakan coba lagi sebentar."
+            : "Layanan SABER AI sedang sibuk. Silakan coba lagi sebentar.",
       };
     }
     return { ok: true, response };
@@ -228,10 +228,8 @@ async function openGeminiStream(
       ok: false,
       status: 504,
       message: isAbort
-        ? "Permintaan ke AI dibatalkan atau melebihi batas waktu."
-        : error instanceof Error
-          ? error.message
-          : "Gagal menghubungi layanan AI.",
+        ? "Permintaan ke SABER AI dibatalkan atau melebihi batas waktu."
+        : "Gagal menghubungi layanan SABER AI.",
     };
   }
 }
@@ -269,8 +267,8 @@ async function callGeminiNonStreaming(
         status: response.status,
         message:
           response.status === 429
-            ? "Kuota sementara Gemini sedang padat. Silakan coba lagi sebentar."
-            : `Layanan AI mengembalikan status HTTP ${response.status}.`,
+            ? "Layanan SABER AI sedang padat. Silakan coba lagi sebentar."
+            : "Layanan SABER AI sedang sibuk. Silakan coba lagi sebentar.",
       };
     }
     const payload = (await response.json()) as {
@@ -281,14 +279,14 @@ async function callGeminiNonStreaming(
       .join("")
       .trim();
     if (!rawText) {
-      return { ok: false, status: 502, message: "AI tidak mengembalikan jawaban." };
+      return { ok: false, status: 502, message: "SABER AI tidak mengembalikan jawaban." };
     }
     return { ok: true, text: sanitizeNoEmDash(rawText) };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
       status: 504,
-      message: error instanceof Error ? error.message : "Gagal menghubungi layanan AI.",
+      message: "Gagal menghubungi layanan SABER AI.",
     };
   } finally {
     clearTimeout(timer);
@@ -341,7 +339,7 @@ export async function POST(request: Request) {
       {
         ok: false,
         code: "UNAVAILABLE",
-        message: "GEMINI_API_KEY belum terpasang di server sehingga chatbot AI belum aktif.",
+        message: "Layanan SABER AI belum aktif di server.",
       },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
@@ -416,7 +414,7 @@ export async function POST(request: Request) {
         return Response.json(
           {
             ok: true,
-            model,
+            model: "saber-ai",
             contextSource: resolved.source,
             imagesAnalyzed: images.length,
             reply: attempt.text,
@@ -482,11 +480,11 @@ export async function POST(request: Request) {
           }
 
           if (idx > 0) {
-            emit({ type: "reset", model: modelName });
+            emit({ type: "reset", model: "saber-ai" });
           }
           emit({
             type: "meta",
-            model: modelName,
+            model: "saber-ai",
             contextSource,
             imagesAnalyzed,
           });
@@ -516,8 +514,8 @@ export async function POST(request: Request) {
                 streamErrorCode = parsed.error.code ?? 503;
                 streamErrorMsg =
                   streamErrorCode === 429 || streamErrorCode === 503
-                    ? "Model utama sedang padat, mencoba model cadangan..."
-                    : parsed.error.message || "Terjadi gangguan pada layanan AI.";
+                    ? "Layanan SABER AI sedang padat, mencoba kembali..."
+                    : "Terjadi gangguan pada layanan SABER AI.";
                 return;
               }
               const cand = parsed.candidates?.[0];
@@ -577,23 +575,20 @@ export async function POST(request: Request) {
           const completedCleanly =
             emittedAnyText && (finishReason === "STOP" || finishReason === "MAX_TOKENS");
           if (completedCleanly) {
-            emit({ type: "done", model: modelName });
+            emit({ type: "done", model: "saber-ai" });
             succeeded = true;
             break;
           }
 
           // Stream dropped mid-sentence without finishReason: retry on next model if available.
-          lastError = "Respons AI terputus di tengah jalan. Coba kirim ulang.";
+          lastError = "Respons SABER AI terputus di tengah jalan. Coba kirim ulang.";
           if (idx + 1 < modelsToTry.length) {
             continue;
           }
           break;
-        } catch (err) {
+        } catch {
           if (request.signal.aborted) break;
-          lastError =
-            err instanceof Error
-              ? err.message
-              : "Streaming jawaban AI terputus. Coba kirim ulang.";
+          lastError = "Streaming jawaban SABER AI terputus. Coba kirim ulang.";
           if (idx + 1 < modelsToTry.length) {
             continue;
           }

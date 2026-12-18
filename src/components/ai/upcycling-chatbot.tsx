@@ -547,7 +547,7 @@ export function UpcyclingChatbot({
       "",
       ...messages
         .filter((m) => m.content.trim().length > 0)
-        .map((m) => `${m.role === "user" ? "Pembeli" : "Asisten AI SABER"}:\n${m.content}`),
+        .map((m) => `${m.role === "user" ? "Pembeli" : "SABER AI"}:\n${m.content}`),
     ].join("\n\n");
 
     try {
@@ -729,8 +729,7 @@ export function UpcyclingChatbot({
                 className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
               >
                 <div className="mb-1 flex items-center gap-2 text-xs text-[#5c5a52]">
-                  <span className="font-medium">{isUser ? "Anda" : "Asisten AI SABER"}</span>
-                  {!isUser && msg.model && <span>({msg.model})</span>}
+                  <span className="font-medium">{isUser ? "Anda" : "SABER AI"}</span>
                   {isStreamingThis && <span>· Mengetik...</span>}
                 </div>
                 <div

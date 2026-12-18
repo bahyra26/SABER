@@ -132,7 +132,7 @@ function parseGeminiPayload(rawText: string): PhotoVisualSafety | null {
   const reason =
     cleanString(obj.reason, 220) ||
     (verdict === "hazardous_b3"
-      ? "Terindikasi bahan berbahaya / B3 pada foto oleh Gemini Vision."
+      ? "Terindikasi bahan berbahaya / B3 pada foto oleh SABER Vision AI."
       : verdict === "uncertain_or_unsupported"
         ? "Objek pada foto tidak terdeteksi pasti dalam 5 kategori SABER."
         : "Foto tampak sebagai kandidat bahan sisa dalam 5 kategori SABER.");
@@ -188,7 +188,7 @@ async function callGeminiModel(
       return {
         ok: false,
         status: response.status,
-        message: `Gemini HTTP ${response.status}`,
+        message: "Layanan SABER Vision AI sedang sibuk. Coba lagi sebentar.",
       };
     }
     const payload = (await response.json()) as {
@@ -201,14 +201,14 @@ async function callGeminiModel(
       .join("")
       .trim();
     if (!text) {
-      return { ok: false, status: 502, message: "Gemini mengembalikan respons kosong." };
+      return { ok: false, status: 502, message: "SABER Vision AI mengembalikan respons kosong." };
     }
     return { ok: true, text };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
       status: 504,
-      message: error instanceof Error ? error.message : "Permintaan Gemini gagal.",
+      message: "Gagal menghubungi layanan SABER Vision AI.",
     };
   } finally {
     clearTimeout(timer);
@@ -254,7 +254,7 @@ export async function POST(request: Request) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     return Response.json(
-      { available: false, reason: "GEMINI_API_KEY belum dikonfigurasi di server." },
+      { available: false, reason: "Layanan SABER Vision AI belum aktif di server." },
       { status: 200, headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -299,18 +299,18 @@ export async function POST(request: Request) {
   }
   const base64Data = bytes.toString("base64");
 
-  let lastError = "Gagal menghubungi Gemini Vision.";
+  let lastError = "Gagal menghubungi SABER Vision AI.";
   for (const model of resolveGeminiModels(DEFAULT_GEMINI_MODELS)) {
     const attempt = await callGeminiModel(model, apiKey, detectedMime, base64Data);
     if (attempt.ok) {
       const parsed = parseGeminiPayload(attempt.text);
       if (parsed) {
         return Response.json(
-          { available: true, model, result: parsed },
+          { available: true, model: "saber-vision-ai", result: parsed },
           { status: 200, headers: { "Cache-Control": "no-store" } },
         );
       }
-      lastError = "Format JSON Gemini Vision tidak sesuai skema.";
+      lastError = "Format respons SABER Vision AI tidak sesuai skema.";
       continue;
     }
     lastError = attempt.message;
