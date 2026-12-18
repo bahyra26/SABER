@@ -15,6 +15,7 @@ import {
 import { isSameOriginAllowed } from "../src/lib/server/ai-route-guard";
 import { safeJsonLd } from "../src/lib/server/public-listing-seo";
 import { getClientIp } from "../src/lib/server/session-cookie";
+import { dataUrlToBlob } from "../src/lib/api/real/client";
 import { sanitizeNextPath } from "../src/lib/utils/auth-redirect";
 
 const seller = { source: "seller", reportId: "synthetic", reportedAt: "2026-12-04T09:00:00+07:00" } as const;
@@ -525,4 +526,18 @@ test("security hardening: safeJsonLd escapes HTML and line-separator characters"
   assert(!out.includes("\u2028"));
   assert(!out.includes("\u2029"));
   assert(out.includes("\\u003c/script\\u003e\\u0026"));
+});
+
+test("upload fix: dataUrlToBlob decodes raster data URLs locally without fetch(data:)", async () => {
+  const pngHeaderBase64 = "iVBORw0KGgo=";
+  const blob = dataUrlToBlob(`data:image/png;base64,${pngHeaderBase64}`);
+  assert.equal(blob.type, "image/png");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  assert.deepEqual(Array.from(bytes), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  const jpgBlob = dataUrlToBlob("data:image/jpg;base64,/9j/4A==");
+  assert.equal(jpgBlob.type, "image/jpeg");
+
+  assert.throws(() => dataUrlToBlob("data:image/svg+xml;base64,PHN2Zz4="));
+  assert.throws(() => dataUrlToBlob("https://example.com/a.png"));
 });

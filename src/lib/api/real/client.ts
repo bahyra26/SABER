@@ -252,6 +252,26 @@ function isConvexStorageUrl(rawUrl: string): boolean {
   }
 }
 
+export function dataUrlToBlob(dataUrl: string): Blob {
+  const match = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i.exec(
+    dataUrl.trim(),
+  );
+  if (!match) {
+    throw new AppServiceError(
+      "VALIDATION",
+      "Format data gambar tidak valid. Gunakan file JPEG, PNG, atau WebP.",
+    );
+  }
+  const mimeType = match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase();
+  const base64 = match[2].replace(/\s+/g, "");
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
 export async function uploadDataUrlImagesToConvex(
   imageUrls: string[],
 ): Promise<{ photoIds: Id<"_storage">[]; photoUrls: string[] }> {
@@ -275,14 +295,21 @@ export async function uploadDataUrlImagesToConvex(
       }
       continue;
     }
-    const response = await fetch(url);
-    const blob = await response.blob();
+    const blob = dataUrlToBlob(url);
     const { uploadUrl } = await invokeBackend<{ uploadUrl: string }>("files.generateUploadUrl");
-    const uploadRes = await fetch(uploadUrl, {
-      method: "POST",
-      headers: { "Content-Type": blob.type || "image/jpeg" },
-      body: blob,
-    });
+    let uploadRes: Response;
+    try {
+      uploadRes = await fetch(uploadUrl, {
+        method: "POST",
+        headers: { "Content-Type": blob.type || "image/jpeg" },
+        body: blob,
+      });
+    } catch {
+      throw new AppServiceError(
+        "NETWORK",
+        "Gagal mengunggah foto bahan ke storage server. Periksa koneksi internet Anda lalu coba lagi.",
+      );
+    }
     if (!uploadRes.ok) {
       throw new AppServiceError(
         "UNAVAILABLE",
@@ -312,14 +339,21 @@ export async function uploadAvatarDataUrlIfNeeded(
     return trimmed;
   }
 
-  const response = await fetch(trimmed);
-  const blob = await response.blob();
+  const blob = dataUrlToBlob(trimmed);
   const { uploadUrl } = await invokeBackend<{ uploadUrl: string }>("files.generateUploadUrl");
-  const uploadRes = await fetch(uploadUrl, {
-    method: "POST",
-    headers: { "Content-Type": blob.type || "image/jpeg" },
-    body: blob,
-  });
+  let uploadRes: Response;
+  try {
+    uploadRes = await fetch(uploadUrl, {
+      method: "POST",
+      headers: { "Content-Type": blob.type || "image/jpeg" },
+      body: blob,
+    });
+  } catch {
+    throw new AppServiceError(
+      "NETWORK",
+      "Gagal mengunggah foto profil ke storage server. Periksa koneksi internet Anda lalu coba lagi.",
+    );
+  }
   if (!uploadRes.ok) {
     throw new AppServiceError(
       "UNAVAILABLE",
